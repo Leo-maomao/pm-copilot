@@ -601,23 +601,28 @@ function RequirementBody({
   actions,
   autoFocus,
   isChild,
+  isEditing,
+  onEdit,
   onDraftChange,
   onPreview,
+  sectionLabel,
 }: {
   images: readonly RequirementImage[];
   requirement: LoadedRequirement;
   description: string;
   /** Body editing: when set, the rendered Markdown becomes a textarea. */
   draft?: string | undefined;
-  /** Rendered inside the editor column, right under the textarea. */
+  /** Rendered beside a child section title or under a single-section editor. */
   actions?: React.ReactNode;
-  /** Jump into this editor when it opens (only the first section does). */
+  /** Jump into this editor when it opens. */
   autoFocus?: boolean | undefined;
   isChild: boolean;
+  isEditing: boolean;
+  onEdit: (() => void) | undefined;
   onDraftChange?: (next: string) => void;
   onPreview: (image: PreviewImage) => void;
+  sectionLabel: string;
 }): React.JSX.Element {
-  const isEditing = draft !== undefined;
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const renderedDescription = useMemo(
     () =>
@@ -664,6 +669,25 @@ function RequirementBody({
     <div
       className={`requirement-body ${isChild ? 'requirement-body--child' : ''} ${images.length > 0 ? 'requirement-body--visual' : ''}`}
     >
+      {isChild && (
+        <header className="requirement-section-header">
+          <h3>{sectionLabel}</h3>
+          {isEditing
+            ? actions
+            : onEdit && (
+                <button
+                  aria-label={`编辑${sectionLabel}`}
+                  className="edit-section-body"
+                  onClick={onEdit}
+                  title={`编辑${sectionLabel}`}
+                  type="button"
+                >
+                  <Pencil aria-hidden="true" size={14} />
+                  <span>编辑</span>
+                </button>
+              )}
+        </header>
+      )}
       {images.length > 0 && (
         <section aria-label="图示" className="section-images">
           {images.map((image) => (
@@ -700,7 +724,7 @@ function RequirementBody({
             spellCheck={false}
             value={draft}
           />
-          {actions}
+          {!isChild && actions}
         </div>
       ) : (
         <div
@@ -1762,71 +1786,82 @@ function RequirementCard({
   onPreview: (image: PreviewImage) => void;
 }): React.JSX.Element {
   const { document } = item.requirement;
-  const [viewMode, setViewMode] = useState<'edit' | 'preview'>('preview');
-  const [resetCount, setResetCount] = useState(0);
-  const [draftState, setDraftState] = useState<{
-    revision: string;
-    values: readonly string[];
-  }>({ revision: '', values: [] });
-  const [isSavingContent, setIsSavingContent] = useState(false);
+  const [sectionDrafts, setSectionDrafts] = useState<
+    Readonly<Record<number, string>>
+  >({});
+  const [focusSectionIndex, setFocusSectionIndex] = useState<number>();
+  const [savingSectionIndex, setSavingSectionIndex] = useState<number>();
   const hasChildSections = document.sections.length > 1;
-  const isEditingBody = canEdit && viewMode === 'edit';
   const cardId = getRequirementCardId(item.projectName, document.id);
-  // An open editor keeps its own draft: it survives unrelated re-renders and is
-  // dropped once the stored document changes (its own save, or a reset).
   const storedDescriptions = document.sections.map(
     (section) => section.description,
   );
-  const bodyRevision = `${document.updatedAt}|${document.updatedAtTimestamp}|${resetCount}`;
-  const sectionDrafts =
-    draftState.revision === bodyRevision
-      ? draftState.values
-      : storedDescriptions;
 
   function changeDraft(index: number, next: string): void {
-    setDraftState({
-      revision: bodyRevision,
-      values: sectionDrafts.map((draft, draftIndex) =>
-        draftIndex === index ? next : draft,
-      ),
+    setSectionDrafts((current) => ({
+      ...current,
+      [index]: next,
+    }));
+  }
+
+  function isSectionEditing(index: number): boolean {
+    return Object.hasOwn(sectionDrafts, index);
+  }
+
+  function startEditingSection(index: number): void {
+    if (!canEdit || isSectionEditing(index)) return;
+    setFocusSectionIndex(index);
+    setSectionDrafts((current) => ({
+      ...current,
+      [index]: storedDescriptions[index] ?? '',
+    }));
+  }
+
+  function cancelSection(index: number): void {
+    setSectionDrafts((current) => {
+      if (!Object.hasOwn(current, index)) return current;
+      const next = { ...current };
+      delete next[index];
+      return next;
     });
   }
 
-  async function saveBody(): Promise<void> {
-    setIsSavingContent(true);
-    const isSaved = await onContentSave(item, sectionDrafts);
-    setIsSavingContent(false);
+  async function saveSection(index: number): Promise<void> {
+    const draft = sectionDrafts[index];
+    if (draft === undefined || savingSectionIndex !== undefined) return;
+    setSavingSectionIndex(index);
+    const descriptions = storedDescriptions.map((description, sectionIndex) =>
+      sectionIndex === index ? draft : description,
+    );
+    const isSaved = await onContentSave(item, descriptions);
+    setSavingSectionIndex(undefined);
     if (!isSaved) return;
-    // A save does not touch the timeline, so drop the draft explicitly: the next
-    // open must show what is actually stored.
-    setResetCount((current) => current + 1);
-    setViewMode('preview');
+    cancelSection(index);
   }
 
-  // Carried by the last editing section so the buttons sit with the textarea.
-  const editorActions = isEditingBody ? (
-    <div className="body-editor-actions">
-      <button
-        className="body-editor-cancel"
-        disabled={isSavingContent}
-        onClick={() => {
-          setResetCount((current) => current + 1);
-          setViewMode('preview');
-        }}
-        type="button"
-      >
-        取消
-      </button>
-      <button
-        className="body-editor-save"
-        disabled={isSavingContent}
-        onClick={() => void saveBody()}
-        type="button"
-      >
-        {isSavingContent ? '保存中…' : '保存'}
-      </button>
-    </div>
-  ) : undefined;
+  function sectionActions(index: number): React.ReactNode {
+    if (!isSectionEditing(index)) return undefined;
+    return (
+      <div className="body-editor-actions">
+        <button
+          className="body-editor-cancel"
+          disabled={savingSectionIndex !== undefined}
+          onClick={() => cancelSection(index)}
+          type="button"
+        >
+          取消
+        </button>
+        <button
+          className="body-editor-save"
+          disabled={savingSectionIndex !== undefined}
+          onClick={() => void saveSection(index)}
+          type="button"
+        >
+          {savingSectionIndex === index ? '保存中…' : '保存'}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <article
@@ -1873,11 +1908,11 @@ function RequirementCard({
                   </button>
                 ))}
               </fieldset>
-              {!isEditingBody && (
+              {!isSectionEditing(0) && !hasChildSections && (
                 <button
                   aria-label={`${document.title} 编辑正文`}
                   className="edit-body"
-                  onClick={() => setViewMode('edit')}
+                  onClick={() => startEditingSection(0)}
                   title="编辑正文"
                   type="button"
                 >
@@ -1917,18 +1952,21 @@ function RequirementCard({
       >
         {document.sections.map((section, index) => (
           <RequirementBody
-            actions={
-              index === document.sections.length - 1 ? editorActions : undefined
-            }
-            autoFocus={index === 0}
+            actions={sectionActions(index)}
+            autoFocus={focusSectionIndex === index}
             description={section.description}
-            draft={isEditingBody ? sectionDrafts[index] : undefined}
+            draft={isSectionEditing(index) ? sectionDrafts[index] : undefined}
             images={section.images}
             isChild={hasChildSections}
+            isEditing={isSectionEditing(index)}
             key={`${document.id}-${section.title}-${section.images.map((image) => image.path).join('-')}`}
             onDraftChange={(next) => changeDraft(index, next)}
+            onEdit={
+              hasChildSections ? () => startEditingSection(index) : undefined
+            }
             onPreview={onPreview}
             requirement={item.requirement}
+            sectionLabel={section.title.trim() || `子需求 ${index + 1}`}
           />
         ))}
       </div>

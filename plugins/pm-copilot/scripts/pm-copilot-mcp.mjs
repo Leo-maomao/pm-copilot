@@ -46,7 +46,7 @@ const tools = [
   {
     name: 'complete_implemented_requirement',
     description:
-      '将已在管理器创建且已贴图的需求补充为基于当前项目代码的正式需求。所有已有图示必须被明确归属，工具不会移动或删除图片文件。',
+      '将已在管理器创建且已贴图的需求补充为基于当前项目代码的正式需求。根据实现复杂度组织最小必要的多级结构。所有已有图示必须被明确归属，工具不会移动或删除图片文件。',
     inputSchema: {
       type: 'object',
       required: ['project_root', 'title', 'sections'],
@@ -79,7 +79,7 @@ const tools = [
   {
     name: 'create_text_requirement',
     description:
-      '为当前项目创建无图示的正式需求，适用于 Bug 修复或纯文本产品需求。',
+      '为当前项目创建无图示的正式需求，适用于 Bug 修复或纯文本产品需求。根据需求复杂度组织主题、一级事项和必要的嵌套事项。',
     inputSchema: {
       type: 'object',
       required: ['project_root', 'title', 'sections'],
@@ -110,7 +110,7 @@ const tools = [
   {
     name: 'update_requirement_content',
     description:
-      '更新当前项目中已有需求的标题和正文。所有已有图示路径必须在提交的章节中保留且明确归属；不会修改状态、创建时间或图片文件。',
+      '更新当前项目中已有需求的标题和正文。根据需求复杂度保留最小必要的多级结构。所有已有图示路径必须在提交的章节中保留且明确归属；不会修改状态、创建时间或图片文件。',
     inputSchema: {
       type: 'object',
       required: ['project_root', 'sections'],
@@ -445,9 +445,9 @@ function contentSections(
     }
     if (/\r|\n/u.test(title))
       error(`sections[${index}].title must be single-line.`);
-    if (/^#{1,6}\s/mu.test(description)) {
+    if (/^(?:#{1,2}|#{4,6})\s/mu.test(description)) {
       error(
-        `sections[${index}].description must not contain Markdown headings.`,
+        `sections[${index}].description may only contain level-three Markdown headings.`,
       );
     }
     if (!allowImages && paths.length) {

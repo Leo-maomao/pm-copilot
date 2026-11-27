@@ -129,6 +129,38 @@ test('creates a pure text requirement for the current Git project', async (t) =>
   assert.doesNotMatch(markdown, /!\[/);
 });
 
+test('keeps a multi-level outline in a pure text requirement', async (t) => {
+  const { configPath, libraryRoot, projectRoot } = await fixture(t);
+  const mcp = startMcp(configPath);
+  t.after(() => mcp.stop());
+  const created = await mcp.call('create_text_requirement', {
+    project_root: projectRoot,
+    requirement_id: 'nested-outline',
+    title: '多级流程需求',
+    sections: [
+      section(
+        '',
+        '### 核心流程\n1. 进入编辑流程。\n1.1 校验输入。\n1.2 保存结果。',
+      ),
+    ],
+  });
+  assert.equal(created.ok, true);
+  const markdown = await readFile(
+    join(
+      libraryRoot,
+      'requirements',
+      'SeaFlow',
+      'nested-outline',
+      'requirement.md',
+    ),
+    'utf8',
+  );
+  assert.match(
+    markdown,
+    /### 一、核心流程\n1\. 进入编辑流程。\n {3}1\. 校验输入。\n {3}2\. 保存结果。/,
+  );
+});
+
 test('completes a manager-created requirement while preserving and assigning every image', async (t) => {
   const { configPath, libraryRoot, projectRoot } = await fixture(t);
   const directory = join(
@@ -391,7 +423,10 @@ test('rejects invalid origin mappings and unsupported content structures', async
     title: '不允许的层级',
     sections: [section('', '正文。\n\n## 额外层级')],
   });
-  assert.match(withHeading.error, /must not contain Markdown headings/);
+  assert.match(
+    withHeading.error,
+    /may only contain level-three Markdown headings/,
+  );
 });
 
 test('does not overwrite a directory whose requirement id is malformed', async (t) => {

@@ -104,6 +104,76 @@ test('edits a requirement body and writes it back to requirement.md', async ({
   }
 });
 
+test('saves and cancels each child section independently', async ({ page }) => {
+  await unlockEditing(page);
+  const assetKey = await createRequirement(page, '分区正文编辑用例');
+
+  try {
+    const initial = await page.request.put(
+      `/api/requirements/${encodeURIComponent(assetKey)}`,
+      {
+        data: {
+          sections: [{ description: '第一个子需求的原正文。' }],
+        },
+      },
+    );
+    expect(initial.ok()).toBeTruthy();
+    const groupsResponse = await page.request.post(
+      `/api/requirements/${encodeURIComponent(assetKey)}/visual-groups`,
+      { data: { action: 'add' } },
+    );
+    expect(groupsResponse.ok()).toBeTruthy();
+    const updated = await page.request.put(
+      `/api/requirements/${encodeURIComponent(assetKey)}`,
+      {
+        data: {
+          sections: [
+            { description: '第一个子需求的原正文。' },
+            { description: '第二个子需求的原正文。' },
+          ],
+        },
+      },
+    );
+    expect(updated.ok()).toBeTruthy();
+
+    await page.reload();
+    await page
+      .locator('.tree-project summary')
+      .filter({ hasText: 'demo-project' })
+      .click();
+    const card = page
+      .locator('.requirement-card')
+      .filter({ hasText: '分区正文编辑用例' });
+    await expect(card.locator('.requirement-body--child')).toHaveCount(2);
+
+    await card.getByRole('button', { name: '编辑子需求 1' }).click();
+    await card.getByLabel('需求正文').fill('第一个子需求的未保存草稿。');
+
+    await card.getByRole('button', { name: '编辑图示 1' }).click();
+    await card.getByLabel('需求正文').nth(1).fill('第二个子需求已保存。');
+    await card
+      .getByRole('button', { name: '保存', exact: true })
+      .nth(1)
+      .click();
+    await expect(card.getByLabel('需求正文')).toHaveCount(1);
+    await expect(card.getByLabel('需求正文')).toHaveValue(
+      '第一个子需求的未保存草稿。',
+    );
+    await card.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(card).toContainText('第二个子需求已保存。');
+
+    const stored = await readStored(page, assetKey);
+    expect(
+      stored.document.sections.map((section) => section.description),
+    ).toEqual(['第一个子需求的原正文。', '第二个子需求已保存。']);
+  } finally {
+    const removed = await page.request.delete(
+      `/api/requirements/${encodeURIComponent(assetKey)}`,
+    );
+    expect(removed.ok()).toBeTruthy();
+  }
+});
+
 test('keeps unsaved drafts while another requirement is saved', async ({
   page,
 }) => {

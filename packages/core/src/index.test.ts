@@ -54,6 +54,16 @@ describe('normalizeRequirementDescription', () => {
     );
   });
 
+  it('numbers an unnumbered topic outline and normalizes nested items', () => {
+    expect(
+      normalizeRequirementDescription(
+        '### 核心内容\n1. 进入编辑流程。\n1.1 校验输入。\n1.2 保存结果。\n2. 显示反馈。\n### 边界处理\n1. 保留错误提示。',
+      ),
+    ).toBe(
+      '### 一、核心内容\n1. 进入编辑流程。\n   1. 校验输入。\n   2. 保存结果。\n2. 显示反馈。\n\n### 二、边界处理\n1. 保留错误提示。',
+    );
+  });
+
   it('is stable when it runs again', () => {
     const once = normalizeRequirementDescription(
       '一、范围\n\n1. 第一项。\n### 二、状态\n\n1. 第二项。',

@@ -37,49 +37,115 @@ export type RequirementSnapshot = Readonly<{
 /**
  * Convert legacy prose numbering into Markdown, then enforce the canonical body
  * shape: a `### 主题` heading owns the numbered list directly beneath it, that
- * list counts from 1, items stay contiguous, and blocks are separated by
- * exactly one blank line.
+ * list counts from 1, nested items use a three-space Markdown indent, and
+ * blocks are separated by exactly one blank line.
  */
 export function normalizeRequirementDescription(description: string): string {
   const normalized = description
-    .replace(/(^|\n)([ \t]*)(\d+[.)])(?:[ \t]*\n)+[ \t]*/gu, '$1$2$3 ')
+    .replace(
+      /(^|\n)([ \t]*)(\d+(?:\.\d+)*[.)](?!\d))(?:[ \t]*\n)+[ \t]*/gu,
+      '$1$2$3 ',
+    )
     .replace(
       /(?<=[\u4e00-\u9fff。；：])(?=(?:[1-9]|1[0-9])[.)](?=[\u4e00-\u9fff「“]))/gu,
       '\n',
     )
-    .replace(/(^|\n)([ \t]*)(\d+[.)])[ \t]*/gu, '$1$2$3 ')
+    .replace(/(^|\n)([ \t]*)(\d+(?:\.\d+)*[.)](?!\d))[ \t]*/gu, '$1$2$3 ')
     .replace(/(^|\n)([ \t]*)([一二三四五六七八九十]+、)(?=\S)/gu, '$1$2### $3')
     // A heading opens a block: one blank line before it, and the list it owns
     // starts on the very next line.
     .replace(/\n{2,}(?=### )/gu, '\n\n')
     .replace(/(^|[^\n])\n(?=### )/gu, '$1\n\n')
-    .replace(/^(### [^\n]*)\n{2,}(?=\d+[.)] )/gmu, '$1\n')
+    .replace(/^(### [^\n]*)\n{2,}(?=[ \t]*\d+(?:\.\d+)*[.)] )/gmu, '$1\n')
     // Ordered items stay contiguous: a blank line between them renders a loose
     // list and adds spacing that is not in the content.
-    .replace(/(^\d+[.)] [^\n]*)\n{2,}(?=\d+[.)] )/gmu, '$1\n')
+    .replace(
+      /(^[ \t]*\d+(?:\.\d+)*[.)] [^\n]*)\n{2,}(?=[ \t]*\d+(?:\.\d+)*[.)] )/gmu,
+      '$1\n',
+    )
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
-  return restartOrderedItemNumbers(normalized);
+  return normalizeOrderedItemNumbers(normalizeUnnumberedTopics(normalized));
 }
 
 /**
- * Every `### 主题` owns its own list, so its items count from 1. Numbering that
- * runs on across headings makes the reader follow a sequence that is not there.
+ * A new outline can use plain `### 主题` headings. Number those headings only
+ * when the whole outline is unnumbered, so existing documents that intentionally
+ * continue their Chinese numbering across chapters keep their authored values.
  */
-function restartOrderedItemNumbers(description: string): string {
-  let counter = 0;
+function normalizeUnnumberedTopics(description: string): string {
+  const lines = description.split('\n');
+  const headings = lines.filter((line) => /^###\s+/u.test(line));
+  const hasNumberedHeading = headings.some((line) =>
+    /^###\s+[一二三四五六七八九十百千万]+、/u.test(line),
+  );
+  if (!headings.length || hasNumberedHeading) return description;
+
+  let topicNumber = 0;
+  return lines
+    .map((line) => {
+      const heading = /^###\s+(.+)$/u.exec(line);
+      if (!heading) return line;
+      topicNumber += 1;
+      return `### ${chineseNumber(topicNumber)}、${heading[1]?.trim() ?? ''}`;
+    })
+    .join('\n');
+}
+
+function chineseNumber(value: number): string {
+  const digits = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  if (value < 10) return digits[value] ?? String(value);
+  if (value < 20) return `十${value === 10 ? '' : digits[value - 10]}`;
+  if (value < 100) {
+    const tens = Math.floor(value / 10);
+    const remainder = value % 10;
+    return `${digits[tens]}十${remainder ? digits[remainder] : ''}`;
+  }
+  return String(value);
+}
+
+type OrderedItem = Readonly<{
+  depth: number;
+  text: string;
+}>;
+
+function readOrderedItem(line: string): OrderedItem | undefined {
+  const match =
+    /^([ \t]*)(\d+(?:\.\d+)+)([.)]?)[ \t]*(.*)$/u.exec(line) ??
+    /^([ \t]*)(\d+)([.)])[ \t]*(.*)$/u.exec(line);
+  if (!match) return undefined;
+  const marker = match[2] ?? '';
+  const punctuation = match[3] ?? '';
+  if (!punctuation && !marker.includes('.')) return undefined;
+  const indentation = (match[1] ?? '').replace(/\t/gu, '    ').length;
+  const depth = marker.includes('.')
+    ? marker.split('.').length
+    : Math.max(1, Math.floor(indentation / 3) + 1);
+  return { depth, text: match[4] ?? '' };
+}
+
+/**
+ * Normalize both `1.` with indentation and shorthand `1.1` input into nested
+ * ordered Markdown lists. The renderer supplies the visible decimal outline
+ * (`1.1`, `1.2`) through CSS counters.
+ */
+function normalizeOrderedItemNumbers(description: string): string {
+  const counters: number[] = [];
   return description
     .split('\n')
     .map((line) => {
       if (line.startsWith('### ')) {
-        counter = 0;
+        counters.length = 0;
         return line;
       }
-      const item = /^(\d+)([.)] )(.*)$/u.exec(line);
+      const item = readOrderedItem(line);
       if (!item) return line;
-      counter += 1;
-      return `${counter}${item[2]}${item[3]}`;
+
+      const depth = Math.max(1, item.depth);
+      counters.length = depth;
+      counters[depth - 1] = (counters[depth - 1] ?? 0) + 1;
+      return `${'   '.repeat(depth - 1)}${counters[depth - 1]}. ${item.text}`;
     })
     .join('\n');
 }
