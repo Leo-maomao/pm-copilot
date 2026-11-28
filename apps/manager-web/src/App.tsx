@@ -632,6 +632,10 @@ function joinRequirementTopics(topics: readonly RequirementTopic[]): string {
     .join('\n\n');
 }
 
+function stripTopicHeading(content: string): string {
+  return content.replace(/^###\s+[^\n]*\n?/u, '').trim();
+}
+
 function RequirementBody({
   images,
   requirement,
@@ -660,18 +664,6 @@ function RequirementBody({
   autoFocusTopicIndex: number | undefined;
 }): React.JSX.Element {
   const editorRefs = useRef<Array<HTMLTextAreaElement | null>>([]);
-  const renderedTopics = useMemo(
-    () =>
-      topics.map((topic) =>
-        DOMPurify.sanitize(
-          marked.parse(topic.content || '待补充需求内容。', {
-            async: false,
-          }),
-        ),
-      ),
-    [topics],
-  );
-
   useEffect(() => {
     if (autoFocusTopicIndex === undefined) return;
     const editor = editorRefs.current[autoFocusTopicIndex];
@@ -698,6 +690,21 @@ function RequirementBody({
   const sectionTopicLabel = isChild
     ? sectionLabel
     : topics[0]?.label || sectionLabel;
+  const renderedTopics = useMemo(
+    () =>
+      topics.map((topic) => {
+        const content =
+          hasTopicHeaders || isChild
+            ? stripTopicHeading(topic.content)
+            : topic.content;
+        return DOMPurify.sanitize(
+          marked.parse(content || '待补充需求内容。', {
+            async: false,
+          }),
+        );
+      }),
+    [hasTopicHeaders, isChild, topics],
+  );
 
   return (
     <div

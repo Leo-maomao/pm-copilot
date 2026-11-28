@@ -1486,7 +1486,7 @@ time {
   grid-template-columns: minmax(280px, 0.86fr) minmax(0, 1.14fr);
   column-gap: 44px;
   row-gap: 0;
-  align-items: center;
+  align-items: start;
 }
 .requirement-body--child.requirement-body--visual {
   column-gap: 32px;
@@ -1495,6 +1495,12 @@ time {
   display: grid;
   max-width: 500px;
   gap: 16px;
+  align-self: start;
+  position: sticky;
+  top: 24px;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 .requirement-image-trigger {
   display: block;
@@ -1698,5 +1704,7 @@ time {
   }
   .section-images {
     position: static;
+    max-height: none;
+    overflow: visible;
   }
 }

@@ -133,6 +133,12 @@ test('saves and cancels each body topic independently', async ({ page }) => {
       .locator('.requirement-card')
       .filter({ hasText: '正文主题编辑用例' });
     await expect(
+      card.getByRole('heading', { name: '一、入口主题', exact: true }),
+    ).toHaveCount(1);
+    await expect(
+      card.getByRole('heading', { name: '二、流程主题', exact: true }),
+    ).toHaveCount(1);
+    await expect(
       card.getByRole('button', { name: '编辑一、入口主题' }),
     ).toBeVisible();
     await expect(
