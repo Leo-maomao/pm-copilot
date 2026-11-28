@@ -104,6 +104,76 @@ test('edits a requirement body and writes it back to requirement.md', async ({
   }
 });
 
+test('saves and cancels each body topic independently', async ({ page }) => {
+  await unlockEditing(page);
+  const assetKey = await createRequirement(page, '正文主题编辑用例');
+
+  try {
+    const updated = await page.request.put(
+      `/api/requirements/${encodeURIComponent(assetKey)}`,
+      {
+        data: {
+          sections: [
+            {
+              description:
+                '### 一、入口主题\n1. 第一个主题的原正文。\n\n### 二、流程主题\n1. 第二个主题的原正文。',
+            },
+          ],
+        },
+      },
+    );
+    expect(updated.ok()).toBeTruthy();
+
+    await page.reload();
+    await page
+      .locator('.tree-project summary')
+      .filter({ hasText: 'demo-project' })
+      .click();
+    const card = page
+      .locator('.requirement-card')
+      .filter({ hasText: '正文主题编辑用例' });
+    await expect(
+      card.getByRole('button', { name: '编辑一、入口主题' }),
+    ).toBeVisible();
+    await expect(
+      card.getByRole('button', { name: '编辑二、流程主题' }),
+    ).toBeVisible();
+
+    await card.getByRole('button', { name: '编辑一、入口主题' }).click();
+    await card
+      .getByLabel('需求正文：一、入口主题')
+      .fill('### 一、入口主题\n1. 第一个主题的未保存草稿。');
+
+    await card.getByRole('button', { name: '编辑二、流程主题' }).click();
+    await card
+      .getByLabel('需求正文：二、流程主题')
+      .fill('### 二、流程主题\n1. 第二个主题已保存。');
+    await card
+      .getByRole('button', { name: '保存', exact: true })
+      .nth(1)
+      .click();
+
+    await expect(card.getByLabel('需求正文：二、流程主题')).toHaveCount(0);
+    await expect(card.getByLabel('需求正文：一、入口主题')).toHaveValue(
+      '### 一、入口主题\n1. 第一个主题的未保存草稿。',
+    );
+    await card.getByRole('button', { name: '取消', exact: true }).click();
+
+    const stored = await readStored(page, assetKey);
+    expect(stored.document.sections[0].description).toContain(
+      '第一个主题的原正文。',
+    );
+    expect(stored.document.sections[0].description).toContain(
+      '第二个主题已保存。',
+    );
+  } finally {
+    const removed = await page.request.delete(
+      `/api/requirements/${encodeURIComponent(assetKey)}`,
+    );
+    expect(removed.ok()).toBeTruthy();
+  }
+});
+
 test('saves and cancels each child section independently', async ({ page }) => {
   await unlockEditing(page);
   const assetKey = await createRequirement(page, '分区正文编辑用例');
@@ -152,14 +222,19 @@ test('saves and cancels each child section independently', async ({ page }) => {
     await card.getByRole('button', { name: '编辑图示 1' }).click();
     await card.getByLabel('需求正文').nth(1).fill('第二个子需求已保存。');
     await card
-      .getByRole('button', { name: '保存', exact: true })
+      .locator('.requirement-body--child')
       .nth(1)
+      .getByRole('button', { name: '保存', exact: true })
       .click();
     await expect(card.getByLabel('需求正文')).toHaveCount(1);
-    await expect(card.getByLabel('需求正文')).toHaveValue(
-      '第一个子需求的未保存草稿。',
-    );
-    await card.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(
+      card.locator('.requirement-body--child').nth(0).getByLabel('需求正文'),
+    ).toHaveValue('第一个子需求的未保存草稿。');
+    await card
+      .locator('.requirement-body--child')
+      .nth(0)
+      .getByRole('button', { name: '取消', exact: true })
+      .click();
     await expect(card).toContainText('第二个子需求已保存。');
 
     const stored = await readStored(page, assetKey);

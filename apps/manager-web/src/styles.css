@@ -424,6 +424,54 @@ h2 {
 .requirement-section-header .body-editor-actions {
   flex: 0 0 auto;
 }
+.requirement-topic-list {
+  min-width: 0;
+}
+.requirement-topic + .requirement-topic {
+  margin-top: 24px;
+  border-top: 1px solid #dce7e2;
+  padding-top: 22px;
+}
+.requirement-topic-header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+}
+.requirement-topic-header h3 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: #24434a;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.requirement-topic-header .body-editor-actions {
+  flex: 0 0 auto;
+}
+.edit-topic-body {
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 28px;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #d5e1dc;
+  border-radius: 4px;
+  background: #fff;
+  padding: 0 8px;
+  color: #42635a;
+  cursor: pointer;
+  font-size: 12px;
+}
+.edit-topic-body:hover,
+.edit-topic-body:focus-visible {
+  border-color: #71a08f;
+  background: #edf4f1;
+  color: #15543f;
+}
 .edit-section-body {
   display: inline-flex;
   flex: 0 0 auto;

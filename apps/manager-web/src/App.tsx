@@ -593,77 +593,111 @@ function RequirementTree({
   );
 }
 
+type RequirementTopic = Readonly<{
+  content: string;
+  label: string;
+}>;
+
+function splitRequirementTopics(
+  description: string,
+): readonly RequirementTopic[] {
+  const lines = normalizeRequirementDescription(description).split('\n');
+  const groups: string[][] = [];
+  let current: string[] = [];
+  for (const line of lines) {
+    if (/^###\s+/u.test(line) && current.length > 0) {
+      groups.push(current);
+      current = [];
+    }
+    current.push(line);
+  }
+  if (current.length > 0 || groups.length === 0) groups.push(current);
+  return groups.map((group, index) => {
+    const content = group.join('\n').trim();
+    const firstContentLine = group.find((line) => line.trim().length > 0);
+    const heading = firstContentLine
+      ? /^###\s+(.+)$/u.exec(firstContentLine)
+      : undefined;
+    return {
+      content,
+      label: heading?.[1]?.trim() || `子需求 ${index + 1}`,
+    };
+  });
+}
+
+function joinRequirementTopics(topics: readonly RequirementTopic[]): string {
+  return topics
+    .map((topic) => topic.content.trim())
+    .filter(Boolean)
+    .join('\n\n');
+}
+
 function RequirementBody({
   images,
   requirement,
-  description,
-  draft,
-  actions,
-  autoFocus,
+  topics,
   isChild,
-  isEditing,
-  onEdit,
-  onDraftChange,
+  topicActions,
+  topicDraft,
+  topicEditing,
+  onEditTopic,
+  onTopicDraftChange,
   onPreview,
   sectionLabel,
+  autoFocusTopicIndex,
 }: {
   images: readonly RequirementImage[];
   requirement: LoadedRequirement;
-  description: string;
-  /** Body editing: when set, the rendered Markdown becomes a textarea. */
-  draft?: string | undefined;
-  /** Rendered beside a child section title or under a single-section editor. */
-  actions?: React.ReactNode;
-  /** Jump into this editor when it opens. */
-  autoFocus?: boolean | undefined;
+  topics: readonly RequirementTopic[];
   isChild: boolean;
-  isEditing: boolean;
-  onEdit: (() => void) | undefined;
-  onDraftChange?: (next: string) => void;
+  topicActions: (topicIndex: number) => React.ReactNode;
+  topicDraft: (topicIndex: number) => string | undefined;
+  topicEditing: (topicIndex: number) => boolean;
+  onEditTopic: ((topicIndex: number) => void) | undefined;
+  onTopicDraftChange: (topicIndex: number, next: string) => void;
   onPreview: (image: PreviewImage) => void;
   sectionLabel: string;
+  autoFocusTopicIndex: number | undefined;
 }): React.JSX.Element {
-  const editorRef = useRef<HTMLTextAreaElement>(null);
-  const renderedDescription = useMemo(
+  const editorRefs = useRef<Array<HTMLTextAreaElement | null>>([]);
+  const renderedTopics = useMemo(
     () =>
-      isEditing
-        ? ''
-        : DOMPurify.sanitize(
-            marked.parse(
-              normalizeRequirementDescription(
-                description || '待补充需求内容。',
-              ),
-              { async: false },
-            ),
-          ),
-    [description, isEditing],
+      topics.map((topic) =>
+        DOMPurify.sanitize(
+          marked.parse(topic.content || '待补充需求内容。', {
+            async: false,
+          }),
+        ),
+      ),
+    [topics],
   );
 
-  // Opening the editor jumps straight into it instead of leaving it off-screen.
   useEffect(() => {
-    if (!isEditing || !autoFocus) return;
-    const editor = editorRef.current;
+    if (autoFocusTopicIndex === undefined) return;
+    const editor = editorRefs.current[autoFocusTopicIndex];
     if (!editor) return;
     editor.focus({ preventScroll: true });
-    // The editor sizes itself to its content in this same commit, and the
-    // two-column body re-centres around it. Scroll one frame later, or the jump
-    // lands on the pre-layout position and clips the first lines.
     const frame = requestAnimationFrame(() => {
       editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     return () => cancelAnimationFrame(frame);
-  }, [isEditing, autoFocus]);
+  }, [autoFocusTopicIndex]);
 
-  // The editor always grows to fit the whole body instead of scrolling inside.
   useEffect(() => {
-    const editor = editorRef.current;
-    if (!editor || draft === undefined) return;
-    editor.style.height = 'auto';
-    // box-sizing is border-box, so the borders have to be added back on top of
-    // the content height or the last line gets clipped.
-    const borders = editor.offsetHeight - editor.clientHeight;
-    editor.style.height = `${editor.scrollHeight + borders}px`;
-  }, [draft]);
+    topics.forEach((_, index) => {
+      const editor = editorRefs.current[index];
+      const draft = topicDraft(index);
+      if (!editor || draft === undefined) return;
+      editor.style.height = 'auto';
+      const borders = editor.offsetHeight - editor.clientHeight;
+      editor.style.height = `${editor.scrollHeight + borders}px`;
+    });
+  }, [topicDraft, topics]);
+
+  const hasTopicHeaders = topics.length > 1 || !isChild;
+  const sectionTopicLabel = isChild
+    ? sectionLabel
+    : topics[0]?.label || sectionLabel;
 
   return (
     <div
@@ -672,20 +706,21 @@ function RequirementBody({
       {isChild && (
         <header className="requirement-section-header">
           <h3>{sectionLabel}</h3>
-          {isEditing
-            ? actions
-            : onEdit && (
-                <button
-                  aria-label={`编辑${sectionLabel}`}
-                  className="edit-section-body"
-                  onClick={onEdit}
-                  title={`编辑${sectionLabel}`}
-                  type="button"
-                >
-                  <Pencil aria-hidden="true" size={14} />
-                  <span>编辑</span>
-                </button>
-              )}
+          {topics.length === 1 &&
+            (topicEditing(0)
+              ? topicActions(0)
+              : onEditTopic && (
+                  <button
+                    aria-label={`编辑${sectionTopicLabel}`}
+                    className="edit-section-body"
+                    onClick={() => onEditTopic(0)}
+                    title={`编辑${sectionTopicLabel}`}
+                    type="button"
+                  >
+                    <Pencil aria-hidden="true" size={14} />
+                    <span>编辑</span>
+                  </button>
+                ))}
         </header>
       )}
       {images.length > 0 && (
@@ -714,25 +749,63 @@ function RequirementBody({
           ))}
         </section>
       )}
-      {isEditing ? (
-        <div className="requirement-body-editor-shell">
-          <textarea
-            aria-label="需求正文"
-            className="requirement-body-editor"
-            onChange={(event) => onDraftChange?.(event.target.value)}
-            ref={editorRef}
-            spellCheck={false}
-            value={draft}
-          />
-          {!isChild && actions}
-        </div>
-      ) : (
-        <div
-          className="requirement-markdown"
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: DOMPurify sanitizes the rendered Markdown before insertion.
-          dangerouslySetInnerHTML={{ __html: renderedDescription }}
-        />
-      )}
+      <div className="requirement-topic-list">
+        {topics.map((topic, index) => {
+          const isEditing = topicEditing(index);
+          const draft = topicDraft(index);
+          return (
+            <section
+              className="requirement-topic"
+              key={`${topic.label}-${topic.content}`}
+            >
+              {hasTopicHeaders && (
+                <header className="requirement-topic-header">
+                  <h3>{topic.label}</h3>
+                  {isEditing
+                    ? topicActions(index)
+                    : onEditTopic && (
+                        <button
+                          aria-label={`编辑${topic.label}`}
+                          className="edit-topic-body"
+                          onClick={() => onEditTopic(index)}
+                          title={`编辑${topic.label}`}
+                          type="button"
+                        >
+                          <Pencil aria-hidden="true" size={14} />
+                          <span>编辑</span>
+                        </button>
+                      )}
+                </header>
+              )}
+              {isEditing ? (
+                <div className="requirement-body-editor-shell">
+                  <textarea
+                    aria-label={`需求正文：${isChild ? sectionLabel : topic.label}`}
+                    className="requirement-body-editor"
+                    onChange={(event) =>
+                      onTopicDraftChange(index, event.target.value)
+                    }
+                    ref={(element) => {
+                      editorRefs.current[index] = element;
+                    }}
+                    spellCheck={false}
+                    value={draft}
+                  />
+                  {!hasTopicHeaders && !isChild && topicActions(index)}
+                </div>
+              ) : (
+                <div
+                  className="requirement-markdown"
+                  // biome-ignore lint/security/noDangerouslySetInnerHtml: DOMPurify sanitizes the rendered Markdown before insertion.
+                  dangerouslySetInnerHTML={{
+                    __html: renderedTopics[index] ?? '',
+                  }}
+                />
+              )}
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -1786,81 +1859,122 @@ function RequirementCard({
   onPreview: (image: PreviewImage) => void;
 }): React.JSX.Element {
   const { document } = item.requirement;
-  const [sectionDrafts, setSectionDrafts] = useState<
+  const [topicDrafts, setTopicDrafts] = useState<
     Readonly<Record<number, string>>
   >({});
-  const [focusSectionIndex, setFocusSectionIndex] = useState<number>();
-  const [savingSectionIndex, setSavingSectionIndex] = useState<number>();
+  const [focusTopicKey, setFocusTopicKey] = useState<number>();
+  const [savingTopicKey, setSavingTopicKey] = useState<number>();
   const hasChildSections = document.sections.length > 1;
   const cardId = getRequirementCardId(item.projectName, document.id);
-  const storedDescriptions = document.sections.map(
-    (section) => section.description,
+  const sectionTopics = document.sections.map((section) =>
+    splitRequirementTopics(section.description),
   );
 
-  function changeDraft(index: number, next: string): void {
-    setSectionDrafts((current) => ({
+  function getTopicKey(sectionIndex: number, topicIndex: number): number {
+    return sectionIndex * 10000 + topicIndex;
+  }
+
+  function changeTopicDraft(
+    sectionIndex: number,
+    topicIndex: number,
+    next: string,
+  ): void {
+    setTopicDrafts((current) => ({
       ...current,
-      [index]: next,
+      [getTopicKey(sectionIndex, topicIndex)]: next,
     }));
   }
 
-  function isSectionEditing(index: number): boolean {
-    return Object.hasOwn(sectionDrafts, index);
+  function isTopicEditing(sectionIndex: number, topicIndex: number): boolean {
+    return Object.hasOwn(topicDrafts, getTopicKey(sectionIndex, topicIndex));
   }
 
-  function startEditingSection(index: number): void {
-    if (!canEdit || isSectionEditing(index)) return;
-    setFocusSectionIndex(index);
-    setSectionDrafts((current) => ({
+  function startEditingTopic(sectionIndex: number, topicIndex: number): void {
+    if (!canEdit || isTopicEditing(sectionIndex, topicIndex)) return;
+    const key = getTopicKey(sectionIndex, topicIndex);
+    const topic = sectionTopics[sectionIndex]?.[topicIndex];
+    setFocusTopicKey(key);
+    setTopicDrafts((current) => ({
       ...current,
-      [index]: storedDescriptions[index] ?? '',
+      [key]: topic?.content ?? '',
     }));
   }
 
-  function cancelSection(index: number): void {
-    setSectionDrafts((current) => {
-      if (!Object.hasOwn(current, index)) return current;
+  function cancelTopic(sectionIndex: number, topicIndex: number): void {
+    const key = getTopicKey(sectionIndex, topicIndex);
+    setTopicDrafts((current) => {
+      if (!Object.hasOwn(current, key)) return current;
       const next = { ...current };
-      delete next[index];
+      delete next[key];
       return next;
     });
   }
 
-  async function saveSection(index: number): Promise<void> {
-    const draft = sectionDrafts[index];
-    if (draft === undefined || savingSectionIndex !== undefined) return;
-    setSavingSectionIndex(index);
-    const descriptions = storedDescriptions.map((description, sectionIndex) =>
-      sectionIndex === index ? draft : description,
+  async function saveTopic(
+    sectionIndex: number,
+    topicIndex: number,
+  ): Promise<void> {
+    const key = getTopicKey(sectionIndex, topicIndex);
+    const draft = topicDrafts[key];
+    if (draft === undefined || savingTopicKey !== undefined) return;
+    const topics = sectionTopics[sectionIndex];
+    if (!topics) return;
+    setSavingTopicKey(key);
+    const nextSectionDescription = joinRequirementTopics(
+      topics.map((topic, currentTopicIndex) =>
+        currentTopicIndex === topicIndex ? { ...topic, content: draft } : topic,
+      ),
+    );
+    const descriptions = document.sections.map(
+      (section, currentSectionIndex) =>
+        currentSectionIndex === sectionIndex
+          ? nextSectionDescription
+          : section.description,
     );
     const isSaved = await onContentSave(item, descriptions);
-    setSavingSectionIndex(undefined);
+    setSavingTopicKey(undefined);
     if (!isSaved) return;
-    cancelSection(index);
+    cancelTopic(sectionIndex, topicIndex);
   }
 
-  function sectionActions(index: number): React.ReactNode {
-    if (!isSectionEditing(index)) return undefined;
+  function topicActions(
+    sectionIndex: number,
+    topicIndex: number,
+  ): React.ReactNode {
+    if (!isTopicEditing(sectionIndex, topicIndex)) return undefined;
     return (
       <div className="body-editor-actions">
         <button
           className="body-editor-cancel"
-          disabled={savingSectionIndex !== undefined}
-          onClick={() => cancelSection(index)}
+          disabled={savingTopicKey !== undefined}
+          onClick={() => cancelTopic(sectionIndex, topicIndex)}
           type="button"
         >
           取消
         </button>
         <button
           className="body-editor-save"
-          disabled={savingSectionIndex !== undefined}
-          onClick={() => void saveSection(index)}
+          disabled={savingTopicKey !== undefined}
+          onClick={() => void saveTopic(sectionIndex, topicIndex)}
           type="button"
         >
-          {savingSectionIndex === index ? '保存中…' : '保存'}
+          {savingTopicKey === getTopicKey(sectionIndex, topicIndex)
+            ? '保存中…'
+            : '保存'}
         </button>
       </div>
     );
+  }
+
+  function focusedTopicIndex(sectionIndex: number): number | undefined {
+    if (focusTopicKey === undefined) return undefined;
+    const topicIndex = sectionTopics[sectionIndex]?.findIndex(
+      (_, currentTopicIndex) =>
+        getTopicKey(sectionIndex, currentTopicIndex) === focusTopicKey,
+    );
+    return topicIndex !== undefined && topicIndex >= 0
+      ? topicIndex
+      : undefined;
   }
 
   return (
@@ -1908,17 +2022,19 @@ function RequirementCard({
                   </button>
                 ))}
               </fieldset>
-              {!isSectionEditing(0) && !hasChildSections && (
-                <button
-                  aria-label={`${document.title} 编辑正文`}
-                  className="edit-body"
-                  onClick={() => startEditingSection(0)}
-                  title="编辑正文"
-                  type="button"
-                >
-                  <Pencil aria-hidden="true" size={16} />
-                </button>
-              )}
+              {!hasChildSections &&
+                sectionTopics[0]?.length === 1 &&
+                !isTopicEditing(0, 0) && (
+                  <button
+                    aria-label={`${document.title} 编辑正文`}
+                    className="edit-body"
+                    onClick={() => startEditingTopic(0, 0)}
+                    title="编辑正文"
+                    type="button"
+                  >
+                    <Pencil aria-hidden="true" size={16} />
+                  </button>
+                )}
               <button
                 aria-label={`${document.title} 添加图示`}
                 className="add-visual"
@@ -1952,21 +2068,23 @@ function RequirementCard({
       >
         {document.sections.map((section, index) => (
           <RequirementBody
-            actions={sectionActions(index)}
-            autoFocus={focusSectionIndex === index}
-            description={section.description}
-            draft={isSectionEditing(index) ? sectionDrafts[index] : undefined}
+            autoFocusTopicIndex={focusedTopicIndex(index)}
             images={section.images}
             isChild={hasChildSections}
-            isEditing={isSectionEditing(index)}
             key={`${document.id}-${section.title}-${section.images.map((image) => image.path).join('-')}`}
-            onDraftChange={(next) => changeDraft(index, next)}
-            onEdit={
-              hasChildSections ? () => startEditingSection(index) : undefined
+            onEditTopic={(topicIndex) => startEditingTopic(index, topicIndex)}
+            onTopicDraftChange={(topicIndex, next) =>
+              changeTopicDraft(index, topicIndex, next)
             }
             onPreview={onPreview}
             requirement={item.requirement}
             sectionLabel={section.title.trim() || `子需求 ${index + 1}`}
+            topicActions={(topicIndex) => topicActions(index, topicIndex)}
+            topicDraft={(topicIndex) =>
+              topicDrafts[getTopicKey(index, topicIndex)]
+            }
+            topicEditing={(topicIndex) => isTopicEditing(index, topicIndex)}
+            topics={sectionTopics[index] ?? []}
           />
         ))}
       </div>
