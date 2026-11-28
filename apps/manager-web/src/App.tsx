@@ -156,14 +156,6 @@ function getRequirementCardId(
   )}`;
 }
 
-function getRequirementSectionId(
-  projectName: string,
-  requirementId: string,
-  sectionIndex: number,
-): string {
-  return `${getRequirementCardId(projectName, requirementId)}-section-${sectionIndex}`;
-}
-
 const requirementRoutePattern = /^\/r\/([^/]+)\/([^/]+)\/?$/;
 
 /** The path of a requirement's shareable link, without the host. */
@@ -666,7 +658,6 @@ function RequirementBody({
   onPreview,
   sectionLabel,
   autoFocusTopicIndex,
-  anchorId,
 }: {
   images: readonly RequirementImage[];
   requirement: LoadedRequirement;
@@ -680,7 +671,6 @@ function RequirementBody({
   onPreview: (image: PreviewImage) => void;
   sectionLabel: string;
   autoFocusTopicIndex: number | undefined;
-  anchorId: string;
 }): React.JSX.Element {
   const editorRefs = useRef<Array<HTMLTextAreaElement | null>>([]);
   useEffect(() => {
@@ -730,7 +720,6 @@ function RequirementBody({
   return (
     <div
       className={`requirement-body ${isChild ? 'requirement-body--child' : ''} ${images.length > 0 ? 'requirement-body--visual' : ''}`}
-      id={anchorId}
     >
       {images.length > 0 && (
         <section aria-label="图示" className="section-images">
@@ -1866,48 +1855,6 @@ function CopyActionButton({
   );
 }
 
-function RequirementOutline({
-  item,
-}: {
-  item: DisplayRequirement;
-}): React.JSX.Element | null {
-  const sections = item.requirement.document.sections;
-  if (sections.length < 2) return null;
-  return (
-    <nav
-      aria-label={`${item.requirement.document.title} 内容目录`}
-      className="requirement-outline"
-    >
-      <span className="requirement-outline-label">本需求</span>
-      <div className="requirement-outline-items">
-        {sections.map((section, index) => {
-          const label = section.title.trim() || `子需求 ${index + 1}`;
-          return (
-            <button
-              key={`${label}-${section.description}`}
-              onClick={() =>
-                document
-                  .getElementById(
-                    getRequirementSectionId(
-                      item.projectName,
-                      item.requirement.document.id,
-                      index,
-                    ),
-                  )
-                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-              }
-              title={`跳转到${label}`}
-              type="button"
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
-    </nav>
-  );
-}
-
 function RequirementCard({
   canEdit,
   item,
@@ -2134,7 +2081,6 @@ function RequirementCard({
           )}
         </div>
       </header>
-      <RequirementOutline item={item} />
       <div
         className={`requirement-content ${hasChildSections ? 'requirement-content--sections' : ''}`}
       >
@@ -2161,11 +2107,6 @@ function RequirementCard({
             }
             topicEditing={(topicIndex) => isTopicEditing(index, topicIndex)}
             topics={sectionTopics[index] ?? []}
-            anchorId={getRequirementSectionId(
-              item.projectName,
-              document.id,
-              index,
-            )}
           />
         ))}
       </div>
