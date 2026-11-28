@@ -2072,7 +2072,11 @@ function RequirementCard({
             images={section.images}
             isChild={hasChildSections}
             key={`${document.id}-${section.title}-${section.images.map((image) => image.path).join('-')}`}
-            onEditTopic={(topicIndex) => startEditingTopic(index, topicIndex)}
+            onEditTopic={
+              canEdit
+                ? (topicIndex) => startEditingTopic(index, topicIndex)
+                : undefined
+            }
             onTopicDraftChange={(topicIndex, next) =>
               changeTopicDraft(index, topicIndex, next)
             }

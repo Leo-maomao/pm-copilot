@@ -302,6 +302,9 @@ test('keeps the body read-only without an edit session', async ({ page }) => {
     .click();
   await expect(page.locator('.requirement-card').first()).toBeVisible();
   await expect(page.getByTitle('编辑正文')).toHaveCount(0);
+  await expect(
+    page.locator('.edit-section-body, .edit-topic-body'),
+  ).toHaveCount(0);
   await expect(page.getByLabel('需求正文')).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: '保存', exact: true }),
