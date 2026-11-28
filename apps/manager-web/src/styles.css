@@ -408,7 +408,6 @@ h2 {
   display: flex;
   min-width: 0;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   margin: 0 0 14px;
 }
@@ -436,7 +435,6 @@ h2 {
   display: flex;
   min-width: 0;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   margin: 0 0 14px;
 }
@@ -1373,6 +1371,9 @@ time {
   background: #f7faf8;
   box-shadow: inset 3px 0 0 #4c9279;
   padding: 24px 28px;
+}
+.requirement-body-text {
+  min-width: 0;
 }
 .requirement-markdown {
   color: #34494d;

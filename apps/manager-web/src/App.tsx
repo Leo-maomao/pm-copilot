@@ -703,26 +703,6 @@ function RequirementBody({
     <div
       className={`requirement-body ${isChild ? 'requirement-body--child' : ''} ${images.length > 0 ? 'requirement-body--visual' : ''}`}
     >
-      {isChild && (
-        <header className="requirement-section-header">
-          <h3>{sectionLabel}</h3>
-          {topics.length === 1 &&
-            (topicEditing(0)
-              ? topicActions(0)
-              : onEditTopic && (
-                  <button
-                    aria-label={`编辑${sectionTopicLabel}`}
-                    className="edit-section-body"
-                    onClick={() => onEditTopic(0)}
-                    title={`编辑${sectionTopicLabel}`}
-                    type="button"
-                  >
-                    <Pencil aria-hidden="true" size={14} />
-                    <span>编辑</span>
-                  </button>
-                ))}
-        </header>
-      )}
       {images.length > 0 && (
         <section aria-label="图示" className="section-images">
           {images.map((image) => (
@@ -749,62 +729,84 @@ function RequirementBody({
           ))}
         </section>
       )}
-      <div className="requirement-topic-list">
-        {topics.map((topic, index) => {
-          const isEditing = topicEditing(index);
-          const draft = topicDraft(index);
-          return (
-            <section
-              className="requirement-topic"
-              key={`${topic.label}-${topic.content}`}
-            >
-              {hasTopicHeaders && (
-                <header className="requirement-topic-header">
-                  <h3>{topic.label}</h3>
-                  {isEditing
-                    ? topicActions(index)
-                    : onEditTopic && (
-                        <button
-                          aria-label={`编辑${topic.label}`}
-                          className="edit-topic-body"
-                          onClick={() => onEditTopic(index)}
-                          title={`编辑${topic.label}`}
-                          type="button"
-                        >
-                          <Pencil aria-hidden="true" size={14} />
-                          <span>编辑</span>
-                        </button>
-                      )}
-                </header>
-              )}
-              {isEditing ? (
-                <div className="requirement-body-editor-shell">
-                  <textarea
-                    aria-label={`需求正文：${isChild ? sectionLabel : topic.label}`}
-                    className="requirement-body-editor"
-                    onChange={(event) =>
-                      onTopicDraftChange(index, event.target.value)
-                    }
-                    ref={(element) => {
-                      editorRefs.current[index] = element;
+      <div className="requirement-body-text">
+        {isChild && (
+          <header className="requirement-section-header">
+            <h3>{sectionLabel}</h3>
+            {topics.length === 1 &&
+              (topicEditing(0)
+                ? topicActions(0)
+                : onEditTopic && (
+                    <button
+                      aria-label={`编辑${sectionTopicLabel}`}
+                      className="edit-section-body"
+                      onClick={() => onEditTopic(0)}
+                      title={`编辑${sectionTopicLabel}`}
+                      type="button"
+                    >
+                      <Pencil aria-hidden="true" size={14} />
+                      <span>编辑</span>
+                    </button>
+                  ))}
+          </header>
+        )}
+        <div className="requirement-topic-list">
+          {topics.map((topic, index) => {
+            const isEditing = topicEditing(index);
+            const draft = topicDraft(index);
+            return (
+              <section
+                className="requirement-topic"
+                key={`${topic.label}-${topic.content}`}
+              >
+                {hasTopicHeaders && (
+                  <header className="requirement-topic-header">
+                    <h3>{topic.label}</h3>
+                    {isEditing
+                      ? topicActions(index)
+                      : onEditTopic && (
+                          <button
+                            aria-label={`编辑${topic.label}`}
+                            className="edit-topic-body"
+                            onClick={() => onEditTopic(index)}
+                            title={`编辑${topic.label}`}
+                            type="button"
+                          >
+                            <Pencil aria-hidden="true" size={14} />
+                            <span>编辑</span>
+                          </button>
+                        )}
+                  </header>
+                )}
+                {isEditing ? (
+                  <div className="requirement-body-editor-shell">
+                    <textarea
+                      aria-label={`需求正文：${isChild ? sectionLabel : topic.label}`}
+                      className="requirement-body-editor"
+                      onChange={(event) =>
+                        onTopicDraftChange(index, event.target.value)
+                      }
+                      ref={(element) => {
+                        editorRefs.current[index] = element;
+                      }}
+                      spellCheck={false}
+                      value={draft}
+                    />
+                    {!hasTopicHeaders && !isChild && topicActions(index)}
+                  </div>
+                ) : (
+                  <div
+                    className="requirement-markdown"
+                    // biome-ignore lint/security/noDangerouslySetInnerHtml: DOMPurify sanitizes the rendered Markdown before insertion.
+                    dangerouslySetInnerHTML={{
+                      __html: renderedTopics[index] ?? '',
                     }}
-                    spellCheck={false}
-                    value={draft}
                   />
-                  {!hasTopicHeaders && !isChild && topicActions(index)}
-                </div>
-              ) : (
-                <div
-                  className="requirement-markdown"
-                  // biome-ignore lint/security/noDangerouslySetInnerHtml: DOMPurify sanitizes the rendered Markdown before insertion.
-                  dangerouslySetInnerHTML={{
-                    __html: renderedTopics[index] ?? '',
-                  }}
-                />
-              )}
-            </section>
-          );
-        })}
+                )}
+              </section>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -1972,9 +1974,7 @@ function RequirementCard({
       (_, currentTopicIndex) =>
         getTopicKey(sectionIndex, currentTopicIndex) === focusTopicKey,
     );
-    return topicIndex !== undefined && topicIndex >= 0
-      ? topicIndex
-      : undefined;
+    return topicIndex !== undefined && topicIndex >= 0 ? topicIndex : undefined;
   }
 
   return (
