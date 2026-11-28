@@ -1301,6 +1301,55 @@ details:not([open]) > summary svg {
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
+.requirement-outline {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  margin: 0 -32px;
+  border-bottom: 1px solid #e3ebe7;
+  background: rgb(255 255 255 / 96%);
+  padding: 10px 32px;
+  backdrop-filter: blur(8px);
+}
+.requirement-outline-label {
+  flex: 0 0 auto;
+  color: #6b7d78;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.requirement-outline-items {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.requirement-outline-items button {
+  flex: 0 0 auto;
+  max-width: 220px;
+  overflow: hidden;
+  border: 1px solid #d5e1dc;
+  border-radius: 999px;
+  background: #f7faf8;
+  padding: 5px 9px;
+  color: #42635a;
+  cursor: pointer;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.requirement-outline-items button:hover,
+.requirement-outline-items button:focus-visible {
+  border-color: #71a08f;
+  background: #edf7f2;
+  color: #15543f;
+  outline: none;
+}
 time {
   flex: 0 0 auto;
   color: #718089;
@@ -1378,6 +1427,9 @@ time {
   border-left: 0;
   margin-left: 0;
   padding-left: 0;
+}
+.requirement-body {
+  scroll-margin-top: 64px;
 }
 .requirement-body--child {
   border: 1px solid #d9e5df;

@@ -156,6 +156,14 @@ function getRequirementCardId(
   )}`;
 }
 
+function getRequirementSectionId(
+  projectName: string,
+  requirementId: string,
+  sectionIndex: number,
+): string {
+  return `${getRequirementCardId(projectName, requirementId)}-section-${sectionIndex}`;
+}
+
 const requirementRoutePattern = /^\/r\/([^/]+)\/([^/]+)\/?$/;
 
 /** The path of a requirement's shareable link, without the host. */
@@ -632,8 +640,17 @@ function joinRequirementTopics(topics: readonly RequirementTopic[]): string {
     .join('\n\n');
 }
 
-function stripTopicHeading(content: string): string {
-  return content.replace(/^###\s+[^\n]*\n?/u, '').trim();
+function stripTopicHeading(content: string, labels: readonly string[]): string {
+  const markdownHeading = /^(?:#{2,3})\s+([^\n]+)\n?/u.exec(content);
+  const htmlHeading =
+    /^<h[1-3](?:\s[^>]*)?>\s*([\s\S]*?)\s*<\/h[1-3]>\s*/iu.exec(content);
+  const heading = markdownHeading ?? htmlHeading;
+  if (!heading) return content.trim();
+  const headingText = heading[1]?.replace(/<[^>]+>/gu, '').trim();
+  if (!headingText || !labels.some((label) => label.trim() === headingText)) {
+    return content.trim();
+  }
+  return content.slice(heading[0].length).trim();
 }
 
 function RequirementBody({
@@ -649,6 +666,7 @@ function RequirementBody({
   onPreview,
   sectionLabel,
   autoFocusTopicIndex,
+  anchorId,
 }: {
   images: readonly RequirementImage[];
   requirement: LoadedRequirement;
@@ -662,6 +680,7 @@ function RequirementBody({
   onPreview: (image: PreviewImage) => void;
   sectionLabel: string;
   autoFocusTopicIndex: number | undefined;
+  anchorId: string;
 }): React.JSX.Element {
   const editorRefs = useRef<Array<HTMLTextAreaElement | null>>([]);
   useEffect(() => {
@@ -690,25 +709,28 @@ function RequirementBody({
   const sectionTopicLabel = isChild
     ? sectionLabel
     : topics[0]?.label || sectionLabel;
-  const renderedTopics = useMemo(
-    () =>
-      topics.map((topic) => {
-        const content =
-          hasTopicHeaders || isChild
-            ? stripTopicHeading(topic.content)
-            : topic.content;
-        return DOMPurify.sanitize(
-          marked.parse(content || '待补充需求内容。', {
-            async: false,
-          }),
-        );
-      }),
-    [hasTopicHeaders, isChild, topics],
-  );
+  const renderedTopics = useMemo(() => {
+    const topicHeadingLabels = [
+      sectionLabel,
+      ...topics.map((topic) => topic.label),
+    ];
+    return topics.map((topic) => {
+      const content =
+        hasTopicHeaders || isChild
+          ? stripTopicHeading(topic.content, topicHeadingLabels)
+          : topic.content;
+      return DOMPurify.sanitize(
+        marked.parse(content || '待补充需求内容。', {
+          async: false,
+        }),
+      );
+    });
+  }, [hasTopicHeaders, isChild, sectionLabel, topics]);
 
   return (
     <div
       className={`requirement-body ${isChild ? 'requirement-body--child' : ''} ${images.length > 0 ? 'requirement-body--visual' : ''}`}
+      id={anchorId}
     >
       {images.length > 0 && (
         <section aria-label="图示" className="section-images">
@@ -1844,6 +1866,48 @@ function CopyActionButton({
   );
 }
 
+function RequirementOutline({
+  item,
+}: {
+  item: DisplayRequirement;
+}): React.JSX.Element | null {
+  const sections = item.requirement.document.sections;
+  if (sections.length < 2) return null;
+  return (
+    <nav
+      aria-label={`${item.requirement.document.title} 内容目录`}
+      className="requirement-outline"
+    >
+      <span className="requirement-outline-label">本需求</span>
+      <div className="requirement-outline-items">
+        {sections.map((section, index) => {
+          const label = section.title.trim() || `子需求 ${index + 1}`;
+          return (
+            <button
+              key={`${label}-${section.description}`}
+              onClick={() =>
+                document
+                  .getElementById(
+                    getRequirementSectionId(
+                      item.projectName,
+                      item.requirement.document.id,
+                      index,
+                    ),
+                  )
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+              title={`跳转到${label}`}
+              type="button"
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
 function RequirementCard({
   canEdit,
   item,
@@ -2070,6 +2134,7 @@ function RequirementCard({
           )}
         </div>
       </header>
+      <RequirementOutline item={item} />
       <div
         className={`requirement-content ${hasChildSections ? 'requirement-content--sections' : ''}`}
       >
@@ -2096,6 +2161,11 @@ function RequirementCard({
             }
             topicEditing={(topicIndex) => isTopicEditing(index, topicIndex)}
             topics={sectionTopics[index] ?? []}
+            anchorId={getRequirementSectionId(
+              item.projectName,
+              document.id,
+              index,
+            )}
           />
         ))}
       </div>
