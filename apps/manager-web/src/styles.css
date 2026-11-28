@@ -1507,9 +1507,6 @@ time {
   align-self: start;
   position: sticky;
   top: 24px;
-  max-height: calc(100dvh - 48px);
-  overflow-y: auto;
-  scrollbar-gutter: stable;
 }
 .requirement-image-trigger {
   display: block;
