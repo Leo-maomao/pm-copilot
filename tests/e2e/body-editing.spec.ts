@@ -115,7 +115,7 @@ test('edits a requirement body and writes it back to requirement.md', async ({
   }
 });
 
-test('keeps the detail position when opening a long body editor', async ({
+test('opens a long body editor at the end without moving detail', async ({
   page,
 }) => {
   await unlockEditing(page);
@@ -136,11 +136,8 @@ test('keeps the detail position when opening a long body editor', async ({
     );
     expect(updated.ok()).toBeTruthy();
 
-    await page.reload();
-    await page
-      .locator('.tree-project summary')
-      .filter({ hasText: 'demo-project' })
-      .click();
+    const id = assetKey.slice('demo-project:'.length);
+    await page.goto(`/r/demo-project/${encodeURIComponent(id)}`);
     const card = page
       .locator('.requirement-card')
       .filter({ hasText: '长正文编辑位置用例' });
@@ -152,11 +149,16 @@ test('keeps the detail position when opening a long body editor', async ({
     await expect(card.getByTitle('编辑正文')).toBeVisible();
 
     const detailPane = page.locator('.detail-pane');
-    await detailPane.evaluate((element) => {
-      element.scrollTo({ top: 240 });
-    });
     const scrollTopBeforeEditing = await detailPane.evaluate(
-      (element) => element.scrollTop,
+      async (element) => {
+        // The shared link scrolls on the next frame. Set the reading position
+        // once the initial navigation has finished.
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+        element.scrollTo({ top: 240 });
+        return element.scrollTop;
+      },
     );
     expect(scrollTopBeforeEditing).toBeGreaterThan(0);
 
@@ -171,6 +173,29 @@ test('keeps the detail position when opening a long body editor', async ({
     await expect(detailPane).toHaveJSProperty(
       'scrollTop',
       scrollTopBeforeEditing,
+    );
+    await expect(editor).toHaveJSProperty(
+      'selectionStart',
+      longDescription.length,
+    );
+    await expect(editor).toHaveJSProperty(
+      'selectionEnd',
+      longDescription.length,
+    );
+    await page.keyboard.insertText('补充说明。');
+    await expect(editor).toHaveValue(`${longDescription}补充说明。`);
+
+    await card.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    await card.getByTitle('编辑正文').click();
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveJSProperty(
+      'selectionStart',
+      longDescription.length,
+    );
+    await expect(editor).toHaveJSProperty(
+      'selectionEnd',
+      longDescription.length,
     );
   } finally {
     const removed = await page.request.delete(

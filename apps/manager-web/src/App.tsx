@@ -698,6 +698,8 @@ function RequirementBody({
     const editor = editorRefs.current[autoFocusTopicIndex];
     if (!editor) return;
     editor.focus({ preventScroll: true });
+    const end = editor.value.length;
+    editor.setSelectionRange(end, end);
   }, [autoFocusTopicIndex]);
 
   const sectionTopicLabel = isChild
@@ -2002,6 +2004,7 @@ function RequirementCard({
 
   function cancelTopic(sectionIndex: number, topicIndex: number): void {
     const key = getTopicKey(sectionIndex, topicIndex);
+    setFocusTopicKey((current) => (current === key ? undefined : current));
     setTopicDrafts((current) => {
       if (!Object.hasOwn(current, key)) return current;
       const next = { ...current };
