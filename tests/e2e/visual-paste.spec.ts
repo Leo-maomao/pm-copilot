@@ -221,3 +221,52 @@ test('renders an SVG chosen from a device', async ({ page }) => {
     );
   }
 });
+
+test('renders a BMP with an empty MIME type and reports unsupported images', async ({
+  page,
+}) => {
+  await unlockEditing(page);
+  const response = await page.request.post('/api/requirements', {
+    data: { projectName: 'demo-project', title: '图片格式用例' },
+  });
+  expect(response.status()).toBe(201);
+  const { created } = await response.json();
+  const assetKey = `${created.projectName}:${created.id}`;
+  try {
+    await page.reload();
+    const card = page
+      .locator('.requirement-card')
+      .filter({ hasText: '图片格式用例' });
+    await card.getByRole('button', { name: '图片格式用例 添加图示' }).click();
+    const dialog = page.getByRole('dialog', { name: '编辑图示' });
+    let chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: '选择图片' }).click();
+    await (await chooser).setFiles({
+      name: 'pixel.bmp',
+      mimeType: '',
+      buffer: Buffer.from(
+        'Qk06AAAAAAAAADYAAAAoAAAAAQAAAAEAAAABABgAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAP8AAA==',
+        'base64',
+      ),
+    });
+    const image = dialog.getByRole('img');
+    await expect
+      .poll(() =>
+        image.evaluate((element: HTMLImageElement) => element.naturalWidth),
+      )
+      .toBe(1);
+    chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: '选择图片' }).click();
+    await (await chooser).setFiles({
+      name: 'unknown.xyz',
+      mimeType: 'image/unknown',
+      buffer: Buffer.from('invalid'),
+    });
+    await expect(dialog.getByRole('alert')).toContainText('不支持此图片格式');
+    await expect(dialog.getByRole('img')).toHaveCount(1);
+  } finally {
+    await page.request.delete(
+      `/api/requirements/${encodeURIComponent(assetKey)}`,
+    );
+  }
+});

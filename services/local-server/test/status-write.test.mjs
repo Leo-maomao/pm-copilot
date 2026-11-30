@@ -546,6 +546,25 @@ test('persists manager writes in the central library', async (t) => {
     },
   );
   await t.test(
+    'accepts larger images and reports oversized uploads',
+    async () => {
+      const url = `${baseUrl}/api/requirements/${encodeURIComponent(key)}/visuals`;
+      const upload = (size) =>
+        fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: cookie },
+          body: JSON.stringify({
+            sectionIndex: 0,
+            filename: 'large.png',
+            data: `data:image/png;base64,${'A'.repeat(size)}`,
+          }),
+        });
+      assert.equal((await upload(2_100_000)).status, 200);
+      assert.equal((await upload(20_000_000)).status, 413);
+      assert.equal((await fetch(`${baseUrl}/api/index`)).status, 200);
+    },
+  );
+  await t.test(
     'creates, updates and clears project origin mappings',
     async () => {
       // A project whose directory name differs from its Git repository name records

@@ -81,6 +81,10 @@ const contentTypes: Readonly<Record<string, string>> = {
   '.svg+xml': 'image/svg+xml',
   '.webp': 'image/webp',
   '.gif': 'image/gif',
+  '.avif': 'image/avif',
+  '.bmp': 'image/bmp',
+  '.ico': 'image/x-icon',
+  '.apng': 'image/apng',
 };
 let snapshotVersion = Date.now() * 1000;
 let projects: readonly ProjectRequirements[] = [];
@@ -451,17 +455,27 @@ async function deleteProjectDirectory(projectName: string): Promise<void> {
 }
 async function readBody(
   request: import('node:http').IncomingMessage,
+  limit = 2_000_000,
 ): Promise<Record<string, unknown>> {
   let body = '';
+  let tooLarge = false;
   for await (const chunk of request) {
-    body += chunk;
-    if (body.length > 2_000_000) throw new Error('Payload too large.');
+    if (!tooLarge) {
+      body += chunk;
+      if (body.length > limit) {
+        body = '';
+        tooLarge = true;
+      }
+    }
   }
+  if (tooLarge) throw new PayloadTooLargeError();
   const result: unknown = JSON.parse(body);
   if (!result || typeof result !== 'object' || Array.isArray(result))
     throw new Error('Invalid request.');
   return result as Record<string, unknown>;
 }
+
+class PayloadTooLargeError extends Error {}
 
 let indexRefresh: Promise<void> = Promise.resolve();
 
@@ -687,6 +701,10 @@ function writeFailure(
   caught: unknown,
   message: string,
 ): void {
+  if (caught instanceof PayloadTooLargeError) {
+    json(response, { error: 'Payload too large.' }, 413);
+    return;
+  }
   if (caught instanceof RevisionConflictError) {
     json(response, { error: caught.message }, 409);
     return;
@@ -1058,7 +1076,7 @@ async function handleRequest(
     );
     const filename = targets.get(key);
     try {
-      const body = await readBody(request);
+      const body = await readBody(request, 20_000_000);
       const imageName = safeFilename(body.filename);
       const data = typeof body.data === 'string' ? body.data : '';
       const sectionTitle =

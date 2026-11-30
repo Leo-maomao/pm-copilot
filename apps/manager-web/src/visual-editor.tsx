@@ -8,6 +8,19 @@ import {
 } from './requirement-source.js';
 import { useModalDialog } from './use-modal-dialog.js';
 
+const imageExtensions: Readonly<Record<string, string>> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/svg+xml': 'svg',
+  'image/avif': 'avif',
+  'image/bmp': 'bmp',
+  'image/x-icon': 'ico',
+  'image/vnd.microsoft.icon': 'ico',
+  'image/apng': 'apng',
+};
+
 export function ImagePreview({
   image,
   onClose,
@@ -202,6 +215,22 @@ export function VisualEditorDialog({
 
   async function saveImage(image: File, sectionIndex: number): Promise<void> {
     if (isSavingRef.current) return;
+    const filenameExtension = image.name.split('.').pop()?.toLowerCase();
+    const imageType =
+      image.type.toLowerCase() ||
+      Object.entries(imageExtensions).find(
+        ([, extension]) =>
+          extension === filenameExtension ||
+          (extension === 'jpg' && filenameExtension === 'jpeg'),
+      )?.[0];
+    const extension = imageType ? imageExtensions[imageType] : undefined;
+    if (!extension) {
+      setNeedsUnlock(false);
+      setError(
+        '无法识别或不支持此图片格式，请选择 PNG、JPEG、GIF、WebP、SVG、AVIF、BMP、ICO 或 APNG 图片。',
+      );
+      return;
+    }
     setSaving(true);
     setError(undefined);
     try {
@@ -211,13 +240,11 @@ export function VisualEditorDialog({
         reader.onload = () => resolve(String(reader.result));
         reader.readAsDataURL(image);
       });
-      const extension =
-        image.type === 'image/svg+xml'
-          ? 'svg'
-          : (image.type.split('/')[1]?.replace('jpeg', 'jpg') ?? 'png');
       setCurrentItem(
         await onSave(activeItem, {
-          data,
+          data: image.type
+            ? data
+            : data.replace(/^data:[^,]*,/, `data:${imageType};base64,`),
           filename: `image-${Date.now()}.${extension}`,
           sectionIndex,
         }),

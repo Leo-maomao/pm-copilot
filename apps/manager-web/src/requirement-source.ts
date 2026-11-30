@@ -51,6 +51,10 @@ export function getWriteError(error: unknown, operation: string): string {
     return `${operation}未完成，编辑权限已更新，请重试。`;
   if (error instanceof RequirementRequestError && error.status === 403)
     return '编辑权限已失效，请重新解锁后重试。';
+  if (error instanceof RequirementRequestError && error.status === 413)
+    return operation === '保存图示'
+      ? '保存图示失败，图片过大，请选择小于 15 MB 的图片。'
+      : `${operation}失败，提交内容过大。`;
   if (error instanceof RequirementRequestError && error.status === undefined)
     return `${operation}失败，无法连接管理器。请检查连接后重试。`;
   if (
