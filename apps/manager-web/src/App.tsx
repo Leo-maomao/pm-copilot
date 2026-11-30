@@ -1871,6 +1871,7 @@ function RequirementCard({
   item,
   shareUrl,
   onDelete,
+  onTitleSave,
   onStatusChange,
   onVisualEdit,
   onContentSave,
@@ -1881,6 +1882,10 @@ function RequirementCard({
   /** Link that opens this requirement in the manager. */
   shareUrl: string;
   onDelete: (item: DisplayRequirement) => void;
+  onTitleSave: (
+    item: DisplayRequirement,
+    title: string,
+  ) => Promise<DisplayRequirement>;
   onStatusChange: (item: DisplayRequirement, status: RequirementStatus) => void;
   onVisualEdit: (item: DisplayRequirement) => void;
   onContentSave: (
@@ -1895,12 +1900,24 @@ function RequirementCard({
   >({});
   const [focusTopicKey, setFocusTopicKey] = useState<number>();
   const [savingTopicKey, setSavingTopicKey] = useState<number>();
+  const [isTitleEditing, setIsTitleEditing] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(document.title);
+  const [isTitleSaving, setIsTitleSaving] = useState(false);
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const restoreScrollFrameRef = useRef<number | undefined>(undefined);
   const hasChildSections = document.sections.length > 1;
   const cardId = getRequirementCardId(item.projectName, document.id);
   const sectionTopics = document.sections.map((section) =>
     splitRequirementTopics(section.description),
   );
+
+  useEffect(() => {
+    if (!isTitleEditing) setTitleDraft(document.title);
+  }, [document.title, isTitleEditing]);
+
+  useEffect(() => {
+    if (isTitleEditing) titleInputRef.current?.focus({ preventScroll: true });
+  }, [isTitleEditing]);
 
   function getTopicKey(sectionIndex: number, topicIndex: number): number {
     return sectionIndex * 10000 + topicIndex;
@@ -1919,6 +1936,29 @@ function RequirementCard({
 
   function isTopicEditing(sectionIndex: number, topicIndex: number): boolean {
     return Object.hasOwn(topicDrafts, getTopicKey(sectionIndex, topicIndex));
+  }
+
+  async function saveTitle(): Promise<void> {
+    const nextTitle = titleDraft.trim();
+    if (!nextTitle) return;
+    if (nextTitle === document.title) {
+      setIsTitleEditing(false);
+      return;
+    }
+    setIsTitleSaving(true);
+    try {
+      await onTitleSave(item, nextTitle);
+      setIsTitleEditing(false);
+    } catch {
+      // The parent reports the write error while the editor stays open.
+    } finally {
+      setIsTitleSaving(false);
+    }
+  }
+
+  function cancelTitle(): void {
+    setTitleDraft(document.title);
+    setIsTitleEditing(false);
   }
 
   function startEditingTopic(
@@ -2030,7 +2070,58 @@ function RequirementCard({
     >
       <header className="requirement-card-header">
         <div className="requirement-title-meta">
-          <h2>{document.title}</h2>
+          {isTitleEditing ? (
+            <div className="requirement-title-editor">
+              <input
+                aria-label="需求标题"
+                className="requirement-title-input"
+                disabled={isTitleSaving}
+                onChange={(event) => setTitleDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    void saveTitle();
+                  }
+                  if (event.key === 'Escape') cancelTitle();
+                }}
+                ref={titleInputRef}
+                value={titleDraft}
+              />
+              <div className="requirement-title-actions">
+                <button
+                  className="body-editor-cancel"
+                  disabled={isTitleSaving}
+                  onClick={cancelTitle}
+                  type="button"
+                >
+                  取消
+                </button>
+                <button
+                  className="body-editor-save"
+                  disabled={isTitleSaving || !titleDraft.trim()}
+                  onClick={() => void saveTitle()}
+                  type="button"
+                >
+                  {isTitleSaving ? '保存中…' : '保存'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="requirement-title-heading">
+              <h2>{document.title}</h2>
+              {canEdit && (
+                <button
+                  aria-label={`${document.title} 编辑需求标题`}
+                  className="edit-requirement-title"
+                  onClick={() => setIsTitleEditing(true)}
+                  title="编辑需求标题"
+                  type="button"
+                >
+                  <Pencil aria-hidden="true" size={14} />
+                </button>
+              )}
+            </div>
+          )}
           <time dateTime={document.updatedAt}>
             {new Date(document.updatedAt).toLocaleDateString('zh-CN')}
           </time>
@@ -2394,10 +2485,16 @@ export function App(): React.JSX.Element {
     item: DisplayRequirement,
     title: string,
   ): Promise<DisplayRequirement> {
-    const scanned = await updateRequirementTitle(item.requirement, title);
-    setProjects(scanned.projects);
-    setCanEdit(scanned.canEdit);
-    return findDisplayRequirement(scanned.projects, item);
+    try {
+      const scanned = await updateRequirementTitle(item.requirement, title);
+      setProjects(scanned.projects);
+      setCanEdit(scanned.canEdit);
+      setError(undefined);
+      return findDisplayRequirement(scanned.projects, item);
+    } catch {
+      setError('无法保存需求标题。请确认正在通过本机地址访问管理器。');
+      throw new Error('Requirement title update failed.');
+    }
   }
 
   async function renameVisual(
@@ -2893,6 +2990,7 @@ export function App(): React.JSX.Element {
                     item.requirement.document.id,
                   )}
                   onStatusChange={changeStatus}
+                  onTitleSave={renameRequirement}
                   onContentSave={changeContent}
                   onDelete={setDeleteRequirementTarget}
                   onVisualEdit={openVisualEditor}

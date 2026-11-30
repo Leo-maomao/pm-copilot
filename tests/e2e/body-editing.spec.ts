@@ -172,6 +172,62 @@ test('keeps the detail position when opening a long body editor', async ({
   }
 });
 
+test('edits the top-level requirement title from the card header', async ({
+  page,
+}) => {
+  await unlockEditing(page);
+  const assetKey = await createRequirement(page, '一级标题编辑用例');
+
+  try {
+    await page.reload();
+    await page
+      .locator('.tree-project summary')
+      .filter({ hasText: 'demo-project' })
+      .click();
+    const card = page
+      .locator('.requirement-card')
+      .filter({ hasText: '一级标题编辑用例' });
+    await expect(card).toHaveCount(1);
+    await expect(
+      card.getByRole('button', { name: '一级标题编辑用例 编辑需求标题' }),
+    ).toBeVisible();
+
+    await card
+      .getByRole('button', { name: '一级标题编辑用例 编辑需求标题' })
+      .click();
+    const editingCard = page
+      .locator('.requirement-card')
+      .filter({ has: page.locator('input[aria-label="需求标题"]') });
+    await editingCard
+      .getByRole('textbox', { name: '需求标题' })
+      .fill('一级标题编辑完成');
+    // The card can remain outside the viewport while the async write finishes.
+    await editingCard
+      .getByRole('button', { name: '保存', exact: true })
+      .dispatchEvent('click');
+
+    const updatedCard = page
+      .locator('.requirement-card')
+      .filter({ hasText: '一级标题编辑完成' });
+    await expect(
+      updatedCard.getByRole('heading', {
+        name: '一级标题编辑完成',
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.locator('.tree-item-title').filter({ hasText: '一级标题编辑完成' }),
+    ).toHaveCount(1);
+    const stored = await readStored(page, assetKey);
+    expect(stored.document.title).toBe('一级标题编辑完成');
+  } finally {
+    const removed = await page.request.delete(
+      `/api/requirements/${encodeURIComponent(assetKey)}`,
+    );
+    expect(removed.ok()).toBeTruthy();
+  }
+});
+
 test('saves and cancels each body topic independently', async ({ page }) => {
   await unlockEditing(page);
   const assetKey = await createRequirement(page, '正文主题编辑用例');

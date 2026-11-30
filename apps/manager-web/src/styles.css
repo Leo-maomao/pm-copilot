@@ -1302,6 +1302,12 @@ details:not([open]) > summary svg {
   gap: 10px;
   flex: 1 1 auto;
 }
+.requirement-title-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
 .requirement-card-header h2 {
   margin: 0;
   color: #18383b;
@@ -1309,6 +1315,49 @@ details:not([open]) > summary svg {
   font-weight: 700;
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+.edit-requirement-title {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #d5e1dc;
+  border-radius: 4px;
+  background: #fff;
+  color: #42635a;
+  cursor: pointer;
+}
+.edit-requirement-title:hover,
+.edit-requirement-title:focus-visible {
+  border-color: #71a08f;
+  background: #edf4f1;
+  color: #15543f;
+}
+.requirement-title-editor {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.requirement-title-input {
+  width: min(100%, 560px);
+  min-width: 180px;
+  height: 34px;
+  border: 1px solid #71a08f;
+  border-radius: 4px;
+  outline: none;
+  background: #fbfdfc;
+  box-shadow: 0 0 0 3px rgb(76 139 113 / 12%);
+  padding: 0 9px;
+  color: #18383b;
+  font-size: 20px;
+  font-weight: 700;
+}
+.requirement-title-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
 }
 time {
   flex: 0 0 auto;
