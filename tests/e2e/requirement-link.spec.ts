@@ -137,6 +137,24 @@ test('opens a shared target through a persisted conflicting filter', async ({
   ).toContainText('测试正文。');
 });
 
+test('opens a directory target hidden by the status filter', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '筛选状态', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: '已排期' }).click();
+  await expect(page.locator('.requirement-card')).toHaveCount(0);
+  await page.locator('.tree-item').filter({ hasText: '演示需求' }).click();
+  await expect(
+    page.getByRole('button', { name: '筛选状态', exact: true }),
+  ).toHaveText('全部');
+  await expect(page.locator('.requirement-card')).toContainText('演示需求');
+  await expectSelected(page, '演示需求');
+  await expect
+    .poll(() => new URL(page.url()).pathname)
+    .toBe('/r/demo-project/demo-requirement');
+});
+
 test('resolves a shared target after the initial index request fails', async ({
   page,
 }) => {

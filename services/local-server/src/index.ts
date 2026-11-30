@@ -420,10 +420,21 @@ async function renameProjectDirectory(
       2,
     )}\n`,
   );
-  await rename(
-    join(libraryRoot, projectName),
-    join(libraryRoot, nextProjectName),
-  );
+  try {
+    await rename(
+      join(libraryRoot, projectName),
+      join(libraryRoot, nextProjectName),
+    );
+  } catch (caught) {
+    // Keep the recovery record if the directory state is ambiguous.
+    if (
+      (await projectDirectoryExists(projectName)) &&
+      !(await projectDirectoryExists(nextProjectName))
+    ) {
+      await rm(projectRenameFilename, { force: true });
+    }
+    throw caught;
+  }
   try {
     await persistProjectOrigins(nextOrigins);
   } catch (caught) {
@@ -431,6 +442,7 @@ async function renameProjectDirectory(
       join(libraryRoot, nextProjectName),
       join(libraryRoot, projectName),
     );
+    await rm(projectRenameFilename, { force: true });
     throw caught;
   }
   await rm(projectRenameFilename, { force: true });
@@ -459,6 +471,7 @@ async function readBody(
 ): Promise<Record<string, unknown>> {
   let body = '';
   let tooLarge = false;
+  request.setEncoding('utf8');
   for await (const chunk of request) {
     if (!tooLarge) {
       body += chunk;

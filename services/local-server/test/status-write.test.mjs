@@ -11,6 +11,7 @@ import {
   stat,
   writeFile,
 } from 'node:fs/promises';
+import { request } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -112,10 +113,59 @@ test('persists manager writes in the central library', async (t) => {
     await fetch(`${baseUrl}/api/index`, { headers: { Cookie: cookie } })
   ).json();
   assert.equal(payload.canEdit, true);
+  await t.test(
+    'preserves UTF-8 characters split across request chunks',
+    async () => {
+      const json = Buffer.from(JSON.stringify({ projectName: '分块中文项目' }));
+      const split = json.indexOf(Buffer.from('中')) + 1;
+      const result = await new Promise((resolve, reject) => {
+        const req = request(
+          `${baseUrl}/api/projects`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Cookie: cookie },
+          },
+          (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode));
+          },
+        );
+        req.on('error', reject);
+        req.write(json.subarray(0, split));
+        setTimeout(() => req.end(json.subarray(split)), 20);
+      });
+      assert.equal(result, 201);
+      assert.ok((await readdir(root)).includes('分块中文项目'));
+    },
+  );
   assert.equal(
     payload.projects.some((project) => project.projectName === '.manager'),
     false,
   );
+  await t.test('allows project maintenance after a failed rename', async () => {
+    await mkdir(join(root, 'rename-source'));
+    await writeFile(join(root, 'rename-target'), 'occupied');
+    const response = await fetch(`${baseUrl}/api/projects/rename-source`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ projectName: 'rename-target' }),
+    });
+    assert.equal(response.status, 400);
+    assert.equal(
+      await readFile(join(root, 'rename-target'), 'utf8'),
+      'occupied',
+    );
+    await assert.doesNotReject(() => stat(join(root, 'rename-source')));
+    await assert.rejects(() =>
+      stat(join(root, '.manager', 'project-rename.json')),
+    );
+    const create = await fetch(`${baseUrl}/api/projects`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ projectName: 'after-failed-rename' }),
+    });
+    assert.equal(create.status, 201);
+  });
   await t.test(
     'creates, renames and deletes a project with its origin mapping',
     async () => {

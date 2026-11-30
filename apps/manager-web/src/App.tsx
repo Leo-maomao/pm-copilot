@@ -2078,7 +2078,14 @@ export function App(): React.JSX.Element {
   }
 
   function navigateToRequirement(item: DisplayRequirement): void {
+    if (statusFilter !== 'all' && item.status !== statusFilter) {
+      setStatusFilter('all');
+    }
     selectProject(item.projectName);
+    skipNextHighlightRef.current = true;
+    setActiveRequirementKey(
+      getRequirementKey(item.projectName, item.requirement.document.id),
+    );
     requestAnimationFrame(() => {
       document
         .getElementById(
