@@ -692,7 +692,6 @@ function RequirementBody({
     editor.focus({ preventScroll: true });
   }, [autoFocusTopicIndex]);
 
-  const hasTopicHeaders = topics.length > 1 || !isChild;
   const sectionTopicLabel = isChild
     ? sectionLabel
     : topics[0]?.label || sectionLabel;
@@ -704,17 +703,14 @@ function RequirementBody({
       ...topics.map((topic) => topic.label),
     ];
     return topics.map((topic) => {
-      const content =
-        hasTopicHeaders || isChild
-          ? stripTopicHeading(topic.content, topicHeadingLabels)
-          : topic.content;
+      const content = stripTopicHeading(topic.content, topicHeadingLabels);
       return DOMPurify.sanitize(
         marked.parse(content || '待补充需求内容。', {
           async: false,
         }),
       );
     });
-  }, [hasTopicHeaders, isChild, sectionLabel, topics]);
+  }, [sectionLabel, topics]);
 
   return (
     <div
@@ -781,12 +777,14 @@ function RequirementBody({
           {topics.map((topic, index) => {
             const isEditing = topicEditing(index);
             const draft = topicDraft(index);
+            const showTopicHeader =
+              topics.length > 1 || (!isChild && topic.label !== '');
             return (
               <section
                 className="requirement-topic"
                 key={`${topic.label}-${topic.content}`}
               >
-                {hasTopicHeaders && (
+                {showTopicHeader && (
                   <header className="requirement-topic-header">
                     <h3>{topic.label}</h3>
                     {isEditing
@@ -810,7 +808,7 @@ function RequirementBody({
                 {isEditing ? (
                   <div className="requirement-body-editor-shell">
                     <textarea
-                      aria-label={`需求正文：${isChild ? sectionLabel || topic.label || '内容' : topic.label}`}
+                      aria-label={`需求正文：${(isChild ? sectionLabel : '') || topic.label || '内容'}`}
                       className="requirement-body-editor"
                       onChange={(event) =>
                         onTopicDraftChange(index, event.target.value)
@@ -821,7 +819,7 @@ function RequirementBody({
                       spellCheck={false}
                       value={draft}
                     />
-                    {!hasTopicHeaders && !isChild && topicActions(index)}
+                    {!showTopicHeader && !isChild && topicActions(index)}
                   </div>
                 ) : (
                   <div

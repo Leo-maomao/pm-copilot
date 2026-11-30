@@ -145,6 +145,11 @@ test('keeps the detail position when opening a long body editor', async ({
       .locator('.requirement-card')
       .filter({ hasText: '长正文编辑位置用例' });
     await expect(card).toHaveCount(1);
+    await expect(card.locator('.requirement-markdown')).toContainText(
+      '第 1 行正文',
+    );
+    await expect(card.locator('.requirement-topic-header')).toHaveCount(0);
+    await expect(card.getByTitle('编辑正文')).toBeVisible();
 
     const detailPane = page.locator('.detail-pane');
     await detailPane.evaluate((element) => {
@@ -160,6 +165,9 @@ test('keeps the detail position when opening a long body editor', async ({
     await card.getByTitle('编辑正文').dispatchEvent('click');
     const editor = card.getByLabel('需求正文');
     await expect(editor).toBeFocused();
+    await expect(
+      card.getByRole('button', { name: '保存', exact: true }),
+    ).toBeVisible();
     await expect(detailPane).toHaveJSProperty(
       'scrollTop',
       scrollTopBeforeEditing,
@@ -446,7 +454,11 @@ test('keeps the body read-only without an edit session', async ({ page }) => {
     .locator('.tree-project summary')
     .filter({ hasText: 'demo-project' })
     .click();
-  await expect(page.locator('.requirement-card').first()).toBeVisible();
+  const card = page
+    .locator('.requirement-card')
+    .filter({ hasText: '演示需求' });
+  await expect(card.locator('.requirement-markdown')).toHaveText('测试正文。');
+  await expect(card.locator('.requirement-topic-header')).toHaveCount(0);
   await expect(page.getByTitle('编辑正文')).toHaveCount(0);
   await expect(
     page.locator('.edit-section-body, .edit-topic-body'),
