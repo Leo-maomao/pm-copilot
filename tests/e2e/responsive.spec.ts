@@ -47,3 +47,39 @@ test('keeps the detail pane scrollable and controls within a narrow viewport', a
     );
   }
 });
+
+test('shows all unlock cells and selects an image for the chosen section on mobile', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  await page.getByRole('button', { name: '只读 · 解锁' }).click();
+  const cells = page.locator('.editor-unlock-cell');
+  await expect(cells).toHaveCount(4);
+  const dialog = page.getByRole('dialog', { name: '进入编辑状态' });
+  const bounds = await cells.last().boundingBox();
+  if (!bounds) throw new Error('Unlock cell is not visible');
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
+  await dialog.getByLabel('编辑口令', { exact: true }).fill('9527');
+  await dialog.getByRole('button', { name: '解锁' }).click();
+  const card = page.locator('.requirement-card').first();
+  await card.getByRole('button', { name: /添加图示/ }).click();
+  const editor = page.getByRole('dialog', { name: '编辑图示' });
+  await editor.getByRole('button', { name: '添加分割线' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await editor.getByRole('button', { name: '选择图片' }).nth(1).click();
+  await (await chooser).setFiles({
+    name: 'mobile.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  });
+  await expect(
+    editor.locator('.visual-group').nth(1).getByRole('img'),
+  ).toBeVisible();
+  await expect(
+    editor.locator('.visual-group').first().getByRole('img'),
+  ).toHaveCount(0);
+});

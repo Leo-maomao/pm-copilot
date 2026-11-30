@@ -144,7 +144,7 @@ h1 {
 }
 .editor-unlock-cell {
   display: grid;
-  flex: 0 0 72px;
+  flex: 0 0 min(72px, (100% - 54px) / 4);
   height: 88px;
   place-items: center;
   border: 1px solid rgb(170 239 208 / 42%);
@@ -776,6 +776,25 @@ h2 {
   border-color: #2b8a67;
   background: #edf7f2;
   color: #176b51;
+}
+.visual-add-controls {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  width: 116px;
+}
+.choose-visual-file {
+  width: 100%;
+  border: 1px solid #9ab7ab;
+  border-radius: 3px;
+  background: #fff;
+  color: #176b51;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.choose-visual-file:focus-visible {
+  outline: 2px solid #2b8a67;
+  outline-offset: 2px;
 }
 .visual-group-divider {
   display: grid;

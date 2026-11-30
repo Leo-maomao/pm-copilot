@@ -107,6 +107,8 @@ export function VisualEditorDialog({
   ) => Promise<DisplayRequirement>;
   startTitleEditing?: boolean;
 }): React.JSX.Element | null {
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const fileTargetRef = useRef(0);
   const moveControls = useRef(new Map<string, HTMLSelectElement>());
   const pendingMoveFocus = useRef<string | undefined>(undefined);
   const [currentItem, setCurrentItem] = useState(item);
@@ -195,6 +197,11 @@ export function VisualEditorDialog({
     const image = clipboardImage?.getAsFile();
     if (!image) return;
     event.preventDefault();
+    await saveImage(image, pasteTarget);
+  }
+
+  async function saveImage(image: File, sectionIndex: number): Promise<void> {
+    if (isSavingRef.current) return;
     setSaving(true);
     setError(undefined);
     try {
@@ -210,7 +217,7 @@ export function VisualEditorDialog({
         await onSave(activeItem, {
           data,
           filename: `image-${Date.now()}.${extension}`,
-          sectionIndex: pasteTarget,
+          sectionIndex,
         }),
       );
     } catch (error) {
@@ -388,6 +395,20 @@ export function VisualEditorDialog({
             重新解锁
           </button>
         )}
+        <input
+          accept="image/*"
+          aria-label="选择图示图片"
+          className="visually-hidden"
+          disabled={isSaving}
+          onChange={(event) => {
+            const image = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (image) void saveImage(image, fileTargetRef.current);
+          }}
+          ref={imageInputRef}
+          tabIndex={-1}
+          type="file"
+        />
         <div className="visual-group-list">
           {activeItem.requirement.document.sections.map((section, index) => (
             <div
@@ -584,24 +605,38 @@ export function VisualEditorDialog({
                     </button>
                   </fieldset>
                 ))}
-                <button
-                  aria-label="向此图示层粘贴图片"
-                  aria-pressed={pasteTarget === index}
-                  className="paste-visual-tile"
-                  disabled={isSaving}
-                  onClick={() => setPasteTarget(index)}
-                  onDragOver={(event) => {
-                    if (draggingPath) event.preventDefault();
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    void moveImage(index);
-                  }}
-                  title="选择此图示层后粘贴图片"
-                  type="button"
-                >
-                  <ClipboardPaste aria-hidden="true" size={24} />
-                </button>
+                <div className="visual-add-controls">
+                  <button
+                    aria-label="向此图示层粘贴图片"
+                    aria-pressed={pasteTarget === index}
+                    className="paste-visual-tile"
+                    disabled={isSaving}
+                    onClick={() => setPasteTarget(index)}
+                    onDragOver={(event) => {
+                      if (draggingPath) event.preventDefault();
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      void moveImage(index);
+                    }}
+                    title="选择此图示层后粘贴图片"
+                    type="button"
+                  >
+                    <ClipboardPaste aria-hidden="true" size={24} />
+                  </button>
+                  <button
+                    className="choose-visual-file"
+                    disabled={isSaving}
+                    onClick={() => {
+                      setPasteTarget(index);
+                      fileTargetRef.current = index;
+                      imageInputRef.current?.click();
+                    }}
+                    type="button"
+                  >
+                    选择图片
+                  </button>
+                </div>
               </div>
               {index < activeItem.requirement.document.sections.length - 1 && (
                 <div className="visual-group-divider">

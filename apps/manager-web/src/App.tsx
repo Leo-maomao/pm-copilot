@@ -1197,7 +1197,7 @@ function DeleteProjectDialog({
         </header>
         <p>
           将删除“{project.projectName}”及其 {project.requirements.length}{' '}
-          条需求和图示，此操作无法恢复。
+          条需求和图示，未保存的草稿也会清除，此操作无法恢复。
         </p>
         {error && <p role="alert">{error}</p>}
         <footer>
@@ -1292,7 +1292,8 @@ function DeleteRequirementDialog({
           </button>
         </header>
         <p>
-          将删除“{item.requirement.document.title}”及其图示，此操作无法恢复。
+          将删除“{item.requirement.document.title}
+          ”及其图示，未保存的草稿也会清除，此操作无法恢复。
         </p>
         {error && <p role="alert">{error}</p>}
         <footer>
@@ -2391,6 +2392,7 @@ export function App(): React.JSX.Element {
     const isCurrentPermission = beginPermissionWrite();
     try {
       const scanned = await deleteProject(project.projectName);
+      draftStore.clearProjectDrafts(project.projectName);
       applyIndex(scanned);
       setActiveProjectName(scanned.projects[0]?.projectName);
       setCollapsedProjects((current) => {
@@ -2411,6 +2413,7 @@ export function App(): React.JSX.Element {
     const isCurrentPermission = beginPermissionWrite();
     try {
       const scanned = await deleteRequirement(item.requirement);
+      draftStore.clearDrafts([item.requirement.assetKey]);
       applyIndex(scanned);
       setVisualEditItem((current) =>
         current &&

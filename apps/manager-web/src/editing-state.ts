@@ -54,6 +54,28 @@ function createDraftStore() {
     );
   }
 
+  function clearDrafts(assetKeys: readonly string[]): void {
+    const next = { ...drafts };
+    for (const assetKey of assetKeys) delete next[assetKey];
+    drafts = next;
+    assetKeys.forEach(notify);
+  }
+
+  function clearProjectDrafts(projectName: string): void {
+    clearDrafts(
+      Object.entries(drafts)
+        .filter(([key, draft]) => {
+          const requirement =
+            draft.title?.requirement ??
+            Object.values(draft.topics)[0]?.requirement;
+          return (
+            requirement && key === `${projectName}:${requirement.document.id}`
+          );
+        })
+        .map(([key]) => key),
+    );
+  }
+
   function updateDraft(
     assetKey: string,
     update: (current: RequirementDraft) => RequirementDraft,
@@ -138,6 +160,8 @@ function createDraftStore() {
     subscribe,
     getDraft,
     hasDrafts,
+    clearDrafts,
+    clearProjectDrafts,
     updateDraft,
     acknowledgeSave,
     renameProjectDrafts,

@@ -562,3 +562,92 @@ test('keeps the reload warning until drafts are cancelled', async ({
     await remove(page, created.assetKey);
   }
 });
+
+test('clears deleted requirement drafts only after a successful delete', async ({
+  page,
+}) => {
+  await unlock(page);
+  const created = await create(page, '删除草稿需求');
+  let deleted = false;
+  try {
+    await page.goto(created.path);
+    const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
+    await card.getByTitle('编辑正文').click();
+    await card.getByLabel('需求正文').fill('需要保留的草稿');
+    await card.getByTitle('删除需求').click();
+    const dialog = page.getByRole('dialog', { name: '删除需求' });
+    await expect(dialog).toContainText('未保存的草稿也会清除');
+    await page.route('**/api/requirements/**', async (route) => {
+      if (route.request().method() === 'DELETE') {
+        await route.fulfill({ status: 500, body: '{}' });
+      } else await route.continue();
+    });
+    await dialog.getByRole('button', { name: '删除需求', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await dialog.getByRole('button', { name: '取消' }).click();
+    await expect(card.getByLabel('需求正文')).toHaveValue('需要保留的草稿');
+    await page.unrouteAll();
+    await card.getByTitle('删除需求').click();
+    await dialog.getByRole('button', { name: '删除需求', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    deleted = true;
+    expect(
+      await page.evaluate(() => {
+        const event = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+      }),
+    ).toBe(false);
+  } finally {
+    if (!deleted) await remove(page, created.assetKey);
+  }
+});
+
+test('clears drafts in a deleted project after successful deletion', async ({
+  page,
+}) => {
+  await unlock(page);
+  const project = '删除草稿项目';
+  expect(
+    (
+      await page.request.post('/api/projects', {
+        data: { projectName: project },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  const response = await page.request.post('/api/requirements', {
+    data: { projectName: project, title: '项目草稿需求' },
+  });
+  const { created } = await response.json();
+  let deleted = false;
+  try {
+    await page.goto(
+      `/r/${encodeURIComponent(project)}/${encodeURIComponent(created.id)}`,
+    );
+    const card = page.locator(
+      `[data-requirement-key="${project}:${created.id}"]`,
+    );
+    await card.getByTitle('编辑正文').click();
+    await card.getByLabel('需求正文').fill('项目中的草稿');
+    const treeProject = page
+      .locator('.tree-project')
+      .filter({ hasText: project });
+    await treeProject.locator('.tree-project-more').click();
+    await page.getByRole('menuitem', { name: '删除项目' }).click();
+    const dialog = page.getByRole('dialog', { name: '删除项目' });
+    await expect(dialog).toContainText('未保存的草稿也会清除');
+    await dialog.getByRole('button', { name: '删除项目', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    deleted = true;
+    expect(
+      await page.evaluate(() => {
+        const event = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+      }),
+    ).toBe(false);
+  } finally {
+    if (!deleted)
+      await page.request.delete(`/api/projects/${encodeURIComponent(project)}`);
+  }
+});
