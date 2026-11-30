@@ -805,6 +805,10 @@ function EditorUnlockDialog({
   const dialogRef = useModalDialog(true);
   const inputRef = useRef<HTMLInputElement>(null);
   const cellsRef = useRef<HTMLDivElement>(null);
+  const verificationTimer = useRef<number | undefined>(undefined);
+  const lastAttemptedPasscode = useRef<string | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(verificationTimer.current), []);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -819,13 +823,19 @@ function EditorUnlockDialog({
     if (cells && passcode.length > 4) cells.scrollLeft = cells.scrollWidth;
   }, [passcode]);
 
-  async function verify(event: React.FormEvent): Promise<void> {
-    event.preventDefault();
-    if (!passcode || isSubmitting) return;
+  async function verify(candidate = passcode): Promise<void> {
+    if (
+      !candidate ||
+      isSubmitting ||
+      lastAttemptedPasscode.current === candidate
+    )
+      return;
+    window.clearTimeout(verificationTimer.current);
+    lastAttemptedPasscode.current = candidate;
     setIsSubmitting(true);
     setError(undefined);
     try {
-      await unlockEditor(passcode);
+      await unlockEditor(candidate);
       await onUnlocked();
       onClose();
     } catch (error) {
@@ -834,7 +844,6 @@ function EditorUnlockDialog({
       switch (status) {
         case 401:
           setError('口令错误，请重新输入。');
-          setPasscode('');
           break;
         case 429:
           setError('尝试次数过多，请稍后重试。');
@@ -902,7 +911,13 @@ function EditorUnlockDialog({
       </div>
       <form
         className="editor-unlock-form"
-        onSubmit={(event) => void verify(event)}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void verify();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') lastAttemptedPasscode.current = undefined;
+        }}
       >
         <label className="visually-hidden" htmlFor="editor-passcode">
           编辑口令
@@ -932,8 +947,22 @@ function EditorUnlockDialog({
             id="editor-passcode"
             name="password"
             onChange={(event) => {
-              setPasscode(event.target.value);
+              const nextPasscode = event.target.value;
+              setPasscode(nextPasscode);
               setError(undefined);
+              lastAttemptedPasscode.current = undefined;
+              window.clearTimeout(verificationTimer.current);
+              if (nextPasscode) {
+                const delay =
+                  (event.nativeEvent as InputEvent).inputType ===
+                  'insertFromPaste'
+                    ? 180
+                    : 900;
+                verificationTimer.current = window.setTimeout(
+                  () => void verify(nextPasscode),
+                  delay,
+                );
+              }
             }}
             ref={inputRef}
             spellCheck={false}
@@ -941,46 +970,9 @@ function EditorUnlockDialog({
             value={passcode}
           />
         </div>
-        <button disabled={!passcode || isSubmitting} type="submit">
-          {isSubmitting ? '解锁中…' : '解锁'}
-        </button>
+        {isSubmitting && <p role="status">正在验证身份</p>}
         {error && <p role="alert">{error}</p>}
       </form>
-    </dialog>
-  );
-}
-
-function RecoveredDraftDialog({
-  drafts,
-  onClose,
-}: {
-  drafts: ReturnType<RequirementDraftStore['getRecoveredDrafts']>;
-  onClose: () => void;
-}): React.JSX.Element {
-  const dialogRef = useModalDialog(true);
-  return (
-    <dialog
-      aria-label="恢复的编辑草稿"
-      className="recovered-draft-dialog"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      ref={dialogRef}
-    >
-      <header>
-        <h2 className="recovered-draft-title">恢复的编辑草稿</h2>
-        <button aria-label="关闭" onClick={onClose} type="button">
-          ×
-        </button>
-      </header>
-      {drafts.map((draft) => (
-        <section key={draft.assetKey}>
-          <h3 className="recovered-draft-requirement-title">{draft.title}</h3>
-          <p className="recovered-draft-identifier">{draft.assetKey}</p>
-          <pre>{draft.content || '草稿内容为空'}</pre>
-        </section>
-      ))}
     </dialog>
   );
 }
@@ -2055,17 +2047,12 @@ export function App(): React.JSX.Element {
   const [deleteRequirementTarget, setDeleteRequirementTarget] =
     useState<DisplayRequirement>();
   const [isEditorUnlockOpen, setIsEditorUnlockOpen] = useState(false);
-  const [restoreDraftCount, setRestoreDraftCount] = useState(
-    draftStore.getRecoveredDraftCount(),
-  );
-  const [isCheckingRestoredDrafts, setIsCheckingRestoredDrafts] = useState(
-    restoreDraftCount > 0,
+  const [hasRecoveredDrafts] = useState(
+    () => !draftStore.hasResolvedRestoredDrafts(),
   );
   const [staleRestoredDraftKeys, setStaleRestoredDraftKeys] = useState<
     ReadonlySet<string>
   >(new Set());
-  const [isRecoveredDraftPreviewOpen, setIsRecoveredDraftPreviewOpen] =
-    useState(false);
   const [activeRequirementKey, setActiveRequirementKey] = useState<string>();
   const detailPaneRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -2149,7 +2136,7 @@ export function App(): React.JSX.Element {
         ? await refreshProjectCollection()
         : await scanProjectCollection();
       if (applyIndex(scanned, isCurrentPermissionRead())) {
-        if (restoreDraftCount > 0 && !draftStore.hasResolvedRestoredDrafts()) {
+        if (hasRecoveredDrafts && !draftStore.hasResolvedRestoredDrafts()) {
           const current = new Map(
             scanned.projects.flatMap((project) =>
               project.requirements.map(
@@ -2159,8 +2146,6 @@ export function App(): React.JSX.Element {
           );
           const restored = draftStore.resolveRestoredDrafts(current);
           setStaleRestoredDraftKeys(restored.staleAssetKeys);
-          setRestoreDraftCount(restored.count);
-          setIsCheckingRestoredDrafts(false);
         }
         setError(undefined);
         if (refresh) setImageRefreshVersion((version) => version + 1);
@@ -2872,20 +2857,15 @@ export function App(): React.JSX.Element {
               >
                 需求管理器
               </button>
-              {isIndexLoaded &&
-                (canEdit ? (
-                  <span className="editor-access editor-access--active">
-                    编辑中
-                  </span>
-                ) : (
-                  <button
-                    className="editor-access"
-                    onClick={() => setIsEditorUnlockOpen(true)}
-                    type="button"
-                  >
-                    只读 · 解锁
-                  </button>
-                ))}
+              {isIndexLoaded && !canEdit && (
+                <button
+                  className="editor-access"
+                  onClick={() => setIsEditorUnlockOpen(true)}
+                  type="button"
+                >
+                  只读 · 解锁
+                </button>
+              )}
               <div className="navigator-actions">
                 <button
                   className="refresh-directory"
@@ -3129,49 +3109,6 @@ export function App(): React.JSX.Element {
             </div>
           </header>
           <div className="requirement-list">
-            {restoreDraftCount > 0 && (
-              <section
-                aria-label="恢复的编辑草稿"
-                className="restored-drafts"
-                role="status"
-              >
-                <span>
-                  {isCheckingRestoredDrafts
-                    ? '正在检查上次未保存的草稿…'
-                    : `已恢复 ${restoreDraftCount} 项未保存草稿。`}
-                  {[...staleRestoredDraftKeys].length > 0 &&
-                    `其中 ${staleRestoredDraftKeys.size} 项对应的需求已更新，请核对后再保存。`}
-                </span>
-                {!isCheckingRestoredDrafts && (
-                  <button
-                    onClick={() => setIsRecoveredDraftPreviewOpen(true)}
-                    type="button"
-                  >
-                    查看草稿
-                  </button>
-                )}
-                {!isCheckingRestoredDrafts && (
-                  <button
-                    onClick={() => {
-                      draftStore.dismissRecoveredDrafts(false);
-                      setRestoreDraftCount(0);
-                    }}
-                    type="button"
-                  >
-                    保留草稿
-                  </button>
-                )}
-                <button
-                  onClick={() => {
-                    draftStore.dismissRecoveredDrafts(true);
-                    setRestoreDraftCount(0);
-                  }}
-                  type="button"
-                >
-                  丢弃
-                </button>
-              </section>
-            )}
             {filteredRequirements.length > 0 ? (
               <div className="requirement-results">
                 {filteredRequirements.map((item) => (
@@ -3266,12 +3203,6 @@ export function App(): React.JSX.Element {
           onVisualMove={moveVisual}
           startTitleEditing={isVisualTitleEditing}
         />
-        {isRecoveredDraftPreviewOpen && (
-          <RecoveredDraftDialog
-            drafts={draftStore.getRecoveredDrafts()}
-            onClose={() => setIsRecoveredDraftPreviewOpen(false)}
-          />
-        )}
         {isEditorUnlockOpen && (
           <EditorUnlockDialog
             onClose={() => setIsEditorUnlockOpen(false)}

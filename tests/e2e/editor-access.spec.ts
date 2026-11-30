@@ -19,10 +19,16 @@ test('ignores an older permission snapshot after unlocking', async ({
   await page.goto('/');
   await page.locator('.navigator-heading').click();
   await page.getByLabel('编辑口令').fill('9527');
-  await page.getByRole('button', { name: '解锁', exact: true }).click();
-  await expect(page.getByText('编辑中', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '进入编辑状态' })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole('button', { name: '只读 · 解锁' })).toHaveCount(
+    0,
+  );
   release?.();
-  await expect(page.getByText('编辑中', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '只读 · 解锁' })).toHaveCount(
+    0,
+  );
   await expect(page.getByRole('button', { name: '只读 · 解锁' })).toHaveCount(
     0,
   );
@@ -38,15 +44,15 @@ test('distinguishes an incorrect passcode from a temporary lockout', async ({
     await route.fulfill({ status: 401, json: { error: 'Invalid passcode.' } });
   });
   await input.fill('wrong');
-  await input.press('Enter');
   await expect(page.getByRole('alert')).toHaveText('口令错误，请重新输入。');
+  await expect(input).toHaveValue('wrong');
   await expect(input).toBeFocused();
   await page.unroute('**/api/edit-session');
   await page.route('**/api/edit-session', async (route) => {
     await route.fulfill({ status: 429, json: { error: 'Too many attempts.' } });
   });
   await input.fill('wrong');
-  await input.press('Enter');
+  await input.fill('wrong2');
   await expect(page.getByRole('alert')).toHaveText(
     '尝试次数过多，请稍后重试。',
   );
@@ -58,8 +64,12 @@ test('shows editing access and reports an expired session beside the status', as
   await page.goto('/');
   await page.getByRole('button', { name: '只读 · 解锁' }).click();
   await page.getByLabel('编辑口令').fill('9527');
-  await page.getByRole('button', { name: '解锁', exact: true }).click();
-  await expect(page.getByText('编辑中', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '进入编辑状态' })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole('button', { name: '只读 · 解锁' })).toHaveCount(
+    0,
+  );
 
   const card = page.locator('.requirement-card').first();
   await page.route('**/api/requirements/*', async (route) => {
@@ -99,7 +109,9 @@ test('keeps the passcode available to retry when saving the session fails', asyn
   await expect(input).toBeFocused();
   await input.press('Enter');
   await expect(page.getByLabel('编辑口令')).toHaveCount(0);
-  await expect(page.getByText('编辑中', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '只读 · 解锁' })).toHaveCount(
+    0,
+  );
 });
 
 test('reports a status conflict and prevents concurrent status changes', async ({
@@ -154,14 +166,20 @@ test('keeps renewed editing access when an older write returns 403', async ({
   await card.getByRole('button', { name: '已排期', exact: true }).click();
   await page.locator('.navigator-heading').click();
   await page.getByLabel('编辑口令').fill('9527');
-  await page.getByRole('button', { name: '解锁', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '进入编辑状态' })).toHaveCount(
+    0,
+  );
   await expect(page.getByLabel('编辑口令')).toHaveCount(0);
-  await expect(page.getByText('编辑中', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '只读 · 解锁' })).toHaveCount(
+    0,
+  );
   release?.();
   await expect(card.getByRole('alert')).toHaveText(
     '保存需求状态未完成，编辑权限已更新，请重试。',
   );
-  await expect(page.getByText('编辑中', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '只读 · 解锁' })).toHaveCount(
+    0,
+  );
   await expect(
     card.getByRole('button', { name: '已排期', exact: true }),
   ).toBeEnabled();
@@ -192,7 +210,9 @@ test('keeps access discovered by refresh when an older write returns 403', async
   ).toBeEnabled();
   release?.();
   await expect(card.getByRole('alert')).toContainText('编辑权限已更新');
-  await expect(page.getByText('编辑中', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '只读 · 解锁' })).toHaveCount(
+    0,
+  );
 });
 
 test('applies current permission even when index data is older', async ({
@@ -208,6 +228,8 @@ test('applies current permission even when index data is older', async ({
     await route.fulfill({ response, json: data });
   });
   await page.getByRole('button', { name: '刷新扫描', exact: true }).click();
-  await expect(page.getByText('编辑中', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '只读 · 解锁' })).toHaveCount(
+    0,
+  );
   await expect(page.locator('.requirement-card').first()).toBeVisible();
 });

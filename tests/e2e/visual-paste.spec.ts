@@ -8,7 +8,6 @@ async function unlockEditing(page: Page): Promise<void> {
   await page.goto('/');
   await page.locator('.navigator-heading').click();
   await page.getByLabel('编辑口令', { exact: true }).fill('9527');
-  await page.getByRole('button', { name: '解锁', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '进入编辑状态' })).toHaveCount(
     0,
   );
@@ -64,12 +63,13 @@ test('pastes an image into the selected untitled section exactly once', async ({
     await card.getByRole('button', { name: '粘贴用例 添加图示' }).click();
     const dialog = page.getByRole('dialog', { name: '编辑图示' });
     await expect(dialog).toBeVisible();
-    const tiles = dialog.getByLabel('向此图示层粘贴图片');
+    const tiles = dialog.getByLabel('添加图片到此图示层');
     await expect(tiles).toHaveCount(1);
     await dialog.getByRole('button', { name: '添加分割线' }).click();
     const secondTile = tiles.nth(1);
     await expect(tiles).toHaveCount(2);
-    await secondTile.click();
+    await secondTile.focus();
+    await expect(secondTile).toHaveAttribute('aria-pressed', 'true');
     await expect(dialog.getByRole('status')).toHaveCount(0);
 
     let releaseUpload: (() => void) | undefined;
@@ -81,7 +81,9 @@ test('pastes an image into the selected untitled section exactly once', async ({
       await route.continue();
     });
     await pasteIntoPasteTarget(secondTile);
-    await expect(dialog.getByRole('status')).toHaveText('正在保存图示修改…');
+    await expect(dialog.locator('.visual-editor-saving')).toHaveText(
+      '正在保存图示修改…',
+    );
     await expect(
       dialog.getByRole('button', { name: '关闭编辑图示' }),
     ).toBeDisabled();
@@ -173,9 +175,6 @@ test('pastes an image into the selected untitled section exactly once', async ({
     await dialog.getByRole('button', { name: '重新解锁' }).click();
     const unlockDialog = page.getByRole('dialog', { name: '进入编辑状态' });
     await unlockDialog.getByLabel('编辑口令').fill('9527');
-    await unlockDialog
-      .getByRole('button', { name: '解锁', exact: true })
-      .click();
     await expect(unlockDialog).toHaveCount(0);
     await expect(expiredName).toHaveValue('解锁后保留的名称');
     await expiredName.press('Enter');
@@ -234,7 +233,7 @@ test('renders an SVG chosen from a device', async ({ page }) => {
     await card.getByRole('button', { name: 'SVG 选图用例 添加图示' }).click();
     const dialog = page.getByRole('dialog', { name: '编辑图示' });
     const chooser = page.waitForEvent('filechooser');
-    await dialog.getByRole('button', { name: '选择图片' }).click();
+    await dialog.getByRole('button', { name: '添加图片到此图示层' }).click();
     await (await chooser).setFiles({
       name: 'example.svg',
       mimeType: 'image/svg+xml',
@@ -275,7 +274,7 @@ test('renders a BMP with an empty MIME type and reports unsupported images', asy
     await card.getByRole('button', { name: '图片格式用例 添加图示' }).click();
     const dialog = page.getByRole('dialog', { name: '编辑图示' });
     let chooser = page.waitForEvent('filechooser');
-    await dialog.getByRole('button', { name: '选择图片' }).click();
+    await dialog.getByRole('button', { name: '添加图片到此图示层' }).click();
     await (await chooser).setFiles({
       name: 'pixel.bmp',
       mimeType: '',
@@ -291,7 +290,7 @@ test('renders a BMP with an empty MIME type and reports unsupported images', asy
       )
       .toBe(1);
     chooser = page.waitForEvent('filechooser');
-    await dialog.getByRole('button', { name: '选择图片' }).click();
+    await dialog.getByRole('button', { name: '添加图片到此图示层' }).click();
     await (await chooser).setFiles({
       name: 'unknown.xyz',
       mimeType: 'image/unknown',

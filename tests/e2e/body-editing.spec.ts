@@ -5,7 +5,6 @@ async function unlockEditing(page: Page): Promise<void> {
   await page.goto('/');
   await page.locator('.navigator-heading').click();
   await page.getByLabel('编辑口令', { exact: true }).fill('9527');
-  await page.getByRole('button', { name: '解锁', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '进入编辑状态' })).toHaveCount(
     0,
   );
@@ -369,7 +368,7 @@ test('adds and edits text-only child sections independently', async ({
       .click();
     const dialog = page.getByRole('dialog', { name: '编辑图示' });
     await dialog.getByRole('button', { name: '添加分割线' }).click();
-    await expect(dialog.getByLabel('向此图示层粘贴图片')).toHaveCount(2);
+    await expect(dialog.getByLabel('添加图片到此图示层')).toHaveCount(2);
     await dialog.getByRole('button', { name: '关闭编辑图示' }).click();
     const sections = card.locator('.requirement-body--child');
     const first = sections.nth(0);

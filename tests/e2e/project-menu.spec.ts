@@ -6,7 +6,9 @@ async function unlockEditing(page: Page): Promise<void> {
   await page.goto('/');
   await page.locator('.navigator-heading').click();
   await page.getByLabel('编辑口令', { exact: true }).fill('9527');
-  await page.getByRole('button', { name: '解锁', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '进入编辑状态' })).toHaveCount(
+    0,
+  );
   await expect(page.getByRole('dialog', { name: '进入编辑状态' })).toHaveCount(
     0,
   );

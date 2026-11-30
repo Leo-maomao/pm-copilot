@@ -7,8 +7,12 @@ test('keeps the detail pane scrollable and controls within a narrow viewport', a
   await page.goto('/');
   await page.locator('.navigator-heading').click();
   await page.getByLabel('编辑口令', { exact: true }).fill('9527');
-  await page.getByRole('button', { name: '解锁', exact: true }).click();
-  await expect(page.getByText('编辑中', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '进入编辑状态' })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole('button', { name: '只读 · 解锁' })).toHaveCount(
+    0,
+  );
   const response = await page.request.post('/api/requirements', {
     data: { projectName: 'demo-project', title: '窄屏滚动测试' },
   });
@@ -64,13 +68,16 @@ test('shows all unlock cells and selects an image for the chosen section on mobi
   if (!bounds) throw new Error('Unlock cell is not visible');
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
   await dialog.getByLabel('编辑口令', { exact: true }).fill('9527');
-  await dialog.getByRole('button', { name: '解锁' }).click();
+  await expect(dialog).toHaveCount(0);
   const card = page.locator('.requirement-card').first();
   await card.getByRole('button', { name: /添加图示/ }).click();
   const editor = page.getByRole('dialog', { name: '编辑图示' });
   await editor.getByRole('button', { name: '添加分割线' }).click();
   const chooser = page.waitForEvent('filechooser');
-  await editor.getByRole('button', { name: '选择图片' }).nth(1).click();
+  await editor
+    .getByRole('button', { name: '添加图片到此图示层' })
+    .nth(1)
+    .click();
   await (await chooser).setFiles({
     name: 'mobile.png',
     mimeType: 'image/png',
@@ -114,14 +121,35 @@ test('keeps the unlock controls inside a short viewport', async ({ page }) => {
   await page.getByRole('button', { name: '只读 · 解锁' }).click();
   const dialog = page.getByRole('dialog', { name: '进入编辑状态' });
   const input = dialog.getByLabel('编辑口令');
-  const submit = dialog.getByRole('button', { name: '解锁' });
-  for (const control of [input, submit]) {
-    const bounds = await control.boundingBox();
-    if (!bounds) throw new Error('Unlock control is not visible');
-    expect(bounds.y).toBeGreaterThanOrEqual(0);
-    expect(bounds.y + bounds.height).toBeLessThanOrEqual(360);
-  }
+  const bounds = await input.boundingBox();
+  if (!bounds) throw new Error('Unlock control is not visible');
+  expect(bounds.y).toBeGreaterThanOrEqual(0);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(360);
   await input.fill('9527');
-  await submit.click();
   await expect(dialog).toHaveCount(0);
+});
+
+test('centers the collapsed navigation control in its narrow sidebar', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto('/');
+  const sidebar = page.locator('.navigator');
+  await page.getByRole('button', { name: '收起目录' }).click();
+  await expect(sidebar).toHaveClass(/navigator--collapsed/);
+  await expect.poll(async () => (await sidebar.boundingBox())?.width).toBe(48);
+  await expect(sidebar).toHaveCSS('width', '48px');
+  const toggle = page.getByRole('button', { name: '展开目录' });
+  await expect
+    .poll(async () => {
+      const sidebarBox = await sidebar.boundingBox();
+      const controlBox = await toggle.boundingBox();
+      if (!sidebarBox || !controlBox) return Number.POSITIVE_INFINITY;
+      return Math.abs(
+        sidebarBox.x +
+          sidebarBox.width / 2 -
+          (controlBox.x + controlBox.width / 2),
+      );
+    })
+    .toBeLessThanOrEqual(1);
 });

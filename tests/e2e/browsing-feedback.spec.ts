@@ -138,7 +138,9 @@ test('ignores a stale failed index request after a newer refresh succeeds', asyn
   await initialIndexRequest;
   await page.locator('.navigator-heading').click();
   await page.getByLabel('编辑口令').fill('9527');
-  await page.getByRole('button', { name: '解锁', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '进入编辑状态' })).toHaveCount(
+    0,
+  );
   const refresh = page.getByRole('button', { name: '刷新扫描', exact: true });
   await expect(page.locator('.requirement-card').first()).toBeVisible();
   await expect(refresh).toBeEnabled();

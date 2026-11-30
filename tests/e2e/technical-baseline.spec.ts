@@ -19,7 +19,9 @@ test('renders the centralized requirement manager shell', async ({ page }) => {
   await expect(page.getByRole('button', { name: '新增项目' })).toHaveCount(0);
   await page.locator('.navigator-heading').click();
   await page.getByLabel('编辑口令', { exact: true }).fill('9527');
-  await page.getByRole('button', { name: '解锁', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '进入编辑状态' })).toHaveCount(
+    0,
+  );
   await expect(page.getByRole('dialog', { name: '进入编辑状态' })).toHaveCount(
     0,
   );
@@ -112,7 +114,9 @@ test('keeps status, search and directory order consistent after refresh', async 
   await page.goto('/');
   await page.locator('.navigator-heading').click();
   await page.getByLabel('编辑口令', { exact: true }).fill('9527');
-  await page.getByRole('button', { name: '解锁', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '进入编辑状态' })).toHaveCount(
+    0,
+  );
   await expect(page.getByRole('dialog', { name: '进入编辑状态' })).toHaveCount(
     0,
   );

@@ -1,4 +1,4 @@
-import { ClipboardPaste, Maximize2, Pencil, Trash2, X } from 'lucide-react';
+import { ImagePlus, Maximize2, Pencil, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { DisplayRequirement, PreviewImage } from './manager-types.js';
 import {
@@ -126,6 +126,7 @@ export function VisualEditorDialog({
   const pendingMoveFocus = useRef<string | undefined>(undefined);
   const cancelTitleBlur = useRef(false);
   const cancelImageNameBlur = useRef(false);
+  const pasteTargetRef = useRef(0);
   const [currentItem, setCurrentItem] = useState(item);
   const dialogRef = useModalDialog(Boolean(currentItem));
   const [error, setError] = useState<string>();
@@ -138,6 +139,11 @@ export function VisualEditorDialog({
   function setSaving(value: boolean): void {
     isSavingRef.current = value;
     setIsSaving(value);
+  }
+
+  function selectPasteTarget(sectionIndex: number): void {
+    pasteTargetRef.current = sectionIndex;
+    setPasteTarget(sectionIndex);
   }
 
   function showSaveError(error: unknown, operation: string): void {
@@ -205,6 +211,7 @@ export function VisualEditorDialog({
 
   async function pasteImage(
     event: React.ClipboardEvent<HTMLElement>,
+    sectionIndex = pasteTargetRef.current,
   ): Promise<void> {
     if (isSavingRef.current) return;
     const clipboardImage = Array.from(event.clipboardData.items).find((entry) =>
@@ -213,7 +220,7 @@ export function VisualEditorDialog({
     const image = clipboardImage?.getAsFile();
     if (!image) return;
     event.preventDefault();
-    await saveImage(image, pasteTarget);
+    await saveImage(image, sectionIndex);
   }
 
   async function saveImage(image: File, sectionIndex: number): Promise<void> {
@@ -268,8 +275,11 @@ export function VisualEditorDialog({
     try {
       const next = await onGroupsChange(activeItem, input);
       setCurrentItem(next);
-      setPasteTarget(
-        Math.min(pasteTarget, next.requirement.document.sections.length - 1),
+      selectPasteTarget(
+        Math.min(
+          pasteTargetRef.current,
+          next.requirement.document.sections.length - 1,
+        ),
       );
     } catch (error) {
       showSaveError(error, '修改分割线');
@@ -369,8 +379,6 @@ export function VisualEditorDialog({
         }
       }}
       ref={dialogRef}
-      // The paste target tiles live inside this dialog, so they must not carry
-      // their own paste handler: one paste would then upload the image twice.
       onPaste={(event) => void pasteImage(event)}
     >
       <section className="visual-editor-content">
@@ -655,11 +663,24 @@ export function VisualEditorDialog({
                 ))}
                 <div className="visual-add-controls">
                   <button
-                    aria-label="向此图示层粘贴图片"
+                    aria-label="添加图片到此图示层"
                     aria-pressed={pasteTarget === index}
                     className="paste-visual-tile"
                     disabled={isSaving}
-                    onClick={() => setPasteTarget(index)}
+                    onClick={() => {
+                      selectPasteTarget(index);
+                      fileTargetRef.current = index;
+                      imageInputRef.current?.click();
+                    }}
+                    onFocus={() => {
+                      selectPasteTarget(index);
+                      fileTargetRef.current = index;
+                    }}
+                    onPaste={(event) => {
+                      event.stopPropagation();
+                      selectPasteTarget(index);
+                      void pasteImage(event, index);
+                    }}
                     onDragOver={(event) => {
                       if (draggingPath) event.preventDefault();
                     }}
@@ -667,22 +688,11 @@ export function VisualEditorDialog({
                       event.preventDefault();
                       void moveImage(index);
                     }}
-                    title="选择此图示层后粘贴图片"
+                    title="选择图片，也可粘贴到此图示层"
                     type="button"
                   >
-                    <ClipboardPaste aria-hidden="true" size={24} />
-                  </button>
-                  <button
-                    className="choose-visual-file"
-                    disabled={isSaving}
-                    onClick={() => {
-                      setPasteTarget(index);
-                      fileTargetRef.current = index;
-                      imageInputRef.current?.click();
-                    }}
-                    type="button"
-                  >
-                    选择图片
+                    <ImagePlus aria-hidden="true" size={24} />
+                    <span>添加图片</span>
                   </button>
                 </div>
               </div>

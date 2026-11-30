@@ -14,12 +14,6 @@ export type RequirementDraft = Readonly<{
   title?: TextDraft | undefined;
 }>;
 
-export type RecoveredRequirementDraft = Readonly<{
-  assetKey: string;
-  title: string;
-  content: string;
-}>;
-
 export const emptyRequirementDraft: RequirementDraft = { topics: {} };
 let nextDraftSessionId = 0;
 const draftStorageKey = 'pm-copilot:requirement-drafts:v1';
@@ -102,7 +96,6 @@ export function createDraftSessionId(): string {
 function createDraftStore() {
   const restored = readDrafts();
   let drafts = restored.drafts;
-  let hasRecoveredDrafts = restored.recovered;
   let restoredDraftsResolved = !restored.recovered;
   let storageAvailable = true;
   let persistenceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -156,30 +149,6 @@ function createDraftStore() {
     );
   }
 
-  function getRecoveredDraftCount(): number {
-    return hasRecoveredDrafts ? Object.keys(drafts).length : 0;
-  }
-
-  function getRecoveredDrafts(): readonly RecoveredRequirementDraft[] {
-    if (!hasRecoveredDrafts) return [];
-    return Object.entries(drafts).map(([assetKey, draft]) => {
-      const firstDraft = draft.title ?? Object.values(draft.topics)[0];
-      return {
-        assetKey,
-        title: firstDraft?.requirement.document.title ?? '未命名需求',
-        content: [
-          ...(draft.title ? [`标题草稿\n${draft.title.content}`] : []),
-          ...Object.entries(draft.topics).map(([index, topic]) => {
-            const section = topic.requirement.document.sections[Number(index)];
-            const sectionTitle =
-              section?.description ?? `正文区块 ${Number(index) + 1}`;
-            return `${sectionTitle}\n${topic.content}`;
-          }),
-        ].join('\n\n'),
-      };
-    });
-  }
-
   function resolveRestoredDrafts(
     current: ReadonlyMap<string, LoadedRequirement>,
   ): { count: number; staleAssetKeys: ReadonlySet<string> } {
@@ -212,12 +181,6 @@ function createDraftStore() {
         staleAssetKeys.add(assetKey);
     }
     return { count: Object.keys(drafts).length, staleAssetKeys };
-  }
-
-  function dismissRecoveredDrafts(discard: boolean): void {
-    hasRecoveredDrafts = false;
-    if (discard) clearDrafts(Object.keys(drafts));
-    else persistDrafts();
   }
 
   function clearDrafts(assetKeys: readonly string[]): void {
@@ -348,11 +311,8 @@ function createDraftStore() {
     subscribe,
     getDraft,
     hasDrafts,
-    getRecoveredDraftCount,
-    getRecoveredDrafts,
     hasResolvedRestoredDrafts: () => restoredDraftsResolved,
     resolveRestoredDrafts,
-    dismissRecoveredDrafts,
     clearDrafts,
     clearProjectDrafts,
     updateDraft,
