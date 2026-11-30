@@ -25,7 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { marked } from 'marked';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { copyTextToClipboard } from './clipboard.js';
 import {
   addRequirementVisual,
@@ -666,25 +666,15 @@ function RequirementBody({
   topicActions: (topicIndex: number) => React.ReactNode;
   topicDraft: (topicIndex: number) => string | undefined;
   topicEditing: (topicIndex: number) => boolean;
-  onEditTopic: ((topicIndex: number) => void) | undefined;
+  onEditTopic: ((topicIndex: number, trigger: HTMLElement) => void) | undefined;
   onTopicDraftChange: (topicIndex: number, next: string) => void;
   onPreview: (image: PreviewImage) => void;
   sectionLabel: string;
   autoFocusTopicIndex: number | undefined;
 }): React.JSX.Element {
   const editorRefs = useRef<Array<HTMLTextAreaElement | null>>([]);
-  useEffect(() => {
-    if (autoFocusTopicIndex === undefined) return;
-    const editor = editorRefs.current[autoFocusTopicIndex];
-    if (!editor) return;
-    editor.focus({ preventScroll: true });
-    const frame = requestAnimationFrame(() => {
-      editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [autoFocusTopicIndex]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     topics.forEach((_, index) => {
       const editor = editorRefs.current[index];
       const draft = topicDraft(index);
@@ -694,6 +684,13 @@ function RequirementBody({
       editor.style.height = `${editor.scrollHeight + borders}px`;
     });
   }, [topicDraft, topics]);
+
+  useLayoutEffect(() => {
+    if (autoFocusTopicIndex === undefined) return;
+    const editor = editorRefs.current[autoFocusTopicIndex];
+    if (!editor) return;
+    editor.focus({ preventScroll: true });
+  }, [autoFocusTopicIndex]);
 
   const hasTopicHeaders = topics.length > 1 || !isChild;
   const sectionTopicLabel = isChild
@@ -751,7 +748,9 @@ function RequirementBody({
       )}
       <div className="requirement-body-text">
         {showSectionHeader && (
-          <header className="requirement-section-header">
+          <header
+            className={`requirement-section-header ${sectionLabel ? '' : 'requirement-section-header--empty'}`}
+          >
             {sectionLabel && <h3>{sectionLabel}</h3>}
             {topics.length === 1 &&
               (topicEditing(0)
@@ -764,7 +763,7 @@ function RequirementBody({
                           : '编辑内容'
                       }
                       className="edit-section-body"
-                      onClick={() => onEditTopic(0)}
+                      onClick={(event) => onEditTopic(0, event.currentTarget)}
                       title={
                         sectionTopicLabel
                           ? `编辑${sectionTopicLabel}`
@@ -796,7 +795,9 @@ function RequirementBody({
                           <button
                             aria-label={`编辑${topic.label}`}
                             className="edit-topic-body"
-                            onClick={() => onEditTopic(index)}
+                            onClick={(event) =>
+                              onEditTopic(index, event.currentTarget)
+                            }
                             title={`编辑${topic.label}`}
                             type="button"
                           >
@@ -1894,6 +1895,7 @@ function RequirementCard({
   >({});
   const [focusTopicKey, setFocusTopicKey] = useState<number>();
   const [savingTopicKey, setSavingTopicKey] = useState<number>();
+  const restoreScrollFrameRef = useRef<number | undefined>(undefined);
   const hasChildSections = document.sections.length > 1;
   const cardId = getRequirementCardId(item.projectName, document.id);
   const sectionTopics = document.sections.map((section) =>
@@ -1919,15 +1921,30 @@ function RequirementCard({
     return Object.hasOwn(topicDrafts, getTopicKey(sectionIndex, topicIndex));
   }
 
-  function startEditingTopic(sectionIndex: number, topicIndex: number): void {
+  function startEditingTopic(
+    sectionIndex: number,
+    topicIndex: number,
+    trigger?: HTMLElement,
+  ): void {
     if (!canEdit || isTopicEditing(sectionIndex, topicIndex)) return;
     const key = getTopicKey(sectionIndex, topicIndex);
     const topic = sectionTopics[sectionIndex]?.[topicIndex];
+    const detailPane = trigger?.closest<HTMLElement>('.detail-pane');
+    const detailScrollTop = detailPane?.scrollTop;
+    if (restoreScrollFrameRef.current !== undefined) {
+      cancelAnimationFrame(restoreScrollFrameRef.current);
+    }
     setFocusTopicKey(key);
     setTopicDrafts((current) => ({
       ...current,
       [key]: topic?.content ?? '',
     }));
+    if (detailPane && detailScrollTop !== undefined) {
+      restoreScrollFrameRef.current = requestAnimationFrame(() => {
+        restoreScrollFrameRef.current = undefined;
+        detailPane.scrollTop = detailScrollTop;
+      });
+    }
   }
 
   function cancelTopic(sectionIndex: number, topicIndex: number): void {
@@ -2056,7 +2073,9 @@ function RequirementCard({
                   <button
                     aria-label={`${document.title} 编辑正文`}
                     className="edit-body"
-                    onClick={() => startEditingTopic(0, 0)}
+                    onClick={(event) =>
+                      startEditingTopic(0, 0, event.currentTarget)
+                    }
                     title="编辑正文"
                     type="button"
                   >
@@ -2102,7 +2121,8 @@ function RequirementCard({
             key={`${document.id}-${section.title}-${section.images.map((image) => image.path).join('-')}`}
             onEditTopic={
               canEdit
-                ? (topicIndex) => startEditingTopic(index, topicIndex)
+                ? (topicIndex, trigger) =>
+                    startEditingTopic(index, topicIndex, trigger)
                 : undefined
             }
             onTopicDraftChange={(topicIndex, next) =>

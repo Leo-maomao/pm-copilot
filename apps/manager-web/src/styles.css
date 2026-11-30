@@ -412,6 +412,11 @@ h2 {
   margin: 0 0 14px;
   padding-right: 92px;
 }
+.requirement-section-header--empty {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
 .requirement-section-header h3 {
   min-width: 0;
   margin: 0;

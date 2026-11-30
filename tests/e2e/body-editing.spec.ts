@@ -51,13 +51,24 @@ test('edits a requirement body and writes it back to requirement.md', async ({
       .filter({ hasText: '正文编辑用例' });
     await expect(card).toHaveCount(1);
 
-    // Reading is the default; the pencil opens the editor and jumps into it.
+    // Reading is the default; the pencil opens the editor without moving the
+    // current reading position.
     await expect(card.getByLabel('需求正文')).toHaveCount(0);
+    const detailPane = page.locator('.detail-pane');
+    await detailPane.evaluate((element) => {
+      element.scrollTo({ top: 240 });
+    });
+    const scrollTopBeforeEditing = await detailPane.evaluate(
+      (element) => element.scrollTop,
+    );
     await card.getByTitle('编辑正文').click();
     const editor = card.getByLabel('需求正文');
     await expect(editor).toBeVisible();
     await expect(editor).toBeFocused();
-    await expect(editor).toBeInViewport();
+    await expect(detailPane).toHaveJSProperty(
+      'scrollTop',
+      scrollTopBeforeEditing,
+    );
     await expect(editor).toHaveValue('');
 
     const before = await readStored(page, assetKey);
@@ -96,6 +107,63 @@ test('edits a requirement body and writes it back to requirement.md', async ({
     expect(renamed.document.title).toBe('正文编辑用例改名');
     expect(renamed.document.updatedAtTimestamp).toBe(beforeTimestamp);
     expect(renamed.document.updatedAt).toBe(beforeUpdatedAt);
+  } finally {
+    const removed = await page.request.delete(
+      `/api/requirements/${encodeURIComponent(assetKey)}`,
+    );
+    expect(removed.ok()).toBeTruthy();
+  }
+});
+
+test('keeps the detail position when opening a long body editor', async ({
+  page,
+}) => {
+  await unlockEditing(page);
+  const assetKey = await createRequirement(page, '长正文编辑位置用例');
+
+  try {
+    const longDescription = Array.from(
+      { length: 40 },
+      (_, index) => `第 ${index + 1} 行正文，用于验证编辑位置。`,
+    ).join('\n');
+    const updated = await page.request.put(
+      `/api/requirements/${encodeURIComponent(assetKey)}`,
+      {
+        data: {
+          sections: [{ description: longDescription }],
+        },
+      },
+    );
+    expect(updated.ok()).toBeTruthy();
+
+    await page.reload();
+    await page
+      .locator('.tree-project summary')
+      .filter({ hasText: 'demo-project' })
+      .click();
+    const card = page
+      .locator('.requirement-card')
+      .filter({ hasText: '长正文编辑位置用例' });
+    await expect(card).toHaveCount(1);
+
+    const detailPane = page.locator('.detail-pane');
+    await detailPane.evaluate((element) => {
+      element.scrollTo({ top: 240 });
+    });
+    const scrollTopBeforeEditing = await detailPane.evaluate(
+      (element) => element.scrollTop,
+    );
+    expect(scrollTopBeforeEditing).toBeGreaterThan(0);
+
+    // Dispatching avoids Playwright scrolling the off-screen trigger into view
+    // before the application receives the click.
+    await card.getByTitle('编辑正文').dispatchEvent('click');
+    const editor = card.getByLabel('需求正文');
+    await expect(editor).toBeFocused();
+    await expect(detailPane).toHaveJSProperty(
+      'scrollTop',
+      scrollTopBeforeEditing,
+    );
   } finally {
     const removed = await page.request.delete(
       `/api/requirements/${encodeURIComponent(assetKey)}`,
@@ -221,6 +289,12 @@ test('saves and cancels each child section independently', async ({ page }) => {
       .locator('.requirement-card')
       .filter({ hasText: '分区正文编辑用例' });
     await expect(card.locator('.requirement-body--child')).toHaveCount(2);
+    await expect(
+      card.locator('.requirement-section-header--empty'),
+    ).toHaveCount(1);
+    await expect(
+      card.locator('.requirement-section-header--empty').first(),
+    ).toHaveCSS('min-height', '0px');
     await expect(card).not.toContainText('子需求 1');
     await expect(card).not.toContainText('子需求 2');
 
