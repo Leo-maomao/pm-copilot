@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -122,11 +130,42 @@ test('keeps LAN reading public and protects editing, origins and unreferenced fi
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ passcode }),
     });
-  const unlocked = await unlock('unique-local-passcode');
-  assert.equal(unlocked.status, 204);
+  const manager = join(root, '.manager');
+  const sessionFile = join(manager, 'editor-sessions.json');
+  await rm(sessionFile);
+  await mkdir(sessionFile);
+  const unavailable = await unlock('unique-local-passcode');
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.headers.get('set-cookie'), null);
+  assert.equal(
+    (await readdir(manager)).some((name) => name.endsWith('.tmp')),
+    false,
+  );
+  await rm(sessionFile, { recursive: true });
+  const unlockedSessions = await Promise.all([
+    unlock('unique-local-passcode'),
+    unlock('unique-local-passcode'),
+  ]);
+  assert.deepEqual(
+    unlockedSessions.map(({ status }) => status),
+    [204, 204],
+  );
+  const cookies = unlockedSessions.map((session) =>
+    session.headers.get('set-cookie'),
+  );
+  const stored = JSON.parse(await readFile(sessionFile, 'utf8'));
+  assert.equal(stored.sessions.length, 2);
+  for (const cookie of cookies) {
+    assert.ok(cookie);
+    assert.ok(
+      stored.sessions.some((token) =>
+        cookie.startsWith(`requirement_manager_editor=${token};`),
+      ),
+    );
+  }
   const privateIndex = await (
     await fetch(`${base}/api/index`, {
-      headers: { Cookie: unlocked.headers.get('set-cookie') },
+      headers: { Cookie: cookies[0] },
     })
   ).json();
   assert.equal(privateIndex.origins.demo, 'private-origin');

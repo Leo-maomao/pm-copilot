@@ -79,6 +79,29 @@ test('shows editing access and reports an expired session beside the status', as
   await expect(page.getByRole('button', { name: '只读 · 解锁' })).toBeVisible();
 });
 
+test('keeps the passcode available to retry when saving the session fails', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '只读 · 解锁' }).click();
+  const input = page.getByLabel('编辑口令');
+  await page.route(
+    '**/api/edit-session',
+    (route) => route.fulfill({ status: 503, json: {} }),
+    { times: 1 },
+  );
+  await input.fill('9527');
+  await input.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText(
+    '管理器暂时无法保存登录状态，请稍后重试。',
+  );
+  await expect(input).toHaveValue('9527');
+  await expect(input).toBeFocused();
+  await input.press('Enter');
+  await expect(page.getByLabel('编辑口令')).toHaveCount(0);
+  await expect(page.getByText('编辑中', { exact: true })).toBeVisible();
+});
+
 test('reports a status conflict and prevents concurrent status changes', async ({
   page,
 }) => {

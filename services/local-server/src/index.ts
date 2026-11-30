@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import {
   mkdir,
+  open,
   readdir,
   readFile,
   realpath,
@@ -202,8 +203,18 @@ async function writeAtomic(filename: string, content: string): Promise<void> {
   // Two writes to the same file in the same millisecond would otherwise share a
   // temporary name, and the first rename would make the second one fail.
   const temporary = `${filename}.${process.pid}-${randomBytes(6).toString('hex')}.tmp`;
-  await writeFile(temporary, content, 'utf8');
-  await rename(temporary, filename);
+  const file = await open(temporary, 'wx');
+  try {
+    try {
+      await file.writeFile(content, 'utf8');
+    } finally {
+      await file.close();
+    }
+    await rename(temporary, filename);
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 async function loadEditorSessions(): Promise<void> {
   try {
@@ -228,11 +239,19 @@ async function loadEditorSessions(): Promise<void> {
     /* A missing local editor-session store means every browser starts read-only. */
   }
 }
-async function persistEditorSessions(): Promise<void> {
-  await writeAtomic(
-    editorSessionsFilename,
-    `${JSON.stringify({ passcodeDigest, sessions: [...editorSessions] }, null, 2)}\n`,
-  );
+let editorSessionWrite: Promise<void> = Promise.resolve();
+
+function persistEditorSession(session: string): Promise<void> {
+  const write = editorSessionWrite.then(async () => {
+    const sessions = [...editorSessions, session];
+    await writeAtomic(
+      editorSessionsFilename,
+      `${JSON.stringify({ passcodeDigest, sessions }, null, 2)}\n`,
+    );
+    editorSessions.add(session);
+  });
+  editorSessionWrite = write.catch(() => {});
+  return write;
 }
 async function loadProjectOrigins(): Promise<void> {
   projectOriginsError = undefined;
@@ -811,47 +830,60 @@ async function handleRequest(
     }
   }
   if (url.pathname === '/api/edit-session' && request.method === 'POST') {
+    let body: Record<string, unknown>;
     try {
-      const body = await readBody(request);
-      const address = request.socket.remoteAddress ?? 'unknown';
-      const timestamp = Date.now();
-      for (const [key, failure] of unlockFailures) {
-        if (failure.expiresAt <= timestamp) unlockFailures.delete(key);
-      }
-      const failure = unlockFailures.get(address);
-      if (failure && failure.count >= 5) {
-        response.setHeader(
-          'Retry-After',
-          String(Math.ceil((failure.expiresAt - timestamp) / 1000)),
-        );
-        return void json(
-          response,
-          { error: 'Too many unlock attempts. Try again later.' },
-          429,
-        );
-      }
-      const supplied = createHash('sha256')
-        .update(typeof body.passcode === 'string' ? body.passcode : '')
-        .digest();
-      if (!timingSafeEqual(supplied, Buffer.from(passcodeDigest, 'hex'))) {
-        unlockFailures.set(address, {
-          count: (failure?.count ?? 0) + 1,
-          expiresAt: failure?.expiresAt ?? timestamp + 60_000,
-        });
-        throw new Error('Invalid passcode.');
-      }
-      unlockFailures.delete(address);
-      const session = randomBytes(24).toString('hex');
-      editorSessions.add(session);
-      await persistEditorSessions();
-      response.writeHead(204, {
-        'Cache-Control': 'no-store',
-        'Set-Cookie': `requirement_manager_editor=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=315360000`,
-      });
-      response.end();
-    } catch {
-      json(response, { error: 'Invalid passcode.' }, 401);
+      body = await readBody(request);
+    } catch (error) {
+      return void json(
+        response,
+        { error: 'Invalid unlock request.' },
+        error instanceof PayloadTooLargeError ? 413 : 400,
+      );
     }
+    const address = request.socket.remoteAddress ?? 'unknown';
+    const timestamp = Date.now();
+    for (const [key, failure] of unlockFailures) {
+      if (failure.expiresAt <= timestamp) unlockFailures.delete(key);
+    }
+    const failure = unlockFailures.get(address);
+    if (failure && failure.count >= 5) {
+      response.setHeader(
+        'Retry-After',
+        String(Math.ceil((failure.expiresAt - timestamp) / 1000)),
+      );
+      return void json(
+        response,
+        { error: 'Too many unlock attempts. Try again later.' },
+        429,
+      );
+    }
+    const supplied = createHash('sha256')
+      .update(typeof body.passcode === 'string' ? body.passcode : '')
+      .digest();
+    if (!timingSafeEqual(supplied, Buffer.from(passcodeDigest, 'hex'))) {
+      unlockFailures.set(address, {
+        count: (failure?.count ?? 0) + 1,
+        expiresAt: failure?.expiresAt ?? timestamp + 60_000,
+      });
+      return void json(response, { error: 'Invalid passcode.' }, 401);
+    }
+    unlockFailures.delete(address);
+    const session = randomBytes(24).toString('hex');
+    try {
+      await persistEditorSession(session);
+    } catch (error) {
+      console.error('Unable to save editor session:', error);
+      return void json(
+        response,
+        { error: 'Unable to save editor session.' },
+        503,
+      );
+    }
+    response.writeHead(204, {
+      'Cache-Control': 'no-store',
+      'Set-Cookie': `requirement_manager_editor=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=315360000`,
+    });
+    response.end();
     return;
   }
   if (url.pathname === '/api/projects' && request.method === 'POST') {

@@ -827,14 +827,25 @@ function EditorUnlockDialog({
       await onUnlocked();
       onClose();
     } catch (error) {
-      setError(
-        error instanceof RequirementRequestError && error.status === 429
-          ? '尝试次数过多，请稍后重试。'
-          : error instanceof RequirementRequestError && error.status === 401
-            ? '口令错误，请重新输入。'
-            : '无法连接管理器，请检查连接后重试。',
-      );
-      setPasscode('');
+      const status =
+        error instanceof RequirementRequestError ? error.status : undefined;
+      switch (status) {
+        case 401:
+          setError('口令错误，请重新输入。');
+          setPasscode('');
+          break;
+        case 429:
+          setError('尝试次数过多，请稍后重试。');
+          break;
+        case 503:
+          setError('管理器暂时无法保存登录状态，请稍后重试。');
+          break;
+        case undefined:
+          setError('无法连接管理器，请检查连接后重试。');
+          break;
+        default:
+          setError('解锁失败，请刷新页面后重试。');
+      }
     } finally {
       setIsSubmitting(false);
     }
