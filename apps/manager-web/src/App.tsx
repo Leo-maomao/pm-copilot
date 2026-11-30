@@ -29,8 +29,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { copyTextToClipboard } from './clipboard.js';
 import {
   createDraftSessionId,
-  emptyRequirementDraft,
-  type RequirementDraft,
+  type RequirementDraftStore,
+  useRequirementDraft,
   useRequirementDrafts,
 } from './editing-state.js';
 import { useLibraryIndex } from './library-index.js';
@@ -69,6 +69,7 @@ import {
   updateVisualGroups,
   updateVisualOrder,
 } from './requirement-source.js';
+import { useModalDialog } from './use-modal-dialog.js';
 import { ImagePreview, VisualEditorDialog } from './visual-editor.js';
 
 type DisplayProject = Readonly<{
@@ -707,6 +708,7 @@ function EditorUnlockDialog({
   const [passcode, setPasscode] = useState('');
   const [error, setError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const dialogRef = useModalDialog(true);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -733,6 +735,7 @@ function EditorUnlockDialog({
 
   return (
     <dialog
+      ref={dialogRef}
       aria-label="进入编辑状态"
       className={`editor-unlock-dialog ${error ? 'editor-unlock-dialog--error' : ''}`}
       onCancel={(event) => {
@@ -743,9 +746,11 @@ function EditorUnlockDialog({
         if (event.target === event.currentTarget) onClose();
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onClose();
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          onClose();
+        }
       }}
-      open
     >
       <form
         className="editor-unlock-form"
@@ -776,17 +781,29 @@ function EditorUnlockDialog({
 }
 
 function RequirementSearchResults({
+  activeIndex,
   onSelect,
   results,
 }: {
+  activeIndex: number;
   onSelect: (item: DisplayRequirement) => void;
   results: readonly DisplayRequirement[];
 }): React.JSX.Element {
   return (
-    <ul aria-label="搜索结果" className="requirement-search-results">
+    <div
+      aria-label="搜索结果"
+      className="requirement-search-results"
+      id="requirement-search-results"
+      role="listbox"
+      tabIndex={-1}
+    >
       {results.length > 0 ? (
-        results.map((item) => (
-          <li
+        results.map((item, index) => (
+          <div
+            tabIndex={-1}
+            aria-selected={index === activeIndex}
+            id={`requirement-search-result-${index}`}
+            role="option"
             key={getRequirementKey(
               item.projectName,
               item.requirement.document.id,
@@ -795,6 +812,7 @@ function RequirementSearchResults({
             <button
               onClick={() => onSelect(item)}
               onMouseDown={(event) => event.preventDefault()}
+              tabIndex={-1}
               type="button"
             >
               <span className="search-result-heading">
@@ -816,12 +834,12 @@ function RequirementSearchResults({
                 {item.projectName}
               </small>
             </button>
-          </li>
+          </div>
         ))
       ) : (
-        <li className="search-results-empty">未找到需求</li>
+        <div className="search-results-empty">未找到需求</div>
       )}
-    </ul>
+    </div>
   );
 }
 
@@ -835,6 +853,7 @@ function NewProjectDialog({
   const [projectName, setProjectName] = useState('');
   const [origin, setOrigin] = useState('');
   const [isCreating, setIsCreating] = useState(false);
+  const dialogRef = useModalDialog(true);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -858,6 +877,7 @@ function NewProjectDialog({
 
   return (
     <dialog
+      ref={dialogRef}
       aria-label="新增项目"
       className="new-project-dialog"
       onCancel={(event) => {
@@ -868,9 +888,11 @@ function NewProjectDialog({
         if (event.target === event.currentTarget) onClose();
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onClose();
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          onClose();
+        }
       }}
-      open
     >
       <form
         className="new-project-surface"
@@ -931,6 +953,7 @@ function RenameProjectDialog({
 }): React.JSX.Element {
   const [projectName, setProjectName] = useState(project.projectName);
   const [isSaving, setIsSaving] = useState(false);
+  const dialogRef = useModalDialog(true);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -955,6 +978,7 @@ function RenameProjectDialog({
 
   return (
     <dialog
+      ref={dialogRef}
       aria-label="重命名项目"
       className="new-project-dialog"
       onCancel={(event) => {
@@ -965,9 +989,11 @@ function RenameProjectDialog({
         if (event.target === event.currentTarget) onClose();
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onClose();
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          onClose();
+        }
       }}
-      open
     >
       <form
         className="new-project-surface"
@@ -1015,6 +1041,7 @@ function DeleteProjectDialog({
   onDelete: () => Promise<void>;
 }): React.JSX.Element {
   const [isDeleting, setIsDeleting] = useState(false);
+  const dialogRef = useModalDialog(true);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -1034,6 +1061,7 @@ function DeleteProjectDialog({
 
   return (
     <dialog
+      ref={dialogRef}
       aria-label="删除项目"
       className="new-project-dialog project-delete-dialog"
       onCancel={(event) => {
@@ -1044,9 +1072,11 @@ function DeleteProjectDialog({
         if (event.target === event.currentTarget) onClose();
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onClose();
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          onClose();
+        }
       }}
-      open
     >
       <section className="new-project-surface project-delete-surface">
         <header>
@@ -1102,6 +1132,7 @@ function DeleteRequirementDialog({
   onDelete: () => Promise<void>;
 }): React.JSX.Element {
   const [isDeleting, setIsDeleting] = useState(false);
+  const dialogRef = useModalDialog(true);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -1121,6 +1152,7 @@ function DeleteRequirementDialog({
 
   return (
     <dialog
+      ref={dialogRef}
       aria-label="删除需求"
       className="new-project-dialog project-delete-dialog"
       onCancel={(event) => {
@@ -1131,9 +1163,11 @@ function DeleteRequirementDialog({
         if (event.target === event.currentTarget) onClose();
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onClose();
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          onClose();
+        }
       }}
-      open
     >
       <section className="new-project-surface project-delete-surface">
         <header>
@@ -1231,13 +1265,9 @@ function RequirementCard({
   onVisualEdit,
   onContentSave,
   onPreview,
-  draft,
-  onDraftChange,
+  draftStore,
 }: {
-  draft: RequirementDraft;
-  onDraftChange: (
-    update: (current: RequirementDraft) => RequirementDraft,
-  ) => void;
+  draftStore: RequirementDraftStore;
   canEdit: boolean;
   item: DisplayRequirement;
   /** Link that opens this requirement in the manager. */
@@ -1256,6 +1286,10 @@ function RequirementCard({
   onPreview: (image: PreviewImage) => void;
 }): React.JSX.Element {
   const { document } = item.requirement;
+  const draft = useRequirementDraft(draftStore, item.requirement.assetKey);
+  const onDraftChange = (
+    update: Parameters<RequirementDraftStore['updateDraft']>[1],
+  ) => draftStore.updateDraft(item.requirement.assetKey, update);
   const topicDrafts = draft.topics;
   const bodyRequirement =
     Object.values(topicDrafts)[0]?.requirement ?? item.requirement;
@@ -1676,8 +1710,8 @@ export function App(): React.JSX.Element {
   const [requirementLink] = useState(readRequirementLink);
   const { projects, canEdit, lanOrigins, isIndexLoaded, applyIndex } =
     useLibraryIndex();
-  const { drafts, updateDraft, acknowledgeSave, renameProjectDrafts } =
-    useRequirementDrafts();
+  const draftStore = useRequirementDrafts();
+  const { acknowledgeSave, renameProjectDrafts } = draftStore;
   const [activeProjectName, setActiveProjectName] = useState(
     requirementLink?.projectName ?? persistedView.activeProjectName,
   );
@@ -1691,6 +1725,7 @@ export function App(): React.JSX.Element {
     persistedView.isNavigatorCollapsed,
   );
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [activeSearchIndex, setActiveSearchIndex] = useState(-1);
   const [isStatusFilterOpen, setIsStatusFilterOpen] = useState(false);
   const [query, setQuery] = useState(persistedView.query);
   const [statusFilter, setStatusFilter] = useState<RequirementStatus | 'all'>(
@@ -1717,6 +1752,14 @@ export function App(): React.JSX.Element {
   const isLinkHandledRef = useRef(false);
   const skipNextHighlightRef = useRef(false);
   const highlightFrameRef = useRef<number | undefined>(undefined);
+  const pendingScrollRef = useRef<{
+    detailScrollTop?: number;
+    detailAnchor?: { key: string; offset: number } | undefined;
+    treeScrollTop?: number;
+  }>({});
+  const scrollSaveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
 
   const displayProjects = useMemo<readonly DisplayProject[]>(
     () =>
@@ -1803,6 +1846,19 @@ export function App(): React.JSX.Element {
     }
     const next = findActiveRequirementKey(detailPane);
     setActiveRequirementKey((current) => (current === next ? current : next));
+    const card = next
+      ? document.getElementById(`requirement-${encodeURIComponent(next)}`)
+      : null;
+    if (card && next) {
+      saveScrollPosition({
+        detailAnchor: {
+          key: next,
+          offset:
+            detailPane.getBoundingClientRect().top -
+            card.getBoundingClientRect().top,
+        },
+      });
+    }
   }
 
   /** Card hit-testing reads layout, so keep it to one pass per frame. */
@@ -1814,8 +1870,22 @@ export function App(): React.JSX.Element {
     });
   }
 
+  function saveScrollPosition(update: {
+    detailScrollTop?: number;
+    detailAnchor?: { key: string; offset: number } | undefined;
+    treeScrollTop?: number;
+  }): void {
+    Object.assign(pendingScrollRef.current, update);
+    if (scrollSaveTimerRef.current !== undefined) return;
+    scrollSaveTimerRef.current = setTimeout(() => {
+      persistManagerView(pendingScrollRef.current);
+      pendingScrollRef.current = {};
+      scrollSaveTimerRef.current = undefined;
+    }, 250);
+  }
+
   function handleDetailScroll(event: React.UIEvent<HTMLElement>): void {
-    persistManagerView({ detailScrollTop: event.currentTarget.scrollTop });
+    saveScrollPosition({ detailScrollTop: event.currentTarget.scrollTop });
     scheduleHighlightUpdate();
   }
 
@@ -2139,9 +2209,26 @@ export function App(): React.JSX.Element {
       setStatusFilter('all');
     }
     setIsSearchOpen(false);
+    setActiveSearchIndex(-1);
     setQuery('');
     requestAnimationFrame(() => navigateToRequirement(item));
   }
+
+  useEffect(() => {
+    function flushScrollPosition(): void {
+      if (scrollSaveTimerRef.current !== undefined) {
+        clearTimeout(scrollSaveTimerRef.current);
+        scrollSaveTimerRef.current = undefined;
+      }
+      persistManagerView(pendingScrollRef.current);
+      pendingScrollRef.current = {};
+    }
+    window.addEventListener('pagehide', flushScrollPosition);
+    return () => {
+      window.removeEventListener('pagehide', flushScrollPosition);
+      flushScrollPosition();
+    };
+  }, []);
 
   useEffect(() => {
     if (!isIndexLoaded) return;
@@ -2178,14 +2265,67 @@ export function App(): React.JSX.Element {
     if (!projects.length || restoredScrollRef.current || requirementLink) {
       return;
     }
+    let stopTracking = () => {};
     const animationFrame = requestAnimationFrame(() => {
       treeGroupsRef.current?.scrollTo({ top: persistedView.treeScrollTop });
-      detailPaneRef.current?.scrollTo({ top: persistedView.detailScrollTop });
+      const pane = detailPaneRef.current;
+      const anchor = persistedView.detailAnchor;
+      const card =
+        anchor &&
+        document.getElementById(
+          `requirement-${encodeURIComponent(anchor.key)}`,
+        );
+      if (pane && card && anchor && persistedView.detailScrollTop > 0) {
+        const restoreAnchor = () => {
+          pane.scrollTo({
+            top:
+              pane.scrollTop +
+              card.getBoundingClientRect().top -
+              pane.getBoundingClientRect().top +
+              anchor.offset,
+          });
+        };
+        restoreAnchor();
+        const pendingImages = Array.from(pane.querySelectorAll('img')).filter(
+          (image) => !image.complete,
+        );
+        const stop = () => {
+          pendingImages.forEach((image) => {
+            image.removeEventListener('load', imageSettled);
+            image.removeEventListener('error', imageSettled);
+          });
+          pane.removeEventListener('wheel', stop);
+          pane.removeEventListener('touchstart', stop);
+          pane.removeEventListener('pointerdown', stop);
+          window.removeEventListener('keydown', stop);
+        };
+        const imageSettled = () => {
+          restoreAnchor();
+          if (pendingImages.every((image) => image.complete)) stop();
+        };
+        if (pendingImages.length) {
+          pendingImages.forEach((image) => {
+            image.addEventListener('load', imageSettled);
+            image.addEventListener('error', imageSettled);
+          });
+          pane.addEventListener('wheel', stop, { once: true });
+          pane.addEventListener('touchstart', stop, { once: true });
+          pane.addEventListener('pointerdown', stop, { once: true });
+          window.addEventListener('keydown', stop, { once: true });
+          stopTracking = stop;
+        }
+      } else {
+        pane?.scrollTo({ top: persistedView.detailScrollTop });
+      }
       restoredScrollRef.current = true;
     });
-    return () => cancelAnimationFrame(animationFrame);
+    return () => {
+      cancelAnimationFrame(animationFrame);
+      stopTracking();
+    };
   }, [
     persistedView.detailScrollTop,
+    persistedView.detailAnchor,
     persistedView.treeScrollTop,
     projects,
     requirementLink,
@@ -2335,7 +2475,7 @@ export function App(): React.JSX.Element {
           <div
             className="tree-groups"
             onScroll={(event) =>
-              persistManagerView({
+              saveScrollPosition({
                 treeScrollTop: event.currentTarget.scrollTop,
               })
             }
@@ -2373,18 +2513,64 @@ export function App(): React.JSX.Element {
             <Search aria-hidden="true" size={17} />
             <input
               aria-label="搜索需求"
+              aria-autocomplete="list"
+              aria-controls="requirement-search-results"
+              aria-expanded={Boolean(isSearchOpen && query.trim())}
+              aria-activedescendant={
+                isSearchOpen &&
+                activeSearchIndex >= 0 &&
+                activeSearchIndex < searchResults.length
+                  ? `requirement-search-result-${activeSearchIndex}`
+                  : undefined
+              }
+              role="combobox"
               onBlur={() => {
                 window.setTimeout(() => setIsSearchOpen(false), 120);
               }}
               onChange={(event) => {
                 setQuery(event.target.value);
+                setActiveSearchIndex(-1);
                 setIsSearchOpen(true);
               }}
               onFocus={() => setIsSearchOpen(true)}
               onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
                 if (event.key === 'Escape') {
                   setIsSearchOpen(false);
+                  setActiveSearchIndex(-1);
                   event.currentTarget.blur();
+                } else if (
+                  (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
+                  query.trim() &&
+                  searchResults.length
+                ) {
+                  event.preventDefault();
+                  setIsSearchOpen(true);
+                  const nextIndex =
+                    event.key === 'ArrowDown'
+                      ? Math.min(
+                          activeSearchIndex + 1,
+                          searchResults.length - 1,
+                        )
+                      : activeSearchIndex <= 0
+                        ? searchResults.length - 1
+                        : activeSearchIndex - 1;
+                  setActiveSearchIndex(nextIndex);
+                  requestAnimationFrame(() =>
+                    document
+                      .getElementById(`requirement-search-result-${nextIndex}`)
+                      ?.scrollIntoView({ block: 'nearest' }),
+                  );
+                } else if (
+                  event.key === 'Enter' &&
+                  isSearchOpen &&
+                  activeSearchIndex >= 0
+                ) {
+                  const result = searchResults[activeSearchIndex];
+                  if (result) {
+                    event.preventDefault();
+                    selectSearchResult(result);
+                  }
                 }
               }}
               placeholder="搜索需求"
@@ -2395,6 +2581,7 @@ export function App(): React.JSX.Element {
             {isSearchOpen && query.trim() && (
               <div className="toolbar-search-results">
                 <RequirementSearchResults
+                  activeIndex={activeSearchIndex}
                   onSelect={selectSearchResult}
                   results={searchResults}
                 />
@@ -2451,12 +2638,7 @@ export function App(): React.JSX.Element {
               {filteredRequirements.map((item) => (
                 <RequirementCard
                   canEdit={canEdit}
-                  draft={
-                    drafts[item.requirement.assetKey] ?? emptyRequirementDraft
-                  }
-                  onDraftChange={(update) =>
-                    updateDraft(item.requirement.assetKey, update)
-                  }
+                  draftStore={draftStore}
                   item={item}
                   key={getRequirementKey(
                     item.projectName,

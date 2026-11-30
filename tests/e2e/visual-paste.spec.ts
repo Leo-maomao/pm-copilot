@@ -70,8 +70,24 @@ test('pastes an image into the selected untitled section exactly once', async ({
     const secondTile = tiles.nth(1);
     await expect(tiles).toHaveCount(2);
     await secondTile.click();
+    await expect(dialog.getByRole('status')).toHaveCount(0);
 
+    let releaseUpload: (() => void) | undefined;
+    const uploadGate = new Promise<void>((resolve) => {
+      releaseUpload = resolve;
+    });
+    await page.route('**/visuals', async (route) => {
+      await uploadGate;
+      await route.continue();
+    });
     await pasteIntoPasteTarget(secondTile);
+    await expect(dialog.getByRole('status')).toHaveText('正在保存图示修改…');
+    await expect(
+      dialog.getByRole('button', { name: '关闭编辑图示' }),
+    ).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    releaseUpload?.();
     await expect
       .poll(async () => {
         const payload = await (await page.request.get('/api/index')).json();
@@ -91,6 +107,34 @@ test('pastes an image into the selected untitled section exactly once', async ({
       .toEqual([0, 1]);
 
     expect(uploads).toHaveLength(1);
+
+    const move = dialog.getByRole('combobox', { name: /移动图示/ });
+    await move.focus();
+    await move.selectOption('0:0');
+    await expect
+      .poll(async () => {
+        const payload = await (await page.request.get('/api/index')).json();
+        return payload.projects
+          .flatMap(
+            (project: { requirements: readonly unknown[] }) =>
+              project.requirements,
+          )
+          .find(
+            (requirement: { assetKey: string }) =>
+              requirement.assetKey === assetKey,
+          )
+          .document.sections.map(
+            (section: { images: readonly unknown[] }) => section.images.length,
+          );
+      })
+      .toEqual([1, 0]);
+    await expect(move).toBeFocused();
+    await dialog.getByRole('button', { name: /查看图示/ }).click();
+    const preview = page.getByRole('dialog', { name: /图示预览/ });
+    await expect(preview).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(preview).toHaveCount(0);
+    await expect(dialog).toBeVisible();
   } finally {
     const removed = await page.request.delete(
       `/api/requirements/${encodeURIComponent(assetKey)}`,

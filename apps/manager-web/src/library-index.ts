@@ -15,7 +15,43 @@ export function useLibraryIndex() {
   function applyIndex(scanned: ScannedRequirements): boolean {
     if (scanned.snapshotVersion < appliedVersionRef.current) return false;
     appliedVersionRef.current = scanned.snapshotVersion;
-    setProjects(scanned.projects);
+    setProjects((current) => {
+      const previousProjects = new Map(
+        current.map((project) => [project.projectName, project]),
+      );
+      const projects = scanned.projects.map((project) => {
+        const previous = previousProjects.get(project.projectName);
+        if (!previous) return project;
+        const previousRequirements = new Map(
+          previous.requirements.map((requirement) => [
+            requirement.assetKey,
+            requirement,
+          ]),
+        );
+        const requirements = project.requirements.map((requirement) => {
+          const existing = previousRequirements.get(requirement.assetKey);
+          return requirement.revision !== undefined &&
+            existing?.revision === requirement.revision &&
+            JSON.stringify(existing.document) ===
+              JSON.stringify(requirement.document)
+            ? existing
+            : requirement;
+        });
+        if (
+          requirements.length === previous.requirements.length &&
+          requirements.every(
+            (requirement, index) =>
+              requirement === previous.requirements[index],
+          )
+        )
+          return previous;
+        return { ...project, requirements };
+      });
+      return projects.length === current.length &&
+        projects.every((project, index) => project === current[index])
+        ? current
+        : projects;
+    });
     setCanEdit(scanned.canEdit);
     setLanOrigins(scanned.lanOrigins ?? []);
     setIsIndexLoaded(true);

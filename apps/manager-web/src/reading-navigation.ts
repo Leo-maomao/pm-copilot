@@ -4,6 +4,7 @@ export type PersistedManagerView = Readonly<{
   activeProjectName: string | undefined;
   collapsedProjects: Readonly<Record<string, boolean>>;
   detailScrollTop: number;
+  detailAnchor?: Readonly<{ key: string; offset: number }> | undefined;
   isNavigatorCollapsed: boolean;
   query: string;
   statusFilter: RequirementStatus | 'all';
@@ -34,6 +35,7 @@ export function readPersistedManagerView(): PersistedManagerView {
     if (managerViewCache?.serialized === saved) return managerViewCache.view;
     const value = JSON.parse(saved) as Partial<PersistedManagerView>;
     const statusFilter = value.statusFilter;
+    const anchor = value.detailAnchor;
     const view: PersistedManagerView = {
       activeProjectName:
         typeof value.activeProjectName === 'string'
@@ -41,6 +43,12 @@ export function readPersistedManagerView(): PersistedManagerView {
           : undefined,
       collapsedProjects: value.collapsedProjects ?? {},
       detailScrollTop: value.detailScrollTop ?? 0,
+      detailAnchor:
+        anchor &&
+        typeof anchor.key === 'string' &&
+        Number.isFinite(anchor.offset)
+          ? { key: anchor.key, offset: anchor.offset }
+          : undefined,
       isNavigatorCollapsed: value.isNavigatorCollapsed === true,
       query: value.query ?? '',
       statusFilter:
@@ -188,10 +196,16 @@ export function findActiveRequirementKey(
   }
   const highlightLine =
     detailPane.getBoundingClientRect().top + treeHighlightOffset;
-  let active = cards[0]?.dataset.requirementKey;
-  for (const card of cards) {
-    if (card.getBoundingClientRect().top > highlightLine) break;
-    active = card.dataset.requirementKey ?? active;
+  let low = 0;
+  let high = cards.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const card = cards[middle];
+    if (card && card.getBoundingClientRect().top <= highlightLine) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
   }
-  return active;
+  return cards[Math.max(0, low - 1)]?.dataset.requirementKey;
 }

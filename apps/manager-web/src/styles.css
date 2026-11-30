@@ -1651,7 +1651,8 @@ time {
   text-align: left;
 }
 .requirement-search-results button:hover,
-.requirement-search-results button:focus-visible {
+.requirement-search-results button:focus-visible,
+.requirement-search-results [aria-selected="true"] button {
   background: #edf4f1;
   outline: 0;
 }
@@ -1724,13 +1725,15 @@ time {
   html,
   body,
   #root {
-    height: auto;
-    overflow: visible;
+    height: 100%;
+    overflow: hidden;
   }
   .manager-shell {
-    display: block;
-    height: auto;
-    overflow: visible;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100dvh;
+    overflow: hidden;
   }
   .navigator {
     display: block;
@@ -1738,10 +1741,10 @@ time {
     border-bottom: 1px solid #d8dee2;
   }
   .tree-groups {
-    max-height: 320px;
+    max-height: min(320px, 30dvh);
   }
   .detail-pane {
-    min-height: 70vh;
+    min-height: 0;
     padding: 24px 16px 48px;
   }
   .detail-toolbar {
@@ -1761,6 +1764,10 @@ time {
   .requirement-title-meta {
     width: 100%;
   }
+  .status-picker {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
   .requirement-content {
     margin-top: 20px;
     padding-left: 14px;
@@ -1773,4 +1780,36 @@ time {
     max-height: none;
     overflow: visible;
   }
+}
+
+.visual-group-image-move {
+  width: 100%;
+  margin-top: 6px;
+  border: 1px solid #cbdad3;
+  border-radius: 3px;
+  background: #fff;
+  color: #42635a;
+  padding: 4px;
+  font: inherit;
+  font-size: 12px;
+}
+.visual-group-image-move:focus-visible {
+  outline: 2px solid #2b8a67;
+  outline-offset: 2px;
+}
+@media (hover: none) {
+  .visual-group-image-item .delete-visual,
+  .visual-group-image-item .preview-visual {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .visual-group-image-item {
+    transition: none;
+  }
+}
+.visual-editor-saving {
+  margin: 12px 20px 0;
+  color: #42635a;
+  font-size: 13px;
 }

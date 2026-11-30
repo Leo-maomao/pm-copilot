@@ -5,6 +5,7 @@ import {
   RequirementConflictError,
   readImageUrl,
 } from './requirement-source.js';
+import { useModalDialog } from './use-modal-dialog.js';
 
 export function ImagePreview({
   image,
@@ -15,6 +16,7 @@ export function ImagePreview({
 }): React.JSX.Element | null {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const isOpen = Boolean(image);
+  const dialogRef = useModalDialog(isOpen);
 
   useEffect(() => {
     if (isOpen) closeButtonRef.current?.focus();
@@ -34,9 +36,13 @@ export function ImagePreview({
         if (event.target === event.currentTarget) onClose();
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onClose();
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
+        }
       }}
-      open
+      ref={dialogRef}
     >
       <button
         aria-label="关闭图示预览"
@@ -98,11 +104,24 @@ export function VisualEditorDialog({
   ) => Promise<DisplayRequirement>;
   startTitleEditing?: boolean;
 }): React.JSX.Element | null {
+  const moveControls = useRef(new Map<string, HTMLSelectElement>());
+  const pendingMoveFocus = useRef<string | undefined>(undefined);
   const [currentItem, setCurrentItem] = useState(item);
+  const dialogRef = useModalDialog(Boolean(currentItem));
   const [error, setError] = useState<string>();
   const [title, setTitle] = useState(item?.requirement.document.title ?? '');
   const [pasteTarget, setPasteTarget] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
+  const isSavingRef = useRef(false);
+
+  function setSaving(value: boolean): void {
+    isSavingRef.current = value;
+    setIsSaving(value);
+  }
+
+  function closeEditor(): void {
+    if (!isSavingRef.current) onClose();
+  }
   const [isTitleEditing, setIsTitleEditing] = useState(false);
   const [editingImagePath, setEditingImagePath] = useState<string>();
   const [draggingPath, setDraggingPath] = useState<string>();
@@ -122,14 +141,21 @@ export function VisualEditorDialog({
     setIsTitleEditing(Boolean(item && startTitleEditing));
     setEditingImagePath(undefined);
   }, [item, startTitleEditing]);
+  useEffect(() => {
+    if (!isSaving && pendingMoveFocus.current) {
+      moveControls.current.get(pendingMoveFocus.current)?.focus();
+      pendingMoveFocus.current = undefined;
+    }
+  }, [isSaving]);
   if (!currentItem) return null;
   const activeItem = currentItem;
 
   async function updateTitle(): Promise<void> {
+    if (isSavingRef.current) return;
     const nextTitle = title.trim();
     if (!nextTitle || nextTitle === activeItem.requirement.document.title)
       return;
-    setIsSaving(true);
+    setSaving(true);
     setError(undefined);
     try {
       setCurrentItem(await onRename(activeItem, nextTitle));
@@ -141,7 +167,7 @@ export function VisualEditorDialog({
           : '无法保存修改，请重试。',
       );
     } finally {
-      setIsSaving(false);
+      setSaving(false);
     }
   }
 
@@ -153,13 +179,14 @@ export function VisualEditorDialog({
   async function pasteImage(
     event: React.ClipboardEvent<HTMLElement>,
   ): Promise<void> {
+    if (isSavingRef.current) return;
     const clipboardImage = Array.from(event.clipboardData.items).find((entry) =>
       entry.type.startsWith('image/'),
     );
     const image = clipboardImage?.getAsFile();
     if (!image) return;
     event.preventDefault();
-    setIsSaving(true);
+    setSaving(true);
     setError(undefined);
     try {
       const data = await new Promise<string>((resolve, reject) => {
@@ -184,14 +211,15 @@ export function VisualEditorDialog({
           : '无法保存修改，请重试。',
       );
     } finally {
-      setIsSaving(false);
+      setSaving(false);
     }
   }
 
   async function changeGroups(
     input: Readonly<{ action: 'add' | 'remove'; sectionIndex?: number }>,
   ): Promise<void> {
-    setIsSaving(true);
+    if (isSavingRef.current) return;
+    setSaving(true);
     setError(undefined);
     try {
       const next = await onGroupsChange(activeItem, input);
@@ -206,12 +234,13 @@ export function VisualEditorDialog({
           : '无法保存修改，请重试。',
       );
     } finally {
-      setIsSaving(false);
+      setSaving(false);
     }
   }
 
   async function deleteImage(path: string): Promise<void> {
-    setIsSaving(true);
+    if (isSavingRef.current) return;
+    setSaving(true);
     setError(undefined);
     try {
       setCurrentItem(await onDelete(activeItem, path));
@@ -222,11 +251,12 @@ export function VisualEditorDialog({
           : '无法保存修改，请重试。',
       );
     } finally {
-      setIsSaving(false);
+      setSaving(false);
     }
   }
 
   async function updateImageName(path: string, alt: string): Promise<void> {
+    if (isSavingRef.current) return;
     const nextAlt = alt.trim();
     const currentAlt = activeItem.requirement.document.sections
       .flatMap((section) => section.images)
@@ -235,7 +265,7 @@ export function VisualEditorDialog({
       setEditingImagePath(undefined);
       return;
     }
-    setIsSaving(true);
+    setSaving(true);
     setError(undefined);
     try {
       setCurrentItem(await onRenameVisual(activeItem, { alt: nextAlt, path }));
@@ -247,7 +277,7 @@ export function VisualEditorDialog({
       );
     } finally {
       setEditingImagePath(undefined);
-      setIsSaving(false);
+      setSaving(false);
     }
   }
 
@@ -255,14 +285,17 @@ export function VisualEditorDialog({
     targetSectionIndex: number,
     targetPath?: string,
     insertAfter?: boolean,
+    path = draggingPath,
+    restoreFocus = false,
   ): Promise<void> {
-    if (!draggingPath || draggingPath === targetPath) return;
-    setIsSaving(true);
+    if (isSavingRef.current || !path || path === targetPath) return;
+    if (restoreFocus) pendingMoveFocus.current = path;
+    setSaving(true);
     setError(undefined);
     try {
       setCurrentItem(
         await onVisualMove(activeItem, {
-          path: draggingPath,
+          path,
           targetSectionIndex,
           ...(insertAfter ? { insertAfter: true } : {}),
           ...(targetPath ? { targetPath } : {}),
@@ -277,7 +310,7 @@ export function VisualEditorDialog({
     } finally {
       setDraggingPath(undefined);
       setDropTarget(undefined);
-      setIsSaving(false);
+      setSaving(false);
     }
   }
 
@@ -287,10 +320,10 @@ export function VisualEditorDialog({
       className="visual-editor-dialog"
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        closeEditor();
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) closeEditor();
         else if (
           isTitleEditing &&
           !(
@@ -302,12 +335,15 @@ export function VisualEditorDialog({
         }
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onClose();
+        if (event.key === 'Escape' && !event.defaultPrevented) {
+          event.preventDefault();
+          closeEditor();
+        }
       }}
+      ref={dialogRef}
       // The paste target tiles live inside this dialog, so they must not carry
       // their own paste handler: one paste would then upload the image twice.
       onPaste={(event) => void pasteImage(event)}
-      open
     >
       <section className="visual-editor-content">
         <header>
@@ -324,7 +360,10 @@ export function VisualEditorDialog({
               }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') event.currentTarget.blur();
-                if (event.key === 'Escape') cancelTitleEdit();
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  cancelTitleEdit();
+                }
               }}
               value={title}
             />
@@ -342,12 +381,18 @@ export function VisualEditorDialog({
           <button
             aria-label="关闭编辑图示"
             className="visual-editor-close"
-            onClick={onClose}
+            disabled={isSaving}
+            onClick={closeEditor}
             type="button"
           >
             <X aria-hidden="true" size={18} />
           </button>
         </header>
+        {isSaving && (
+          <p className="visual-editor-saving" role="status">
+            正在保存图示修改…
+          </p>
+        )}
         {error && <p role="alert">{error}</p>}
         <div className="visual-group-list">
           {activeItem.requirement.document.sections.map((section, index) => (
@@ -426,6 +471,7 @@ export function VisualEditorDialog({
                             event.currentTarget.blur();
                           }
                           if (event.key === 'Escape') {
+                            event.preventDefault();
                             event.currentTarget.value = image.alt;
                             event.currentTarget.blur();
                           }
@@ -443,6 +489,75 @@ export function VisualEditorDialog({
                         {image.alt}
                       </button>
                     )}
+                    <select
+                      aria-label={`移动图示：${image.alt}`}
+                      className="visual-group-image-move"
+                      disabled={isSaving}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        event.target.value = '';
+                        if (!value) return;
+                        const [sectionIndex, imageIndex] = value
+                          .split(':')
+                          .map(Number);
+                        if (
+                          sectionIndex === undefined ||
+                          imageIndex === undefined
+                        )
+                          return;
+                        const target =
+                          activeItem.requirement.document.sections[
+                            sectionIndex
+                          ];
+                        if (!target) return;
+                        void moveImage(
+                          sectionIndex,
+                          target.images[imageIndex]?.path,
+                          false,
+                          image.path,
+                          true,
+                        );
+                      }}
+                      ref={(element) => {
+                        if (element)
+                          moveControls.current.set(image.path, element);
+                        else moveControls.current.delete(image.path);
+                      }}
+                      value=""
+                    >
+                      <option value="">移动图示</option>
+                      {activeItem.requirement.document.sections.map(
+                        (targetSection, targetIndex) => (
+                          <optgroup
+                            key={[
+                              targetIndex,
+                              targetSection.title,
+                              ...targetSection.images.map(
+                                (entry) => entry.path,
+                              ),
+                            ].join('|')}
+                            label={`图示层 ${targetIndex + 1}`}
+                          >
+                            {targetSection.images.map(
+                              (targetImage, imageIndex) =>
+                                targetImage.path === image.path ? null : (
+                                  <option
+                                    key={targetImage.path}
+                                    value={`${targetIndex}:${imageIndex}`}
+                                  >
+                                    移到「{targetImage.alt}」之前
+                                  </option>
+                                ),
+                            )}
+                            <option
+                              value={`${targetIndex}:${targetSection.images.length}`}
+                            >
+                              移到图示层末尾
+                            </option>
+                          </optgroup>
+                        ),
+                      )}
+                    </select>
                     <button
                       aria-label={`查看图示：${image.alt}`}
                       className="preview-visual"

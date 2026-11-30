@@ -1,5 +1,5 @@
 import type { RequirementDocument } from '@pm-copilot/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { LoadedRequirement } from './requirement-source.js';
 
 export type TextDraft = Readonly<{
@@ -23,33 +23,46 @@ export function createDraftSessionId(): string {
 }
 
 /** Drafts live for the page's lifetime, independently of filtered cards. */
-export function useRequirementDrafts() {
-  const [drafts, setDrafts] = useState<
-    Readonly<Record<string, RequirementDraft>>
-  >({});
-  const hasDrafts = Object.values(drafts).some(
-    (draft) =>
-      draft.title !== undefined || Object.keys(draft.topics).length > 0,
-  );
+function createDraftStore() {
+  let drafts: Readonly<Record<string, RequirementDraft>> = {};
+  const listeners = new Map<string, Set<() => void>>();
 
-  useEffect(() => {
-    if (!hasDrafts) return;
-    function confirmReload(event: BeforeUnloadEvent): void {
-      event.preventDefault();
-      event.returnValue = '';
-    }
-    window.addEventListener('beforeunload', confirmReload);
-    return () => window.removeEventListener('beforeunload', confirmReload);
-  }, [hasDrafts]);
+  function notify(assetKey: string): void {
+    listeners.get(assetKey)?.forEach((listener) => {
+      listener();
+    });
+  }
+
+  function subscribe(assetKey: string, listener: () => void): () => void {
+    const subscribers = listeners.get(assetKey) ?? new Set<() => void>();
+    subscribers.add(listener);
+    listeners.set(assetKey, subscribers);
+    return () => {
+      subscribers.delete(listener);
+      if (subscribers.size === 0) listeners.delete(assetKey);
+    };
+  }
+
+  function getDraft(assetKey: string): RequirementDraft {
+    return drafts[assetKey] ?? emptyRequirementDraft;
+  }
+
+  function hasDrafts(): boolean {
+    return Object.values(drafts).some(
+      (draft) =>
+        draft.title !== undefined || Object.keys(draft.topics).length > 0,
+    );
+  }
 
   function updateDraft(
     assetKey: string,
     update: (current: RequirementDraft) => RequirementDraft,
   ): void {
-    setDrafts((current) => ({
-      ...current,
-      [assetKey]: update(current[assetKey] ?? emptyRequirementDraft),
-    }));
+    const current = getDraft(assetKey);
+    const next = update(current);
+    if (next === current) return;
+    drafts = { ...drafts, [assetKey]: next };
+    notify(assetKey);
   }
 
   function acknowledgeSave(
@@ -86,41 +99,74 @@ export function useRequirementDrafts() {
   }
 
   function renameProjectDrafts(previousName: string, nextName: string): void {
-    setDrafts((current) => {
-      const next = { ...current };
-      function relocate(draft: TextDraft): TextDraft {
-        return {
-          ...draft,
-          requirement: {
-            ...draft.requirement,
-            assetKey: `${nextName}:${draft.requirement.document.id}`,
-          },
-        };
-      }
-      for (const [key, draft] of Object.entries(current)) {
-        const requirement =
-          draft.title?.requirement ??
-          Object.values(draft.topics)[0]?.requirement;
-        if (
-          !requirement ||
-          key !== `${previousName}:${requirement.document.id}`
-        )
-          continue;
-        delete next[key];
-        next[`${nextName}:${requirement.document.id}`] = {
-          ...draft,
-          ...(draft.title ? { title: relocate(draft.title) } : {}),
-          topics: Object.fromEntries(
-            Object.entries(draft.topics).map(([topicKey, topic]) => [
-              topicKey,
-              relocate(topic),
-            ]),
-          ),
-        };
-      }
-      return next;
-    });
+    const current = drafts;
+    const next = { ...current };
+    const changedKeys: string[] = [];
+    function relocate(draft: TextDraft): TextDraft {
+      return {
+        ...draft,
+        requirement: {
+          ...draft.requirement,
+          assetKey: `${nextName}:${draft.requirement.document.id}`,
+        },
+      };
+    }
+    for (const [key, draft] of Object.entries(current)) {
+      const requirement =
+        draft.title?.requirement ?? Object.values(draft.topics)[0]?.requirement;
+      if (!requirement || key !== `${previousName}:${requirement.document.id}`)
+        continue;
+      const nextKey = `${nextName}:${requirement.document.id}`;
+      delete next[key];
+      next[nextKey] = {
+        ...draft,
+        ...(draft.title ? { title: relocate(draft.title) } : {}),
+        topics: Object.fromEntries(
+          Object.entries(draft.topics).map(([topicKey, topic]) => [
+            topicKey,
+            relocate(topic),
+          ]),
+        ),
+      };
+      changedKeys.push(key, nextKey);
+    }
+    drafts = next;
+    changedKeys.forEach(notify);
   }
 
-  return { drafts, updateDraft, acknowledgeSave, renameProjectDrafts };
+  return {
+    subscribe,
+    getDraft,
+    hasDrafts,
+    updateDraft,
+    acknowledgeSave,
+    renameProjectDrafts,
+  };
+}
+
+export type RequirementDraftStore = ReturnType<typeof createDraftStore>;
+
+export function useRequirementDrafts(): RequirementDraftStore {
+  const [store] = useState(createDraftStore);
+  useEffect(() => {
+    function confirmReload(event: BeforeUnloadEvent): void {
+      if (!store.hasDrafts()) return;
+      event.preventDefault();
+      event.returnValue = '';
+    }
+    window.addEventListener('beforeunload', confirmReload);
+    return () => window.removeEventListener('beforeunload', confirmReload);
+  }, [store]);
+  return store;
+}
+
+export function useRequirementDraft(
+  store: RequirementDraftStore,
+  assetKey: string,
+): RequirementDraft {
+  return useSyncExternalStore(
+    (listener) => store.subscribe(assetKey, listener),
+    () => store.getDraft(assetKey),
+    () => emptyRequirementDraft,
+  );
 }

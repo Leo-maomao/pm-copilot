@@ -116,6 +116,38 @@ async function benchmark(count) {
     await page.getByLabel('编辑口令', { exact: true }).fill(passcode);
     await page.getByRole('button', { name: '解锁', exact: true }).click();
     await page.getByRole('button', { name: '新增项目', exact: true }).waitFor();
+    const card = page.locator('.requirement-card').first();
+    await card.locator('.edit-section-body, .edit-topic-body').first().click();
+    const editor = card.locator('.requirement-body-editor').first();
+    await editor.waitFor();
+    const input = [];
+    for (let sample = 0; sample < sampleCount; sample += 1) {
+      const started = performance.now();
+      await page.keyboard.insertText('测');
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
+      input.push(performance.now() - started);
+    }
+    const scroll = [];
+    for (let sample = 0; sample < sampleCount; sample += 1) {
+      const duration = await page.locator('.detail-pane').evaluate(
+        async (element, position) => {
+          const started = performance.now();
+          element.scrollTop =
+            (element.scrollHeight - element.clientHeight) * position;
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          );
+          return performance.now() - started;
+        },
+        (sample + 1) / sampleCount,
+      );
+      scroll.push(duration);
+    }
     return {
       requirements: count,
       paragraphsPerRequirement: 20,
@@ -124,6 +156,8 @@ async function benchmark(count) {
       firstOpenMs,
       refreshP95Ms: percentile95(refresh),
       filterP95Ms: percentile95(filter),
+      inputP95Ms: percentile95(input),
+      scrollP95Ms: percentile95(scroll),
     };
   } finally {
     await browser?.close();

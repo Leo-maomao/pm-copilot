@@ -200,3 +200,36 @@ test('keeps status, search and directory order consistent after refresh', async 
     }
   }
 });
+
+test('supports keyboard search and returns focus after a modal closes', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const payload = await (await page.request.get('/api/index')).json();
+  const requirement = payload.projects.flatMap(
+    (project) => project.requirements,
+  )[0];
+  expect(requirement).toBeTruthy();
+
+  const search = page.getByLabel('搜索需求', { exact: true });
+  await search.fill(requirement.document.title);
+  await search.press('ArrowDown');
+  await expect(search).toHaveAttribute(
+    'aria-activedescendant',
+    'requirement-search-result-0',
+  );
+  await expect(page.getByRole('option').first()).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await search.press('Enter');
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('listbox', { name: '搜索结果' })).toHaveCount(0);
+
+  const unlock = page.locator('.navigator-heading');
+  await unlock.focus();
+  await unlock.click();
+  await expect(page.getByLabel('编辑口令', { exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(unlock).toBeFocused();
+});

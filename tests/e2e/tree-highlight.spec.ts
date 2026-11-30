@@ -125,3 +125,90 @@ test('selects the tree entry of the requirement scrolled to in the pane', async 
     }
   }
 });
+
+test('restores the reading anchor when an earlier card changes height', async ({
+  page,
+}) => {
+  await unlockEditing(page);
+  const assetKeys: string[] = [];
+  for (const title of ['锚点 A', '锚点 B', '锚点 C']) {
+    assetKeys.push(await createTallRequirement(page, title));
+  }
+  try {
+    await page.goto('/');
+    const cards = page.locator('.requirement-card');
+    const firstKey = await cards.first().getAttribute('data-requirement-key');
+    const targetKey = await cards.nth(1).getAttribute('data-requirement-key');
+    await scrollCardToPaneTop(page, 1);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const view = JSON.parse(
+            sessionStorage.getItem('pm-copilot:view') ?? '{}',
+          );
+          return view.detailAnchor?.key;
+        }),
+      )
+      .toBe(targetKey);
+    const response = await page.request.put(
+      `/api/requirements/${encodeURIComponent(firstKey ?? '')}`,
+      {
+        data: {
+          sections: [
+            { description: `### 说明\n\n${'新增内容。'.repeat(6000)}` },
+          ],
+        },
+      },
+    );
+    expect(response.ok()).toBeTruthy();
+    const upload = await page.request.post(
+      `/api/requirements/${encodeURIComponent(firstKey ?? '')}/visuals`,
+      {
+        data: {
+          filename: 'anchor.png',
+          sectionIndex: 0,
+          data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aV9sAAAAASUVORK5CYII=',
+        },
+      },
+    );
+    expect(upload.ok()).toBeTruthy();
+    let releaseImage: (() => void) | undefined;
+    const imageGate = new Promise<void>((resolve) => {
+      releaseImage = resolve;
+    });
+    let imageRequested: (() => void) | undefined;
+    const imageRequest = new Promise<void>((resolve) => {
+      imageRequested = resolve;
+    });
+    await page.route('**/api/assets/**', async (route) => {
+      imageRequested?.();
+      await imageGate;
+      await route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="500"><rect width="200" height="500"/></svg>',
+      });
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await imageRequest;
+    releaseImage?.();
+    await expect(page.locator('img[src*="anchor.png"]')).toHaveJSProperty(
+      'complete',
+      true,
+    );
+    const offset = await page.locator('.detail-pane').evaluate((pane, key) => {
+      const target = Array.from(
+        pane.querySelectorAll<HTMLElement>('[data-requirement-key]'),
+      ).find((card) => card.dataset.requirementKey === key);
+      return target
+        ? target.getBoundingClientRect().top - pane.getBoundingClientRect().top
+        : Infinity;
+    }, targetKey);
+    expect(Math.abs(offset)).toBeLessThan(5);
+  } finally {
+    for (const assetKey of assetKeys) {
+      await page.request.delete(
+        `/api/requirements/${encodeURIComponent(assetKey)}`,
+      );
+    }
+  }
+});
