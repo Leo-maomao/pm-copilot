@@ -5,10 +5,8 @@ const menuEntries = ['新建需求', '重命名', '删除项目'];
 async function unlockEditing(page: Page): Promise<void> {
   await page.goto('/');
   await page.locator('.navigator-heading').click();
-  const digits = ['9', '5', '2', '7'];
-  for (const [index, digit] of digits.entries()) {
-    await page.getByLabel(`第 ${index + 1} 位编辑口令`).fill(digit);
-  }
+  await page.getByLabel('编辑口令', { exact: true }).fill('9527');
+  await page.getByRole('button', { name: '解锁', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '进入编辑状态' })).toHaveCount(
     0,
   );

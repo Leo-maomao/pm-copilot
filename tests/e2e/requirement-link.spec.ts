@@ -3,10 +3,8 @@ import { expect, type Page, test } from '@playwright/test';
 async function unlockEditing(page: Page): Promise<void> {
   await page.goto('/');
   await page.locator('.navigator-heading').click();
-  const digits = ['9', '5', '2', '7'];
-  for (const [index, digit] of digits.entries()) {
-    await page.getByLabel(`第 ${index + 1} 位编辑口令`).fill(digit);
-  }
+  await page.getByLabel('编辑口令', { exact: true }).fill('9527');
+  await page.getByRole('button', { name: '解锁', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '进入编辑状态' })).toHaveCount(
     0,
   );
@@ -118,4 +116,40 @@ test('reports a link whose requirement is gone', async ({ page }) => {
     '链接中的需求不存在，可能已被重命名或删除。',
   );
   await expect(page.locator('.requirement-card').first()).toBeVisible();
+});
+
+test('opens a shared target through a persisted conflicting filter', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem(
+      'pm-copilot:view',
+      JSON.stringify({ statusFilter: 'scheduled' }),
+    );
+  });
+  await page.goto('/r/demo-project/demo-requirement');
+  await expect(
+    page.getByRole('button', { name: '筛选状态', exact: true }),
+  ).toContainText('全部');
+  await expectSelected(page, '演示需求');
+  await expect(
+    page.locator('[data-requirement-key="demo-project:demo-requirement"]'),
+  ).toContainText('测试正文。');
+});
+
+test('resolves a shared target after the initial index request fails', async ({
+  page,
+}) => {
+  await page.route(
+    '**/api/index',
+    async (route) => {
+      await route.abort('failed');
+    },
+    { times: 1 },
+  );
+  await page.goto('/r/demo-project/demo-requirement');
+  await expect(page.getByRole('alert')).toContainText('无法读取本机需求索引');
+  await page.getByRole('button', { name: '刷新扫描', exact: true }).click();
+  await expectSelected(page, '演示需求');
+  expect(new URL(page.url()).pathname).toBe('/r/demo-project/demo-requirement');
 });

@@ -103,63 +103,51 @@ h1 {
   backdrop-filter: blur(5px);
   padding: 0;
 }
-.editor-unlock-digits {
-  display: flex;
-  min-inline-size: 0;
-  gap: 18px;
-  margin: 0;
-  padding: 0;
-  border: 0;
+.editor-unlock-form {
+  display: grid;
+  width: min(360px, calc(100vw - 48px));
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid rgb(170 239 208 / 42%);
+  border-radius: 6px;
+  background: #132b25;
+  color: #a4f2ce;
 }
-.editor-unlock-digits input {
-  width: 72px;
-  height: 88px;
+.editor-unlock-form input {
+  min-width: 0;
+  height: 44px;
+  padding: 8px 12px;
   border: 1px solid rgb(170 239 208 / 42%);
   border-radius: 3px;
-  outline: 0;
   background: rgb(11 29 26 / 82%);
-  box-shadow: inset 0 0 18px rgb(100 240 182 / 5%);
   color: #a4f2ce;
-  caret-color: #86e0bb;
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font-size: 40px;
-  font-weight: 500;
-  text-align: center;
-  text-shadow: 0 0 12px rgb(118 236 183 / 76%);
-  transition:
-    border-color 140ms ease,
-    background 140ms ease,
-    box-shadow 140ms ease,
-    transform 140ms ease;
+  font: inherit;
 }
-.editor-unlock-digits input:focus {
-  border-color: #91f0c6;
-  background: rgb(20 76 57 / 78%);
-  box-shadow:
-    inset 0 0 20px rgb(104 246 179 / 16%),
-    0 0 24px rgb(83 235 164 / 28%);
-  transform: translateY(-2px);
+.editor-unlock-form input:focus-visible,
+.editor-unlock-form button:focus-visible {
+  outline: 2px solid #91f0c6;
+  outline-offset: 3px;
 }
-.editor-unlock-dialog--error .editor-unlock-digits {
-  animation: editor-unlock-shake 260ms ease-in-out;
+.editor-unlock-form button {
+  min-height: 40px;
+  border: 1px solid #91f0c6;
+  border-radius: 3px;
+  background: #a4f2ce;
+  color: #132b25;
+  cursor: pointer;
+  font: inherit;
 }
-.editor-unlock-dialog p {
-  margin: 10px 0 0;
+.editor-unlock-form button:hover {
+  background: #c5ffe5;
+}
+.editor-unlock-form button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.editor-unlock-form p {
+  margin: 0;
   color: #f0a79b;
   font-size: 12px;
-  text-align: center;
-}
-@keyframes editor-unlock-shake {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  25% {
-    transform: translateX(-8px);
-  }
-  75% {
-    transform: translateX(8px);
-  }
 }
 h2 {
   color: #1d3345;

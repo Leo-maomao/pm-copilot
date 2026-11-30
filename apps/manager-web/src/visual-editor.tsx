@@ -1,0 +1,541 @@
+import { ClipboardPaste, Maximize2, Pencil, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { DisplayRequirement, PreviewImage } from './manager-types.js';
+import {
+  RequirementConflictError,
+  readImageUrl,
+} from './requirement-source.js';
+
+export function ImagePreview({
+  image,
+  onClose,
+}: {
+  image: PreviewImage | undefined;
+  onClose: () => void;
+}): React.JSX.Element | null {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const isOpen = Boolean(image);
+
+  useEffect(() => {
+    if (isOpen) closeButtonRef.current?.focus();
+  }, [isOpen]);
+
+  if (!image) return null;
+
+  return (
+    <dialog
+      aria-label={`图示预览：${image.alt}`}
+      className="image-preview"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onClose();
+      }}
+      open
+    >
+      <button
+        aria-label="关闭图示预览"
+        className="image-preview-close"
+        onClick={onClose}
+        ref={closeButtonRef}
+        type="button"
+      >
+        <X aria-hidden="true" size={20} />
+      </button>
+      <img alt={image.alt} src={image.src} />
+    </dialog>
+  );
+}
+
+export function VisualEditorDialog({
+  item,
+  onClose,
+  onDelete,
+  onGroupsChange,
+  onPreview,
+  onRename,
+  onRenameVisual,
+  onSave,
+  onVisualMove,
+  startTitleEditing = false,
+}: {
+  item: DisplayRequirement | undefined;
+  onClose: () => void;
+  onDelete: (
+    item: DisplayRequirement,
+    path: string,
+  ) => Promise<DisplayRequirement>;
+  onGroupsChange: (
+    item: DisplayRequirement,
+    input: Readonly<{ action: 'add' | 'remove'; sectionIndex?: number }>,
+  ) => Promise<DisplayRequirement>;
+  onPreview: (image: PreviewImage) => void;
+  onRename: (
+    item: DisplayRequirement,
+    title: string,
+  ) => Promise<DisplayRequirement>;
+  onRenameVisual: (
+    item: DisplayRequirement,
+    input: Readonly<{ alt: string; path: string }>,
+  ) => Promise<DisplayRequirement>;
+  onSave: (
+    item: DisplayRequirement,
+    input: Readonly<{ data: string; filename: string; sectionIndex: number }>,
+  ) => Promise<DisplayRequirement>;
+  onVisualMove: (
+    item: DisplayRequirement,
+    input: Readonly<{
+      insertAfter?: boolean;
+      path: string;
+      targetPath?: string;
+      targetSectionIndex: number;
+    }>,
+  ) => Promise<DisplayRequirement>;
+  startTitleEditing?: boolean;
+}): React.JSX.Element | null {
+  const [currentItem, setCurrentItem] = useState(item);
+  const [error, setError] = useState<string>();
+  const [title, setTitle] = useState(item?.requirement.document.title ?? '');
+  const [pasteTarget, setPasteTarget] = useState(0);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isTitleEditing, setIsTitleEditing] = useState(false);
+  const [editingImagePath, setEditingImagePath] = useState<string>();
+  const [draggingPath, setDraggingPath] = useState<string>();
+  const [dropTarget, setDropTarget] =
+    useState<
+      Readonly<{
+        insertAfter: boolean;
+        path: string;
+        sectionIndex: number;
+      }>
+    >();
+  useEffect(() => {
+    setCurrentItem(item);
+    setError(undefined);
+    setTitle(item?.requirement.document.title ?? '');
+    setPasteTarget(0);
+    setIsTitleEditing(Boolean(item && startTitleEditing));
+    setEditingImagePath(undefined);
+  }, [item, startTitleEditing]);
+  if (!currentItem) return null;
+  const activeItem = currentItem;
+
+  async function updateTitle(): Promise<void> {
+    const nextTitle = title.trim();
+    if (!nextTitle || nextTitle === activeItem.requirement.document.title)
+      return;
+    setIsSaving(true);
+    setError(undefined);
+    try {
+      setCurrentItem(await onRename(activeItem, nextTitle));
+      setIsTitleEditing(false);
+    } catch (error) {
+      setError(
+        error instanceof RequirementConflictError
+          ? error.message
+          : '无法保存修改，请重试。',
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  function cancelTitleEdit(): void {
+    setTitle(activeItem.requirement.document.title);
+    setIsTitleEditing(false);
+  }
+
+  async function pasteImage(
+    event: React.ClipboardEvent<HTMLElement>,
+  ): Promise<void> {
+    const clipboardImage = Array.from(event.clipboardData.items).find((entry) =>
+      entry.type.startsWith('image/'),
+    );
+    const image = clipboardImage?.getAsFile();
+    if (!image) return;
+    event.preventDefault();
+    setIsSaving(true);
+    setError(undefined);
+    try {
+      const data = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(reader.error);
+        reader.onload = () => resolve(String(reader.result));
+        reader.readAsDataURL(image);
+      });
+      const extension =
+        image.type.split('/')[1]?.replace('jpeg', 'jpg') ?? 'png';
+      setCurrentItem(
+        await onSave(activeItem, {
+          data,
+          filename: `image-${Date.now()}.${extension}`,
+          sectionIndex: pasteTarget,
+        }),
+      );
+    } catch (error) {
+      setError(
+        error instanceof RequirementConflictError
+          ? error.message
+          : '无法保存修改，请重试。',
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function changeGroups(
+    input: Readonly<{ action: 'add' | 'remove'; sectionIndex?: number }>,
+  ): Promise<void> {
+    setIsSaving(true);
+    setError(undefined);
+    try {
+      const next = await onGroupsChange(activeItem, input);
+      setCurrentItem(next);
+      setPasteTarget(
+        Math.min(pasteTarget, next.requirement.document.sections.length - 1),
+      );
+    } catch (error) {
+      setError(
+        error instanceof RequirementConflictError
+          ? error.message
+          : '无法保存修改，请重试。',
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function deleteImage(path: string): Promise<void> {
+    setIsSaving(true);
+    setError(undefined);
+    try {
+      setCurrentItem(await onDelete(activeItem, path));
+    } catch (error) {
+      setError(
+        error instanceof RequirementConflictError
+          ? error.message
+          : '无法保存修改，请重试。',
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function updateImageName(path: string, alt: string): Promise<void> {
+    const nextAlt = alt.trim();
+    const currentAlt = activeItem.requirement.document.sections
+      .flatMap((section) => section.images)
+      .find((image) => image.path === path)?.alt;
+    if (!nextAlt || nextAlt === currentAlt) {
+      setEditingImagePath(undefined);
+      return;
+    }
+    setIsSaving(true);
+    setError(undefined);
+    try {
+      setCurrentItem(await onRenameVisual(activeItem, { alt: nextAlt, path }));
+    } catch (error) {
+      setError(
+        error instanceof RequirementConflictError
+          ? error.message
+          : '无法保存修改，请重试。',
+      );
+    } finally {
+      setEditingImagePath(undefined);
+      setIsSaving(false);
+    }
+  }
+
+  async function moveImage(
+    targetSectionIndex: number,
+    targetPath?: string,
+    insertAfter?: boolean,
+  ): Promise<void> {
+    if (!draggingPath || draggingPath === targetPath) return;
+    setIsSaving(true);
+    setError(undefined);
+    try {
+      setCurrentItem(
+        await onVisualMove(activeItem, {
+          path: draggingPath,
+          targetSectionIndex,
+          ...(insertAfter ? { insertAfter: true } : {}),
+          ...(targetPath ? { targetPath } : {}),
+        }),
+      );
+    } catch (error) {
+      setError(
+        error instanceof RequirementConflictError
+          ? error.message
+          : '无法保存修改，请重试。',
+      );
+    } finally {
+      setDraggingPath(undefined);
+      setDropTarget(undefined);
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <dialog
+      aria-label="编辑图示"
+      className="visual-editor-dialog"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+        else if (
+          isTitleEditing &&
+          !(
+            event.target instanceof Element &&
+            event.target.closest('.visual-editor-title')
+          )
+        ) {
+          void updateTitle();
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onClose();
+      }}
+      // The paste target tiles live inside this dialog, so they must not carry
+      // their own paste handler: one paste would then upload the image twice.
+      onPaste={(event) => void pasteImage(event)}
+      open
+    >
+      <section className="visual-editor-content">
+        <header>
+          {isTitleEditing ? (
+            <input
+              aria-label="需求名称"
+              autoFocus
+              className="visual-editor-title"
+              disabled={isSaving}
+              onBlur={() => void updateTitle()}
+              onChange={(event) => setTitle(event.target.value)}
+              onFocus={(event) => {
+                if (startTitleEditing) event.currentTarget.select();
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur();
+                if (event.key === 'Escape') cancelTitleEdit();
+              }}
+              value={title}
+            />
+          ) : (
+            <button
+              aria-label="编辑需求名称"
+              className="visual-editor-title-display"
+              onClick={() => setIsTitleEditing(true)}
+              type="button"
+            >
+              <span>{activeItem.requirement.document.title}</span>
+              <Pencil aria-hidden="true" size={15} />
+            </button>
+          )}
+          <button
+            aria-label="关闭编辑图示"
+            className="visual-editor-close"
+            onClick={onClose}
+            type="button"
+          >
+            <X aria-hidden="true" size={18} />
+          </button>
+        </header>
+        {error && <p role="alert">{error}</p>}
+        <div className="visual-group-list">
+          {activeItem.requirement.document.sections.map((section, index) => (
+            <div
+              className="visual-group"
+              key={[
+                index,
+                section.title,
+                ...section.images.map((image) => image.path),
+              ].join('|')}
+            >
+              <div className="visual-group-images">
+                {section.images.map((image) => (
+                  <fieldset
+                    className={`visual-group-image-item ${draggingPath === image.path ? 'visual-group-image-item--dragging' : ''} ${dropTarget?.path === image.path && dropTarget.sectionIndex === index ? 'visual-group-image-item--drop-target' : ''} ${dropTarget?.path === image.path && dropTarget.sectionIndex === index && dropTarget.insertAfter ? 'visual-group-image-item--drop-target-after' : ''}`}
+                    draggable={!isSaving}
+                    key={image.path}
+                    onDragEnd={() => {
+                      setDraggingPath(undefined);
+                      setDropTarget(undefined);
+                    }}
+                    onDragOver={(event) => {
+                      if (!draggingPath || draggingPath === image.path) return;
+                      event.preventDefault();
+                      const bounds =
+                        event.currentTarget.getBoundingClientRect();
+                      setDropTarget({
+                        insertAfter:
+                          event.clientX >= bounds.left + bounds.width / 2,
+                        path: image.path,
+                        sectionIndex: index,
+                      });
+                    }}
+                    onDragStart={(event) => {
+                      if (
+                        event.target instanceof HTMLInputElement ||
+                        event.target instanceof HTMLTextAreaElement
+                      ) {
+                        event.preventDefault();
+                        return;
+                      }
+                      event.dataTransfer.effectAllowed = 'move';
+                      event.dataTransfer.setData('text/plain', image.path);
+                      setDraggingPath(image.path);
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      const bounds =
+                        event.currentTarget.getBoundingClientRect();
+                      void moveImage(
+                        index,
+                        image.path,
+                        event.clientX >= bounds.left + bounds.width / 2,
+                      );
+                    }}
+                  >
+                    <img
+                      alt={image.alt}
+                      className="visual-group-image"
+                      draggable={false}
+                      src={readImageUrl(activeItem.requirement, image.path)}
+                    />
+                    {editingImagePath === image.path ? (
+                      <textarea
+                        aria-label={`图片名称：${image.alt}`}
+                        autoFocus
+                        className="visual-group-image-name visual-group-image-name--editing"
+                        defaultValue={image.alt}
+                        disabled={isSaving}
+                        onBlur={(event) =>
+                          void updateImageName(image.path, event.target.value)
+                        }
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault();
+                            event.currentTarget.blur();
+                          }
+                          if (event.key === 'Escape') {
+                            event.currentTarget.value = image.alt;
+                            event.currentTarget.blur();
+                          }
+                        }}
+                        rows={2}
+                      />
+                    ) : (
+                      <button
+                        aria-label={`编辑图片名称：${image.alt}`}
+                        className="visual-group-image-name"
+                        disabled={isSaving}
+                        onClick={() => setEditingImagePath(image.path)}
+                        type="button"
+                      >
+                        {image.alt}
+                      </button>
+                    )}
+                    <button
+                      aria-label={`查看图示：${image.alt}`}
+                      className="preview-visual"
+                      disabled={isSaving}
+                      onClick={() =>
+                        onPreview({
+                          alt: image.alt,
+                          src: readImageUrl(activeItem.requirement, image.path),
+                        })
+                      }
+                      title="全屏查看图示"
+                      type="button"
+                    >
+                      <Maximize2 aria-hidden="true" size={14} />
+                    </button>
+                    <button
+                      aria-label="删除图示"
+                      className="delete-visual"
+                      disabled={isSaving}
+                      onClick={() => void deleteImage(image.path)}
+                      title="删除图示"
+                      type="button"
+                    >
+                      <Trash2 aria-hidden="true" size={14} />
+                    </button>
+                  </fieldset>
+                ))}
+                <button
+                  aria-label="向此图示层粘贴图片"
+                  aria-pressed={pasteTarget === index}
+                  className="paste-visual-tile"
+                  disabled={isSaving}
+                  onClick={() => setPasteTarget(index)}
+                  onDragOver={(event) => {
+                    if (draggingPath) event.preventDefault();
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    void moveImage(index);
+                  }}
+                  title="选择此图示层后粘贴图片"
+                  type="button"
+                >
+                  <ClipboardPaste aria-hidden="true" size={24} />
+                </button>
+              </div>
+              {index < activeItem.requirement.document.sections.length - 1 && (
+                <div className="visual-group-divider">
+                  <button
+                    aria-label="在此插入分割线"
+                    disabled={isSaving}
+                    onClick={() =>
+                      void changeGroups({
+                        action: 'add',
+                        sectionIndex: index + 1,
+                      })
+                    }
+                    title="在此插入分割线"
+                    type="button"
+                  >
+                    +
+                  </button>
+                  <button
+                    aria-label="移除分割线"
+                    disabled={isSaving}
+                    onClick={() =>
+                      void changeGroups({
+                        action: 'remove',
+                        sectionIndex: index + 1,
+                      })
+                    }
+                    title="移除分割线"
+                    type="button"
+                  >
+                    −
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+          <div className="visual-group-divider visual-group-divider--add">
+            <button
+              aria-label="添加分割线"
+              disabled={isSaving}
+              onClick={() => void changeGroups({ action: 'add' })}
+              title="添加分割线"
+              type="button"
+            >
+              +
+            </button>
+          </div>
+        </div>
+      </section>
+    </dialog>
+  );
+}

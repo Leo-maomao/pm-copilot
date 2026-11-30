@@ -1,0 +1,409 @@
+import { expect, type Page, test } from '@playwright/test';
+
+async function unlock(page: Page): Promise<void> {
+  const response = await page.request.post('/api/edit-session', {
+    data: { passcode: '9527' },
+  });
+  expect(response.ok()).toBeTruthy();
+}
+
+async function create(page: Page, title: string) {
+  const response = await page.request.post('/api/requirements', {
+    data: { projectName: 'demo-project', title },
+  });
+  expect(response.status()).toBe(201);
+  const { created } = await response.json();
+  return {
+    assetKey: `${created.projectName}:${created.id}`,
+    path: `/r/${encodeURIComponent(created.projectName)}/${encodeURIComponent(created.id)}`,
+  };
+}
+
+async function remove(page: Page, assetKey: string): Promise<void> {
+  expect(
+    (
+      await page.request.delete(
+        `/api/requirements/${encodeURIComponent(assetKey)}`,
+      )
+    ).ok(),
+  ).toBeTruthy();
+}
+
+async function filter(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: '筛选状态', exact: true }).click();
+  await page.getByRole('menuitemradio', { name, exact: true }).click();
+}
+
+test('retains body and title drafts through filters, project changes and refresh', async ({
+  page,
+}) => {
+  await unlock(page);
+  const created = await create(page, '页面级草稿');
+  const project = '草稿临时项目';
+  expect(
+    (
+      await page.request.post('/api/projects', {
+        data: { projectName: project },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  try {
+    await page.goto(created.path);
+    const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
+    await card.getByTitle('编辑正文').click();
+    await card.getByLabel('需求正文').fill('筛选和刷新后仍在的草稿。');
+    await card.getByTitle('编辑需求标题').click();
+    await card.getByLabel('需求标题').fill('尚未保存的标题');
+    await filter(page, '已排期');
+    await expect(card).toHaveCount(0);
+    await filter(page, '全部');
+    await expect(card.getByLabel('需求正文')).toHaveValue(
+      '筛选和刷新后仍在的草稿。',
+    );
+    await expect(card.getByLabel('需求标题')).toHaveValue('尚未保存的标题');
+    await page
+      .locator('.tree-project summary')
+      .filter({ hasText: project })
+      .click();
+    await expect(card).toHaveCount(0);
+    await page
+      .locator('.tree-project summary')
+      .filter({ hasText: 'demo-project' })
+      .click();
+    await page.getByRole('button', { name: '刷新扫描', exact: true }).click();
+    await expect(card.getByLabel('需求正文')).toHaveValue(
+      '筛选和刷新后仍在的草稿。',
+    );
+    await expect(card.getByLabel('需求标题')).toHaveValue('尚未保存的标题');
+    // Explicit cancellation removes the unload guard as well as both drafts.
+    await card
+      .getByRole('button', { name: '取消', exact: true })
+      .first()
+      .click();
+    await card
+      .getByRole('button', { name: '取消', exact: true })
+      .first()
+      .click();
+    await expect(card.getByLabel('需求正文')).toHaveCount(0);
+  } finally {
+    await remove(page, created.assetKey);
+    expect(
+      (
+        await page.request.delete(
+          `/api/projects/${encodeURIComponent(project)}`,
+        )
+      ).ok(),
+    ).toBeTruthy();
+  }
+});
+
+test('opens body and title editors when secure-context randomUUID is unavailable', async ({
+  page,
+}) => {
+  await unlock(page);
+  const created = await create(page, '局域网编辑草稿');
+  await page.addInitScript(() => {
+    Object.defineProperty(window.crypto, 'randomUUID', { value: undefined });
+  });
+  try {
+    await page.goto(created.path);
+    const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
+    await card.getByTitle('编辑正文').click();
+    await card.getByLabel('需求正文').fill('局域网正文草稿。');
+    await card.getByTitle('编辑需求标题').click();
+    await card.getByLabel('需求标题').fill('局域网标题草稿');
+    await expect(card.getByLabel('需求正文')).toHaveValue('局域网正文草稿。');
+    await expect(card.getByLabel('需求标题')).toHaveValue('局域网标题草稿');
+  } finally {
+    await remove(page, created.assetKey);
+  }
+});
+
+test('retains a stale body draft after another window inserts a section', async ({
+  page,
+  context,
+}) => {
+  await unlock(page);
+  const created = await create(page, '跨窗口冲突草稿');
+  const other = await context.newPage();
+  try {
+    await page.goto(created.path);
+    const card = page
+      .locator('.requirement-card')
+      .filter({ hasText: '跨窗口冲突草稿' });
+    await card.getByTitle('编辑正文').click();
+    await card.getByLabel('需求正文').fill('旧版本的本地草稿。');
+    await other.goto(created.path);
+    await other
+      .locator(`[data-requirement-key="${created.assetKey}"]`)
+      .getByTitle('添加图示', { exact: true })
+      .click();
+    await other
+      .getByRole('button', { name: '添加分割线', exact: true })
+      .click();
+    await expect(other.locator('.visual-group')).toHaveCount(2);
+    await other.getByRole('button', { name: '关闭编辑图示' }).click();
+    // Refresh must preserve both the draft and the revision it began with.
+    await page.getByRole('button', { name: '刷新扫描', exact: true }).click();
+    await expect(card.getByRole('status')).toContainText('保留编辑前');
+    await expect(card.locator('.requirement-body')).toHaveCount(1);
+    await card.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('草稿已保留');
+    await expect(card.getByLabel('需求正文')).toHaveValue('旧版本的本地草稿。');
+    await card.getByRole('button', { name: '取消', exact: true }).click();
+  } finally {
+    await other.close();
+    await remove(page, created.assetKey);
+  }
+});
+
+test('keeps a draft visible when another window removes its section', async ({
+  page,
+}) => {
+  await unlock(page);
+  const created = await create(page, '区块删除后的草稿');
+  const groupsPath = `/api/requirements/${encodeURIComponent(created.assetKey)}/visual-groups`;
+  expect(
+    (await page.request.post(groupsPath, { data: { action: 'add' } })).ok(),
+  ).toBeTruthy();
+  try {
+    await page.goto(created.path);
+    const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
+    await card
+      .getByRole('button', { name: '编辑内容', exact: true })
+      .last()
+      .click();
+    await card.getByLabel('需求正文').fill('被删除区块里仍需保留的草稿。');
+    expect(
+      (
+        await page.request.post(groupsPath, {
+          data: { action: 'remove', sectionIndex: 1 },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    await page.getByRole('button', { name: '刷新扫描', exact: true }).click();
+    await expect(card.getByRole('status')).toContainText('保留编辑前');
+    await expect(card.getByLabel('需求正文')).toHaveValue(
+      '被删除区块里仍需保留的草稿。',
+    );
+    await card.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('草稿已保留');
+    await card.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(card.locator('.requirement-body')).toHaveCount(1);
+    await expect(card.getByRole('status')).toHaveCount(0);
+  } finally {
+    await remove(page, created.assetKey);
+  }
+});
+
+test('saves a body draft after this window updates its title and status', async ({
+  page,
+}) => {
+  await unlock(page);
+  const created = await create(page, '同窗口编辑');
+  try {
+    await page.goto(created.path);
+    const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
+    await card.getByTitle('编辑正文').click();
+    await card.getByLabel('需求正文').fill('标题和状态更新后保存正文。');
+    await card.getByTitle('编辑需求标题').click();
+    await card.getByLabel('需求标题').fill('同窗口更新后的标题');
+    await card.getByLabel('需求标题').press('Enter');
+    await expect(card.getByRole('heading', { level: 2 })).toHaveText(
+      '同窗口更新后的标题',
+    );
+    await card.getByRole('button', { name: '已排期', exact: true }).click();
+    await expect(
+      card.getByRole('button', { name: '已排期', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await card.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(card.getByLabel('需求正文')).toHaveCount(0);
+    await expect(card).toContainText('标题和状态更新后保存正文。');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  } finally {
+    await remove(page, created.assetKey);
+  }
+});
+
+test('ignores an old index response that arrives after a status write', async ({
+  page,
+}) => {
+  await unlock(page);
+  const created = await create(page, '乱序索引');
+  let release!: () => void;
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let captured!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    captured = resolve;
+  });
+  try {
+    await page.goto(created.path);
+    const card = page
+      .locator('.requirement-card')
+      .filter({ hasText: '乱序索引' });
+    await page.route('**/api/refresh', async (route) => {
+      const response = await route.fetch();
+      const body = await response.body();
+      captured();
+      await blocked;
+      await route.fulfill({ response, body });
+    });
+    await page.getByRole('button', { name: '刷新扫描', exact: true }).click();
+    await ready;
+    await card.getByRole('button', { name: '已排期', exact: true }).click();
+    await expect(
+      card.getByRole('button', { name: '已排期', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    // Wait for the write response so this assertion cannot pass on the optimistic state.
+    await expect
+      .poll(async () => {
+        const payload = await (await page.request.get('/api/index')).json();
+        return payload.projects
+          .flatMap(
+            (project: {
+              requirements: {
+                assetKey: string;
+                document: { status: string };
+              }[];
+            }) => project.requirements,
+          )
+          .find(
+            (item: { assetKey: string }) => item.assetKey === created.assetKey,
+          ).document.status;
+      })
+      .toBe('scheduled');
+    release();
+    await expect(
+      page.getByRole('button', { name: '刷新扫描', exact: true }),
+    ).toBeEnabled();
+    await expect(
+      card.getByRole('button', { name: '已排期', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  } finally {
+    release();
+    await remove(page, created.assetKey);
+  }
+});
+
+test('preserves typing made while a body save response is delayed', async ({
+  page,
+}) => {
+  await unlock(page);
+  const created = await create(page, '保存中继续输入');
+  let release = () => {};
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let captured = () => {};
+  const ready = new Promise<void>((resolve) => {
+    captured = resolve;
+  });
+  try {
+    await page.goto(created.path);
+    const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
+    await card.getByTitle('编辑正文').click();
+    await card.getByLabel('需求正文').fill('本次提交的内容。');
+    await page.route(
+      `**/api/requirements/${encodeURIComponent(created.assetKey)}`,
+      async (route) => {
+        const response = await route.fetch();
+        captured();
+        await delayed;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    await card.getByRole('button', { name: '保存', exact: true }).click();
+    await ready;
+    await card.getByLabel('需求正文').fill('提交后继续输入的内容。');
+    release();
+    await expect(
+      card.getByRole('button', { name: '保存', exact: true }),
+    ).toBeEnabled();
+    await expect(card.getByLabel('需求正文')).toHaveValue(
+      '提交后继续输入的内容。',
+    );
+    await card.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(card.getByLabel('需求正文')).toHaveCount(0);
+    await expect(card).toContainText('提交后继续输入的内容。');
+  } finally {
+    release();
+    await remove(page, created.assetKey);
+  }
+});
+
+test('does not acknowledge external body edits returned after a status write', async ({
+  page,
+}) => {
+  await unlock(page);
+  const created = await create(page, '状态响应中的外部更新');
+  try {
+    await page.goto(created.path);
+    const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
+    await card.getByTitle('编辑正文').click();
+    await card.getByLabel('需求正文').fill('旧版本草稿。');
+    const path = `/api/requirements/${encodeURIComponent(created.assetKey)}`;
+    await page.route(
+      `**${path}`,
+      async (route) => {
+        const response = await route.fetch();
+        const index = await response.json();
+        const requirement = index.projects
+          .flatMap(
+            (project: {
+              requirements: { assetKey: string; revision: string }[];
+            }) => project.requirements,
+          )
+          .find(
+            (requirement: { assetKey: string }) =>
+              requirement.assetKey === created.assetKey,
+          );
+        const external = await page.request.put(path, {
+          data: {
+            revision: requirement.revision,
+            sections: [{ description: '其他窗口刚保存的正文。' }],
+          },
+        });
+        expect(external.ok()).toBeTruthy();
+        await route.fulfill({ response: external });
+      },
+      { times: 1 },
+    );
+    await card.getByRole('button', { name: '已排期', exact: true }).click();
+    await expect(card.getByRole('status')).toContainText('保留编辑前');
+    await card.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('草稿已保留');
+    await expect(card.getByLabel('需求正文')).toHaveValue('旧版本草稿。');
+    await card.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(card).toContainText('其他窗口刚保存的正文。');
+  } finally {
+    await remove(page, created.assetKey);
+  }
+});
+
+test('keeps the reload warning until drafts are cancelled', async ({
+  page,
+}) => {
+  await unlock(page);
+  const created = await create(page, '重载草稿保护');
+  try {
+    await page.goto(created.path);
+    const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
+    await card.getByTitle('编辑正文').click();
+    await card.getByLabel('需求正文').fill('页面重载前提醒我。');
+    const dialogPromise = page.waitForEvent('dialog');
+    const navigation = page.reload({ timeout: 2_000 }).catch(() => undefined);
+    const dialog = await dialogPromise;
+    expect(dialog.type()).toBe('beforeunload');
+    await dialog.dismiss();
+    await navigation;
+    await expect(card.getByLabel('需求正文')).toHaveValue('页面重载前提醒我。');
+    await card.getByRole('button', { name: '取消', exact: true }).click();
+    await page.reload();
+    await expect(card.getByLabel('需求正文')).toHaveCount(0);
+  } finally {
+    await remove(page, created.assetKey);
+  }
+});

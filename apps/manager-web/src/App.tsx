@@ -1,5 +1,6 @@
 import {
   createRequirementClipboardMarkdown,
+  maskMarkdownCodeFences,
   normalizeRequirementDescription,
   type RequirementImage,
   type RequirementSection,
@@ -9,13 +10,11 @@ import {
 import DOMPurify from 'dompurify';
 import {
   ChevronDown,
-  ClipboardPaste,
   Copy,
   Ellipsis,
   ImagePlus,
   Link as LinkIcon,
   ListFilter,
-  Maximize2,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
@@ -29,6 +28,26 @@ import { marked } from 'marked';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { copyTextToClipboard } from './clipboard.js';
 import {
+  createDraftSessionId,
+  emptyRequirementDraft,
+  type RequirementDraft,
+  useRequirementDrafts,
+} from './editing-state.js';
+import { useLibraryIndex } from './library-index.js';
+import type { DisplayRequirement, PreviewImage } from './manager-types.js';
+import {
+  findActiveRequirementKey,
+  getRequirementCardId,
+  getRequirementKey,
+  getRequirementPath,
+  getShareOrigin,
+  managerRequirementHistoryStateKey,
+  managerRequirementPathStorageKey,
+  persistManagerView,
+  readPersistedManagerView,
+  readRequirementLink,
+} from './reading-navigation.js';
+import {
   addRequirementVisual,
   createProject,
   createRequirement,
@@ -37,6 +56,7 @@ import {
   deleteRequirementVisual,
   type LoadedRequirement,
   type ProjectRequirements,
+  RequirementConflictError,
   readImageUrl,
   refreshProjectCollection,
   renameProject,
@@ -49,12 +69,7 @@ import {
   updateVisualGroups,
   updateVisualOrder,
 } from './requirement-source.js';
-
-type DisplayRequirement = Readonly<{
-  projectName: string;
-  requirement: LoadedRequirement;
-  status: RequirementStatus;
-}>;
+import { ImagePreview, VisualEditorDialog } from './visual-editor.js';
 
 type DisplayProject = Readonly<{
   project: ProjectRequirements;
@@ -62,204 +77,6 @@ type DisplayProject = Readonly<{
 }>;
 
 const emptyDisplayRequirements: readonly DisplayRequirement[] = [];
-
-type PreviewImage = Readonly<{
-  alt: string;
-  src: string;
-}>;
-
-type PersistedManagerView = Readonly<{
-  activeProjectName: string | undefined;
-  collapsedProjects: Readonly<Record<string, boolean>>;
-  detailScrollTop: number;
-  isNavigatorCollapsed: boolean;
-  query: string;
-  statusFilter: RequirementStatus | 'all';
-  treeScrollTop: number;
-}>;
-
-const managerViewStorageKey = 'pm-copilot:view';
-let managerViewCache:
-  | Readonly<{ serialized: string; view: PersistedManagerView }>
-  | undefined;
-const managerRequirementHistoryStateKey = 'pmCopilotRequirement';
-const managerRequirementPathStorageKey = 'pm-copilot:requirement-path';
-const editorDigitPositions = [
-  { id: 'one', position: 0 },
-  { id: 'two', position: 1 },
-  { id: 'three', position: 2 },
-  { id: 'four', position: 3 },
-] as const;
-
-function readPersistedManagerView(): PersistedManagerView {
-  const fallback: PersistedManagerView = {
-    activeProjectName: undefined,
-    collapsedProjects: {},
-    detailScrollTop: 0,
-    isNavigatorCollapsed: false,
-    query: '',
-    statusFilter: 'all',
-    treeScrollTop: 0,
-  };
-  try {
-    const saved = sessionStorage.getItem(managerViewStorageKey);
-    if (!saved) return fallback;
-    // Read the current value so external storage changes still take effect,
-    // but only parse and validate it when it differs from our last write.
-    if (managerViewCache?.serialized === saved) return managerViewCache.view;
-    const value = JSON.parse(saved) as Partial<PersistedManagerView>;
-    const statusFilter = value.statusFilter;
-    const view: PersistedManagerView = {
-      activeProjectName:
-        typeof value.activeProjectName === 'string'
-          ? value.activeProjectName
-          : undefined,
-      collapsedProjects: value.collapsedProjects ?? {},
-      detailScrollTop: value.detailScrollTop ?? 0,
-      isNavigatorCollapsed: value.isNavigatorCollapsed === true,
-      query: value.query ?? '',
-      statusFilter:
-        statusFilter === 'all' ||
-        requirementStatuses.some((status) => status.id === statusFilter)
-          ? (statusFilter ?? 'all')
-          : 'all',
-      treeScrollTop: value.treeScrollTop ?? 0,
-    };
-    managerViewCache = { serialized: saved, view };
-    return view;
-  } catch {
-    return fallback;
-  }
-}
-
-function persistManagerView(update: Partial<PersistedManagerView>): void {
-  const current = readPersistedManagerView();
-  try {
-    const view = { ...current, ...update };
-    const serialized = JSON.stringify(view);
-    sessionStorage.setItem(managerViewStorageKey, serialized);
-    managerViewCache = { serialized, view };
-  } catch {
-    // A disabled browser storage should not prevent the manager from working.
-  }
-}
-
-function getRequirementKey(projectName: string, requirementId: string): string {
-  return `${projectName}:${requirementId}`;
-}
-
-function getRequirementCardId(
-  projectName: string,
-  requirementId: string,
-): string {
-  return `requirement-${encodeURIComponent(
-    getRequirementKey(projectName, requirementId),
-  )}`;
-}
-
-const requirementRoutePattern = /^\/r\/([^/]+)\/([^/]+)\/?$/;
-
-/** The path of a requirement's shareable link, without the host. */
-function getRequirementPath(
-  projectName: string,
-  requirementId: string,
-): string {
-  return `/r/${encodeURIComponent(projectName)}/${encodeURIComponent(requirementId)}`;
-}
-
-/** The requirement a link points at, when the page was opened from one. */
-function readRequirementLink():
-  | Readonly<{ projectName: string; requirementId: string }>
-  | undefined {
-  // The manager updates the address bar as the reader scrolls. Keep that
-  // internal route from being treated as an explicit shared link after a
-  // refresh, otherwise the linked card would be moved back to the top.
-  const navigationEntry = performance.getEntriesByType('navigation')[0];
-  const navigationType =
-    navigationEntry instanceof PerformanceNavigationTiming
-      ? navigationEntry.type
-      : undefined;
-  let storedInternalPath: string | null = null;
-  try {
-    storedInternalPath = sessionStorage.getItem(
-      managerRequirementPathStorageKey,
-    );
-  } catch {
-    // A disabled browser storage should not prevent shared links from opening.
-  }
-  const isRestoringPage =
-    navigationType === 'reload' || navigationType === 'back_forward';
-  if (
-    isRestoringPage &&
-    (window.history.state?.[managerRequirementHistoryStateKey] ===
-      window.location.pathname ||
-      storedInternalPath === window.location.pathname)
-  ) {
-    return undefined;
-  }
-  const [, projectName, requirementId] =
-    requirementRoutePattern.exec(window.location.pathname) ?? [];
-  if (projectName === undefined || requirementId === undefined)
-    return undefined;
-  try {
-    return {
-      projectName: decodeURIComponent(projectName),
-      requirementId: decodeURIComponent(requirementId),
-    };
-  } catch {
-    // A broken percent escape is only ever a link that leads nowhere.
-    return undefined;
-  }
-}
-
-/**
- * The host to put in a shared link. Colleagues cannot reach `127.0.0.1`, so a
- * loopback page borrows the host's own LAN address; browsing over an address
- * that already works is the better evidence of what they can open.
- */
-function getShareOrigin(lanOrigins: readonly string[]): string {
-  const { hostname, origin } = window.location;
-  const isLoopback =
-    hostname === '127.0.0.1' ||
-    hostname === 'localhost' ||
-    hostname === '::1' ||
-    hostname === '[::1]';
-  return isLoopback ? (lanOrigins[0] ?? origin) : origin;
-}
-
-/**
- * Where the highlight line sits below the detail pane's top edge. It has to
- * clear `.requirement-card`'s 32px scroll-margin-top, or a card a tree click
- * just aligned to the top would hand the highlight back to its predecessor.
- */
-const treeHighlightOffset = 40;
-
-/**
- * The requirement the reader is currently on: the last card scrolled past the
- * highlight line, or the first card while the pane is above all of them.
- */
-function findActiveRequirementKey(detailPane: HTMLElement): string | undefined {
-  const cards = detailPane.querySelectorAll<HTMLElement>(
-    '[data-requirement-key]',
-  );
-  // The end of the pane is a hard stop — the last card can never reach the
-  // highlight line — so scrolling to the bottom selects it outright.
-  if (
-    detailPane.scrollTop > 0 &&
-    detailPane.scrollTop + detailPane.clientHeight >=
-      detailPane.scrollHeight - 1
-  ) {
-    return cards[cards.length - 1]?.dataset.requirementKey;
-  }
-  const highlightLine =
-    detailPane.getBoundingClientRect().top + treeHighlightOffset;
-  let active = cards[0]?.dataset.requirementKey;
-  for (const card of cards) {
-    if (card.getBoundingClientRect().top > highlightLine) break;
-    active = card.dataset.requirementKey ?? active;
-  }
-  return active;
-}
 
 function getStatusLabel(status: RequirementStatus): string {
   return (
@@ -605,8 +422,9 @@ function splitRequirementTopics(
   const lines = normalizeRequirementDescription(description).split('\n');
   const groups: string[][] = [];
   let current: string[] = [];
-  for (const line of lines) {
-    if (/^###\s+/u.test(line) && current.length > 0) {
+  const proseLines = maskMarkdownCodeFences(lines.join('\n')).split('\n');
+  for (const [lineIndex, line] of lines.entries()) {
+    if (/^###\s+/u.test(proseLines[lineIndex] ?? '') && current.length > 0) {
       groups.push(current);
       current = [];
     }
@@ -856,495 +674,6 @@ function RequirementBody({
   );
 }
 
-function ImagePreview({
-  image,
-  onClose,
-}: {
-  image: PreviewImage | undefined;
-  onClose: () => void;
-}): React.JSX.Element | null {
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const isOpen = Boolean(image);
-
-  useEffect(() => {
-    if (isOpen) closeButtonRef.current?.focus();
-  }, [isOpen]);
-
-  if (!image) return null;
-
-  return (
-    <dialog
-      aria-label={`图示预览：${image.alt}`}
-      className="image-preview"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onClose();
-      }}
-      open
-    >
-      <button
-        aria-label="关闭图示预览"
-        className="image-preview-close"
-        onClick={onClose}
-        ref={closeButtonRef}
-        type="button"
-      >
-        <X aria-hidden="true" size={20} />
-      </button>
-      <img alt={image.alt} src={image.src} />
-    </dialog>
-  );
-}
-
-function VisualEditorDialog({
-  item,
-  onClose,
-  onDelete,
-  onGroupsChange,
-  onPreview,
-  onRename,
-  onRenameVisual,
-  onSave,
-  onVisualMove,
-  startTitleEditing = false,
-}: {
-  item: DisplayRequirement | undefined;
-  onClose: () => void;
-  onDelete: (
-    item: DisplayRequirement,
-    path: string,
-  ) => Promise<DisplayRequirement>;
-  onGroupsChange: (
-    item: DisplayRequirement,
-    input: Readonly<{ action: 'add' | 'remove'; sectionIndex?: number }>,
-  ) => Promise<DisplayRequirement>;
-  onPreview: (image: PreviewImage) => void;
-  onRename: (
-    item: DisplayRequirement,
-    title: string,
-  ) => Promise<DisplayRequirement>;
-  onRenameVisual: (
-    item: DisplayRequirement,
-    input: Readonly<{ alt: string; path: string }>,
-  ) => Promise<DisplayRequirement>;
-  onSave: (
-    item: DisplayRequirement,
-    input: Readonly<{ data: string; filename: string; sectionIndex: number }>,
-  ) => Promise<DisplayRequirement>;
-  onVisualMove: (
-    item: DisplayRequirement,
-    input: Readonly<{
-      insertAfter?: boolean;
-      path: string;
-      targetPath?: string;
-      targetSectionIndex: number;
-    }>,
-  ) => Promise<DisplayRequirement>;
-  startTitleEditing?: boolean;
-}): React.JSX.Element | null {
-  const [currentItem, setCurrentItem] = useState(item);
-  const [title, setTitle] = useState(item?.requirement.document.title ?? '');
-  const [pasteTarget, setPasteTarget] = useState(0);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isTitleEditing, setIsTitleEditing] = useState(false);
-  const [editingImagePath, setEditingImagePath] = useState<string>();
-  const [draggingPath, setDraggingPath] = useState<string>();
-  const [dropTarget, setDropTarget] =
-    useState<
-      Readonly<{
-        insertAfter: boolean;
-        path: string;
-        sectionIndex: number;
-      }>
-    >();
-  useEffect(() => {
-    setCurrentItem(item);
-    setTitle(item?.requirement.document.title ?? '');
-    setPasteTarget(0);
-    setIsTitleEditing(Boolean(item && startTitleEditing));
-    setEditingImagePath(undefined);
-  }, [item, startTitleEditing]);
-  if (!currentItem) return null;
-  const activeItem = currentItem;
-
-  async function updateTitle(): Promise<void> {
-    const nextTitle = title.trim();
-    if (!nextTitle || nextTitle === activeItem.requirement.document.title)
-      return;
-    setIsSaving(true);
-    try {
-      setCurrentItem(await onRename(activeItem, nextTitle));
-      setIsTitleEditing(false);
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  function cancelTitleEdit(): void {
-    setTitle(activeItem.requirement.document.title);
-    setIsTitleEditing(false);
-  }
-
-  async function pasteImage(
-    event: React.ClipboardEvent<HTMLElement>,
-  ): Promise<void> {
-    const clipboardImage = Array.from(event.clipboardData.items).find((entry) =>
-      entry.type.startsWith('image/'),
-    );
-    const image = clipboardImage?.getAsFile();
-    if (!image) return;
-    event.preventDefault();
-    setIsSaving(true);
-    try {
-      const data = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(reader.error);
-        reader.onload = () => resolve(String(reader.result));
-        reader.readAsDataURL(image);
-      });
-      const extension =
-        image.type.split('/')[1]?.replace('jpeg', 'jpg') ?? 'png';
-      setCurrentItem(
-        await onSave(activeItem, {
-          data,
-          filename: `image-${Date.now()}.${extension}`,
-          sectionIndex: pasteTarget,
-        }),
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  async function changeGroups(
-    input: Readonly<{ action: 'add' | 'remove'; sectionIndex?: number }>,
-  ): Promise<void> {
-    setIsSaving(true);
-    try {
-      const next = await onGroupsChange(activeItem, input);
-      setCurrentItem(next);
-      setPasteTarget(
-        Math.min(pasteTarget, next.requirement.document.sections.length - 1),
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  async function deleteImage(path: string): Promise<void> {
-    setIsSaving(true);
-    try {
-      setCurrentItem(await onDelete(activeItem, path));
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  async function updateImageName(path: string, alt: string): Promise<void> {
-    const nextAlt = alt.trim();
-    const currentAlt = activeItem.requirement.document.sections
-      .flatMap((section) => section.images)
-      .find((image) => image.path === path)?.alt;
-    if (!nextAlt || nextAlt === currentAlt) {
-      setEditingImagePath(undefined);
-      return;
-    }
-    setIsSaving(true);
-    try {
-      setCurrentItem(await onRenameVisual(activeItem, { alt: nextAlt, path }));
-    } finally {
-      setEditingImagePath(undefined);
-      setIsSaving(false);
-    }
-  }
-
-  async function moveImage(
-    targetSectionIndex: number,
-    targetPath?: string,
-    insertAfter?: boolean,
-  ): Promise<void> {
-    if (!draggingPath || draggingPath === targetPath) return;
-    setIsSaving(true);
-    try {
-      setCurrentItem(
-        await onVisualMove(activeItem, {
-          path: draggingPath,
-          targetSectionIndex,
-          ...(insertAfter ? { insertAfter: true } : {}),
-          ...(targetPath ? { targetPath } : {}),
-        }),
-      );
-    } finally {
-      setDraggingPath(undefined);
-      setDropTarget(undefined);
-      setIsSaving(false);
-    }
-  }
-
-  return (
-    <dialog
-      aria-label="编辑图示"
-      className="visual-editor-dialog"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-        else if (
-          isTitleEditing &&
-          !(
-            event.target instanceof Element &&
-            event.target.closest('.visual-editor-title')
-          )
-        ) {
-          void updateTitle();
-        }
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onClose();
-      }}
-      // The paste target tiles live inside this dialog, so they must not carry
-      // their own paste handler: one paste would then upload the image twice.
-      onPaste={(event) => void pasteImage(event)}
-      open
-    >
-      <section className="visual-editor-content">
-        <header>
-          {isTitleEditing ? (
-            <input
-              aria-label="需求名称"
-              autoFocus
-              className="visual-editor-title"
-              disabled={isSaving}
-              onBlur={() => void updateTitle()}
-              onChange={(event) => setTitle(event.target.value)}
-              onFocus={(event) => {
-                if (startTitleEditing) event.currentTarget.select();
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') event.currentTarget.blur();
-                if (event.key === 'Escape') cancelTitleEdit();
-              }}
-              value={title}
-            />
-          ) : (
-            <button
-              aria-label="编辑需求名称"
-              className="visual-editor-title-display"
-              onClick={() => setIsTitleEditing(true)}
-              type="button"
-            >
-              <span>{activeItem.requirement.document.title}</span>
-              <Pencil aria-hidden="true" size={15} />
-            </button>
-          )}
-          <button
-            aria-label="关闭编辑图示"
-            className="visual-editor-close"
-            onClick={onClose}
-            type="button"
-          >
-            <X aria-hidden="true" size={18} />
-          </button>
-        </header>
-        <div className="visual-group-list">
-          {activeItem.requirement.document.sections.map((section, index) => (
-            <div
-              className="visual-group"
-              key={[
-                index,
-                section.title,
-                ...section.images.map((image) => image.path),
-              ].join('|')}
-            >
-              <div className="visual-group-images">
-                {section.images.map((image) => (
-                  <fieldset
-                    className={`visual-group-image-item ${draggingPath === image.path ? 'visual-group-image-item--dragging' : ''} ${dropTarget?.path === image.path && dropTarget.sectionIndex === index ? 'visual-group-image-item--drop-target' : ''} ${dropTarget?.path === image.path && dropTarget.sectionIndex === index && dropTarget.insertAfter ? 'visual-group-image-item--drop-target-after' : ''}`}
-                    draggable={!isSaving}
-                    key={image.path}
-                    onDragEnd={() => {
-                      setDraggingPath(undefined);
-                      setDropTarget(undefined);
-                    }}
-                    onDragOver={(event) => {
-                      if (!draggingPath || draggingPath === image.path) return;
-                      event.preventDefault();
-                      const bounds =
-                        event.currentTarget.getBoundingClientRect();
-                      setDropTarget({
-                        insertAfter:
-                          event.clientX >= bounds.left + bounds.width / 2,
-                        path: image.path,
-                        sectionIndex: index,
-                      });
-                    }}
-                    onDragStart={(event) => {
-                      if (
-                        event.target instanceof HTMLInputElement ||
-                        event.target instanceof HTMLTextAreaElement
-                      ) {
-                        event.preventDefault();
-                        return;
-                      }
-                      event.dataTransfer.effectAllowed = 'move';
-                      event.dataTransfer.setData('text/plain', image.path);
-                      setDraggingPath(image.path);
-                    }}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      const bounds =
-                        event.currentTarget.getBoundingClientRect();
-                      void moveImage(
-                        index,
-                        image.path,
-                        event.clientX >= bounds.left + bounds.width / 2,
-                      );
-                    }}
-                  >
-                    <img
-                      alt={image.alt}
-                      className="visual-group-image"
-                      draggable={false}
-                      src={readImageUrl(activeItem.requirement, image.path)}
-                    />
-                    {editingImagePath === image.path ? (
-                      <textarea
-                        aria-label={`图片名称：${image.alt}`}
-                        autoFocus
-                        className="visual-group-image-name visual-group-image-name--editing"
-                        defaultValue={image.alt}
-                        disabled={isSaving}
-                        onBlur={(event) =>
-                          void updateImageName(image.path, event.target.value)
-                        }
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') {
-                            event.preventDefault();
-                            event.currentTarget.blur();
-                          }
-                          if (event.key === 'Escape') {
-                            event.currentTarget.value = image.alt;
-                            event.currentTarget.blur();
-                          }
-                        }}
-                        rows={2}
-                      />
-                    ) : (
-                      <button
-                        aria-label={`编辑图片名称：${image.alt}`}
-                        className="visual-group-image-name"
-                        disabled={isSaving}
-                        onClick={() => setEditingImagePath(image.path)}
-                        type="button"
-                      >
-                        {image.alt}
-                      </button>
-                    )}
-                    <button
-                      aria-label={`查看图示：${image.alt}`}
-                      className="preview-visual"
-                      disabled={isSaving}
-                      onClick={() =>
-                        onPreview({
-                          alt: image.alt,
-                          src: readImageUrl(activeItem.requirement, image.path),
-                        })
-                      }
-                      title="全屏查看图示"
-                      type="button"
-                    >
-                      <Maximize2 aria-hidden="true" size={14} />
-                    </button>
-                    <button
-                      aria-label="删除图示"
-                      className="delete-visual"
-                      disabled={isSaving}
-                      onClick={() => void deleteImage(image.path)}
-                      title="删除图示"
-                      type="button"
-                    >
-                      <Trash2 aria-hidden="true" size={14} />
-                    </button>
-                  </fieldset>
-                ))}
-                <button
-                  aria-label="向此图示层粘贴图片"
-                  aria-pressed={pasteTarget === index}
-                  className="paste-visual-tile"
-                  disabled={isSaving}
-                  onClick={() => setPasteTarget(index)}
-                  onDragOver={(event) => {
-                    if (draggingPath) event.preventDefault();
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    void moveImage(index);
-                  }}
-                  title="选择此图示层后粘贴图片"
-                  type="button"
-                >
-                  <ClipboardPaste aria-hidden="true" size={24} />
-                </button>
-              </div>
-              {index < activeItem.requirement.document.sections.length - 1 && (
-                <div className="visual-group-divider">
-                  <button
-                    aria-label="在此插入分割线"
-                    disabled={isSaving}
-                    onClick={() =>
-                      void changeGroups({
-                        action: 'add',
-                        sectionIndex: index + 1,
-                      })
-                    }
-                    title="在此插入分割线"
-                    type="button"
-                  >
-                    +
-                  </button>
-                  <button
-                    aria-label="移除分割线"
-                    disabled={isSaving}
-                    onClick={() =>
-                      void changeGroups({
-                        action: 'remove',
-                        sectionIndex: index + 1,
-                      })
-                    }
-                    title="移除分割线"
-                    type="button"
-                  >
-                    −
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
-          <div className="visual-group-divider visual-group-divider--add">
-            <button
-              aria-label="添加分割线"
-              disabled={isSaving}
-              onClick={() => void changeGroups({ action: 'add' })}
-              title="添加分割线"
-              type="button"
-            >
-              +
-            </button>
-          </div>
-        </div>
-      </section>
-    </dialog>
-  );
-}
-
 function EditorUnlockDialog({
   onClose,
   onUnlocked,
@@ -1352,47 +681,30 @@ function EditorUnlockDialog({
   onClose: () => void;
   onUnlocked: () => Promise<void>;
 }): React.JSX.Element {
-  const [digits, setDigits] = useState(['', '', '', '']);
+  const [passcode, setPasscode] = useState('');
   const [error, setError] = useState(false);
-  const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    inputRefs.current[0]?.focus();
+    inputRef.current?.focus();
   }, []);
 
-  async function verify(nextDigits: readonly string[]): Promise<void> {
-    const passcode = nextDigits.join('');
-    if (passcode.length !== 4) return;
+  async function verify(event: React.FormEvent): Promise<void> {
+    event.preventDefault();
+    if (!passcode || isSubmitting) return;
+    setIsSubmitting(true);
+    setError(false);
     try {
       await unlockEditor(passcode);
       await onUnlocked();
       onClose();
     } catch {
       setError(true);
-      setDigits(['', '', '', '']);
-      inputRefs.current[0]?.focus();
-    }
-  }
-
-  function changeDigit(index: number, value: string): void {
-    const digit = value.replace(/\D/g, '').at(-1) ?? '';
-    const nextDigits = digits.map((current, currentIndex) =>
-      currentIndex === index ? digit : current,
-    );
-    setDigits(nextDigits);
-    setError(false);
-    if (digit && index < nextDigits.length - 1) {
-      inputRefs.current[index + 1]?.focus();
-    }
-    if (nextDigits.every(Boolean)) void verify(nextDigits);
-  }
-
-  function handleKeyDown(
-    event: React.KeyboardEvent<HTMLInputElement>,
-    index: number,
-  ): void {
-    if (event.key === 'Backspace' && !digits[index] && index > 0) {
-      inputRefs.current[index - 1]?.focus();
+      setPasscode('');
+      inputRef.current?.focus();
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
@@ -1412,25 +724,30 @@ function EditorUnlockDialog({
       }}
       open
     >
-      <fieldset className="editor-unlock-digits">
-        <legend className="visually-hidden">四位编辑口令</legend>
-        {editorDigitPositions.map(({ id, position }) => (
-          <input
-            aria-label={`第 ${position + 1} 位编辑口令`}
-            inputMode="numeric"
-            key={id}
-            maxLength={1}
-            onChange={(event) => changeDigit(position, event.target.value)}
-            onKeyDown={(event) => handleKeyDown(event, position)}
-            ref={(element) => {
-              inputRefs.current[position] = element;
-            }}
-            type="text"
-            value={digits[position]}
-          />
-        ))}
-      </fieldset>
-      {error && <p role="alert">口令不正确</p>}
+      <form
+        className="editor-unlock-form"
+        onSubmit={(event) => void verify(event)}
+      >
+        <label htmlFor="editor-passcode">编辑口令</label>
+        <input
+          autoComplete="current-password"
+          disabled={isSubmitting}
+          id="editor-passcode"
+          name="password"
+          onChange={(event) => {
+            setPasscode(event.target.value);
+            setError(false);
+          }}
+          ref={inputRef}
+          spellCheck={false}
+          type="password"
+          value={passcode}
+        />
+        <button disabled={!passcode || isSubmitting} type="submit">
+          {isSubmitting ? '解锁中…' : '解锁'}
+        </button>
+        {error && <p role="alert">解锁失败，请核对本机配置口令或稍后重试。</p>}
+      </form>
     </dialog>
   );
 }
@@ -1891,7 +1208,13 @@ function RequirementCard({
   onVisualEdit,
   onContentSave,
   onPreview,
+  draft,
+  onDraftChange,
 }: {
+  draft: RequirementDraft;
+  onDraftChange: (
+    update: (current: RequirementDraft) => RequirementDraft,
+  ) => void;
   canEdit: boolean;
   item: DisplayRequirement;
   /** Link that opens this requirement in the manager. */
@@ -1910,28 +1233,36 @@ function RequirementCard({
   onPreview: (image: PreviewImage) => void;
 }): React.JSX.Element {
   const { document } = item.requirement;
-  const [topicDrafts, setTopicDrafts] = useState<
-    Readonly<Record<number, string>>
-  >({});
+  const topicDrafts = draft.topics;
+  const bodyRequirement =
+    Object.values(topicDrafts)[0]?.requirement ?? item.requirement;
+  const bodyDocument = bodyRequirement.document;
+  const isBodyStale = bodyRequirement.revision !== item.requirement.revision;
   const [focusTopicKey, setFocusTopicKey] = useState<number>();
   const [savingTopicKey, setSavingTopicKey] = useState<number>();
-  const [isTitleEditing, setIsTitleEditing] = useState(false);
-  const [titleDraft, setTitleDraft] = useState(document.title);
+  const isTitleEditing = draft.title !== undefined;
+  const titleDraft = draft.title?.content ?? document.title;
   const [isTitleSaving, setIsTitleSaving] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const restoreScrollFrameRef = useRef<number | undefined>(undefined);
-  const hasChildSections = document.sections.length > 1;
+  const hasChildSections = bodyDocument.sections.length > 1;
   const cardId = getRequirementCardId(item.projectName, document.id);
-  const sectionTopics = document.sections.map((section) =>
-    splitRequirementTopics(section.description),
+  const sectionTopics = useMemo(
+    () =>
+      bodyDocument.sections.map((section) =>
+        splitRequirementTopics(section.description),
+      ),
+    [bodyDocument.sections],
   );
 
   useEffect(() => {
-    if (!isTitleEditing) setTitleDraft(document.title);
-  }, [document.title, isTitleEditing]);
-
-  useEffect(() => {
-    if (isTitleEditing) titleInputRef.current?.focus({ preventScroll: true });
+    if (isTitleEditing && titleInputRef.current) {
+      titleInputRef.current.focus({ preventScroll: true });
+      titleInputRef.current.setSelectionRange(
+        titleInputRef.current.value.length,
+        titleInputRef.current.value.length,
+      );
+    }
   }, [isTitleEditing]);
 
   function getTopicKey(sectionIndex: number, topicIndex: number): number {
@@ -1943,10 +1274,16 @@ function RequirementCard({
     topicIndex: number,
     next: string,
   ): void {
-    setTopicDrafts((current) => ({
-      ...current,
-      [getTopicKey(sectionIndex, topicIndex)]: next,
-    }));
+    const key = getTopicKey(sectionIndex, topicIndex);
+    onDraftChange((current) => {
+      const topic = current.topics[key];
+      return topic
+        ? {
+            ...current,
+            topics: { ...current.topics, [key]: { ...topic, content: next } },
+          }
+        : current;
+    });
   }
 
   function isTopicEditing(sectionIndex: number, topicIndex: number): boolean {
@@ -1957,13 +1294,24 @@ function RequirementCard({
     const nextTitle = titleDraft.trim();
     if (!nextTitle) return;
     if (nextTitle === document.title) {
-      setIsTitleEditing(false);
+      cancelTitle();
       return;
     }
     setIsTitleSaving(true);
     try {
-      await onTitleSave(item, nextTitle);
-      setIsTitleEditing(false);
+      await onTitleSave(
+        { ...item, requirement: draft.title?.requirement ?? item.requirement },
+        nextTitle,
+      );
+      const submitted = draft.title;
+      onDraftChange((current) => ({
+        ...current,
+        title:
+          current.title?.sessionId === submitted?.sessionId &&
+          current.title?.content === submitted?.content
+            ? undefined
+            : current.title,
+      }));
     } catch {
       // The parent reports the write error while the editor stays open.
     } finally {
@@ -1972,8 +1320,7 @@ function RequirementCard({
   }
 
   function cancelTitle(): void {
-    setTitleDraft(document.title);
-    setIsTitleEditing(false);
+    onDraftChange((current) => ({ ...current, title: undefined }));
   }
 
   function startEditingTopic(
@@ -1990,9 +1337,16 @@ function RequirementCard({
       cancelAnimationFrame(restoreScrollFrameRef.current);
     }
     setFocusTopicKey(key);
-    setTopicDrafts((current) => ({
+    onDraftChange((current) => ({
       ...current,
-      [key]: topic?.content ?? '',
+      topics: {
+        ...current.topics,
+        [key]: {
+          sessionId: createDraftSessionId(),
+          content: topic?.content ?? '',
+          requirement: bodyRequirement,
+        },
+      },
     }));
     if (detailPane && detailScrollTop !== undefined) {
       restoreScrollFrameRef.current = requestAnimationFrame(() => {
@@ -2005,11 +1359,10 @@ function RequirementCard({
   function cancelTopic(sectionIndex: number, topicIndex: number): void {
     const key = getTopicKey(sectionIndex, topicIndex);
     setFocusTopicKey((current) => (current === key ? undefined : current));
-    setTopicDrafts((current) => {
-      if (!Object.hasOwn(current, key)) return current;
-      const next = { ...current };
-      delete next[key];
-      return next;
+    onDraftChange((current) => {
+      const topics = { ...current.topics };
+      delete topics[key];
+      return { ...current, topics };
     });
   }
 
@@ -2020,24 +1373,43 @@ function RequirementCard({
     const key = getTopicKey(sectionIndex, topicIndex);
     const draft = topicDrafts[key];
     if (draft === undefined || savingTopicKey !== undefined) return;
-    const topics = sectionTopics[sectionIndex];
+    const baseline = draft.requirement.document;
+    const section = baseline.sections[sectionIndex];
+    const topics = section
+      ? splitRequirementTopics(section.description)
+      : undefined;
     if (!topics) return;
     setSavingTopicKey(key);
     const nextSectionDescription = joinRequirementTopics(
       topics.map((topic, currentTopicIndex) =>
-        currentTopicIndex === topicIndex ? { ...topic, content: draft } : topic,
+        currentTopicIndex === topicIndex
+          ? { ...topic, content: draft.content }
+          : topic,
       ),
     );
-    const descriptions = document.sections.map(
+    const descriptions = baseline.sections.map(
       (section, currentSectionIndex) =>
         currentSectionIndex === sectionIndex
           ? nextSectionDescription
           : section.description,
     );
-    const isSaved = await onContentSave(item, descriptions);
+    const isSaved = await onContentSave(
+      { ...item, requirement: draft.requirement },
+      descriptions,
+    );
     setSavingTopicKey(undefined);
     if (!isSaved) return;
-    cancelTopic(sectionIndex, topicIndex);
+    setFocusTopicKey((current) => (current === key ? undefined : current));
+    onDraftChange((current) => {
+      if (
+        current.topics[key]?.sessionId !== draft.sessionId ||
+        current.topics[key]?.content !== draft.content
+      )
+        return current;
+      const topics = { ...current.topics };
+      delete topics[key];
+      return { ...current, topics };
+    });
   }
 
   function topicActions(
@@ -2092,7 +1464,19 @@ function RequirementCard({
                 aria-label="需求标题"
                 className="requirement-title-input"
                 disabled={isTitleSaving}
-                onChange={(event) => setTitleDraft(event.target.value)}
+                onChange={(event) => {
+                  const content = event.target.value;
+                  onDraftChange((current) => ({
+                    ...current,
+                    title: {
+                      sessionId:
+                        current.title?.sessionId ?? createDraftSessionId(),
+                      content,
+                      requirement:
+                        current.title?.requirement ?? item.requirement,
+                    },
+                  }));
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
                     event.preventDefault();
@@ -2129,7 +1513,16 @@ function RequirementCard({
                 <button
                   aria-label={`${document.title} 编辑需求标题`}
                   className="edit-requirement-title"
-                  onClick={() => setIsTitleEditing(true)}
+                  onClick={() =>
+                    onDraftChange((current) => ({
+                      ...current,
+                      title: {
+                        sessionId: createDraftSessionId(),
+                        content: document.title,
+                        requirement: item.requirement,
+                      },
+                    }))
+                  }
                   title="编辑需求标题"
                   type="button"
                 >
@@ -2217,10 +1610,15 @@ function RequirementCard({
           )}
         </div>
       </header>
+      {isBodyStale && (
+        <p role="status">
+          需求已更新，当前保留编辑前正文和草稿。取消编辑后显示最新内容。
+        </p>
+      )}
       <div
         className={`requirement-content ${hasChildSections ? 'requirement-content--sections' : ''}`}
       >
-        {document.sections.map((section, index) => (
+        {bodyDocument.sections.map((section, index) => (
           <RequirementBody
             autoFocusTopicIndex={focusedTopicIndex(index)}
             images={section.images}
@@ -2237,11 +1635,11 @@ function RequirementCard({
               changeTopicDraft(index, topicIndex, next)
             }
             onPreview={onPreview}
-            requirement={item.requirement}
+            requirement={bodyRequirement}
             sectionLabel={getSectionDisplayTitle(section)}
             topicActions={(topicIndex) => topicActions(index, topicIndex)}
             topicDraft={(topicIndex) =>
-              topicDrafts[getTopicKey(index, topicIndex)]
+              topicDrafts[getTopicKey(index, topicIndex)]?.content
             }
             topicEditing={(topicIndex) => isTopicEditing(index, topicIndex)}
             topics={sectionTopics[index] ?? []}
@@ -2256,8 +1654,9 @@ export function App(): React.JSX.Element {
   const [persistedView] = useState(readPersistedManagerView);
   // A shared link wins over the last session's position.
   const [requirementLink] = useState(readRequirementLink);
-  const [lanOrigins, setLanOrigins] = useState<readonly string[]>([]);
-  const [projects, setProjects] = useState<readonly ProjectRequirements[]>([]);
+  const { projects, canEdit, lanOrigins, isIndexLoaded, applyIndex } =
+    useLibraryIndex();
+  const { drafts, updateDraft, acknowledgeSave } = useRequirementDrafts();
   const [activeProjectName, setActiveProjectName] = useState(
     requirementLink?.projectName ?? persistedView.activeProjectName,
   );
@@ -2270,7 +1669,6 @@ export function App(): React.JSX.Element {
   const [isNavigatorCollapsed, setIsNavigatorCollapsed] = useState(
     persistedView.isNavigatorCollapsed,
   );
-  const [canEdit, setCanEdit] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isStatusFilterOpen, setIsStatusFilterOpen] = useState(false);
   const [query, setQuery] = useState(persistedView.query);
@@ -2278,7 +1676,6 @@ export function App(): React.JSX.Element {
     persistedView.statusFilter,
   );
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isIndexLoaded, setIsIndexLoaded] = useState(false);
   const [error, setError] = useState<string>();
   const [previewImage, setPreviewImage] = useState<PreviewImage>();
   const [visualEditItem, setVisualEditItem] = useState<DisplayRequirement>();
@@ -2360,15 +1757,11 @@ export function App(): React.JSX.Element {
       const scanned = refresh
         ? await refreshProjectCollection()
         : await scanProjectCollection();
-      setCanEdit(scanned.canEdit);
-      setLanOrigins(scanned.lanOrigins ?? []);
-      setProjects(scanned.projects);
-      setError(undefined);
+      if (applyIndex(scanned)) setError(undefined);
     } catch {
       setError('无法读取本机需求索引。请确认管理器启动器仍在运行。');
     } finally {
       setIsRefreshing(false);
-      setIsIndexLoaded(true);
     }
   }
 
@@ -2427,12 +1820,32 @@ export function App(): React.JSX.Element {
         item.requirement,
         descriptions,
       );
-      setCanEdit(scanned.canEdit);
-      setProjects(scanned.projects);
+      applyIndex(scanned);
+      const acknowledged = acknowledgeSave(
+        item.requirement,
+        findDisplayRequirement(scanned.projects, item).requirement,
+        {
+          ...item.requirement.document,
+          sections: item.requirement.document.sections.map(
+            (section, index) => ({
+              ...section,
+              description:
+                descriptions[index] === section.description
+                  ? section.description
+                  : normalizeRequirementDescription(descriptions[index] ?? ''),
+            }),
+          ),
+        },
+      );
+      if (!acknowledged) throw new RequirementConflictError();
       setError(undefined);
       return true;
-    } catch {
-      setError('无法保存需求正文。');
+    } catch (error) {
+      setError(
+        error instanceof RequirementConflictError
+          ? error.message
+          : '无法保存需求正文。',
+      );
       return false;
     }
   }
@@ -2449,33 +1862,30 @@ export function App(): React.JSX.Element {
     }));
     try {
       const scanned = await updateRequirementStatus(item.requirement, status);
-      setCanEdit(scanned.canEdit);
-      const requirementKey = getRequirementKey(
-        item.projectName,
-        item.requirement.document.id,
+      applyIndex(scanned);
+      acknowledgeSave(
+        item.requirement,
+        findDisplayRequirement(scanned.projects, item).requirement,
+        { ...item.requirement.document, status },
       );
-      setProjects((current) =>
-        current.map((project) => ({
-          ...project,
-          requirements: project.requirements.map((requirement) =>
-            getRequirementKey(project.projectName, requirement.document.id) ===
-            requirementKey
-              ? {
-                  ...requirement,
-                  document: { ...requirement.document, status },
-                }
-              : requirement,
-          ),
-        })),
-      );
-      setStatusOverrides({});
+      setStatusOverrides((current) => {
+        const next = { ...current };
+        const key = getRequirementKey(
+          item.projectName,
+          item.requirement.document.id,
+        );
+        if (next[key] === status) delete next[key];
+        return next;
+      });
       setError(undefined);
     } catch {
       setStatusOverrides((current) => {
         const next = { ...current };
-        delete next[
-          getRequirementKey(item.projectName, item.requirement.document.id)
-        ];
+        const key = getRequirementKey(
+          item.projectName,
+          item.requirement.document.id,
+        );
+        if (next[key] === status) delete next[key];
         return next;
       });
       setError('无法保存需求状态。请确认正在通过本机地址访问管理器。');
@@ -2488,13 +1898,16 @@ export function App(): React.JSX.Element {
   ): Promise<DisplayRequirement> {
     try {
       const scanned = await addRequirementVisual(item.requirement, input);
-      setProjects(scanned.projects);
-      setCanEdit(scanned.canEdit);
+      applyIndex(scanned);
       setError(undefined);
       return findDisplayRequirement(scanned.projects, item);
-    } catch {
-      setError('无法保存图示。请确认正在通过本机地址访问管理器。');
-      throw new Error('Visual save failed.');
+    } catch (error) {
+      setError(
+        error instanceof RequirementConflictError
+          ? error.message
+          : '无法保存图示。请确认正在通过本机地址访问管理器。',
+      );
+      throw error;
     }
   }
 
@@ -2504,13 +1917,22 @@ export function App(): React.JSX.Element {
   ): Promise<DisplayRequirement> {
     try {
       const scanned = await updateRequirementTitle(item.requirement, title);
-      setProjects(scanned.projects);
-      setCanEdit(scanned.canEdit);
+      applyIndex(scanned);
+      const acknowledged = acknowledgeSave(
+        item.requirement,
+        findDisplayRequirement(scanned.projects, item).requirement,
+        { ...item.requirement.document, title },
+      );
+      if (!acknowledged) throw new RequirementConflictError();
       setError(undefined);
       return findDisplayRequirement(scanned.projects, item);
-    } catch {
-      setError('无法保存需求标题。请确认正在通过本机地址访问管理器。');
-      throw new Error('Requirement title update failed.');
+    } catch (error) {
+      setError(
+        error instanceof RequirementConflictError
+          ? error.message
+          : '无法保存需求标题。请确认正在通过本机地址访问管理器。',
+      );
+      throw error;
     }
   }
 
@@ -2519,8 +1941,7 @@ export function App(): React.JSX.Element {
     input: Readonly<{ alt: string; path: string }>,
   ): Promise<DisplayRequirement> {
     const scanned = await updateRequirementVisualName(item.requirement, input);
-    setProjects(scanned.projects);
-    setCanEdit(scanned.canEdit);
+    applyIndex(scanned);
     return findDisplayRequirement(scanned.projects, item);
   }
 
@@ -2529,8 +1950,7 @@ export function App(): React.JSX.Element {
     input: Readonly<{ action: 'add' | 'remove'; sectionIndex?: number }>,
   ): Promise<DisplayRequirement> {
     const scanned = await updateVisualGroups(item.requirement, input);
-    setProjects(scanned.projects);
-    setCanEdit(scanned.canEdit);
+    applyIndex(scanned);
     return findDisplayRequirement(scanned.projects, item);
   }
 
@@ -2544,8 +1964,7 @@ export function App(): React.JSX.Element {
     }>,
   ): Promise<DisplayRequirement> {
     const scanned = await updateVisualOrder(item.requirement, input);
-    setProjects(scanned.projects);
-    setCanEdit(scanned.canEdit);
+    applyIndex(scanned);
     return findDisplayRequirement(scanned.projects, item);
   }
 
@@ -2554,8 +1973,7 @@ export function App(): React.JSX.Element {
     path: string,
   ): Promise<DisplayRequirement> {
     const scanned = await deleteRequirementVisual(item.requirement, path);
-    setProjects(scanned.projects);
-    setCanEdit(scanned.canEdit);
+    applyIndex(scanned);
     return findDisplayRequirement(scanned.projects, item);
   }
 
@@ -2576,8 +1994,7 @@ export function App(): React.JSX.Element {
         requirement: created,
         status: created.document.status,
       };
-      setProjects(scanned.projects);
-      setCanEdit(scanned.canEdit);
+      applyIndex(scanned);
       setError(undefined);
       setStatusFilter('all');
       requestAnimationFrame(() => navigateToRequirement(item));
@@ -2595,8 +2012,7 @@ export function App(): React.JSX.Element {
   ): Promise<void> {
     try {
       const scanned = await createProject(projectName, origin || undefined);
-      setProjects(scanned.projects);
-      setCanEdit(scanned.canEdit);
+      applyIndex(scanned);
       setError(undefined);
     } catch {
       setError('无法新增项目。请确认项目名称未重复。');
@@ -2609,8 +2025,7 @@ export function App(): React.JSX.Element {
     if (!project) return;
     try {
       const scanned = await renameProject(project.projectName, nextProjectName);
-      setProjects(scanned.projects);
-      setCanEdit(scanned.canEdit);
+      applyIndex(scanned);
       setActiveProjectName(nextProjectName);
       setCollapsedProjects((current) => {
         const next = { ...current };
@@ -2631,8 +2046,7 @@ export function App(): React.JSX.Element {
     if (!project) return;
     try {
       const scanned = await deleteProject(project.projectName);
-      setProjects(scanned.projects);
-      setCanEdit(scanned.canEdit);
+      applyIndex(scanned);
       setActiveProjectName(scanned.projects[0]?.projectName);
       setCollapsedProjects((current) => {
         const next = { ...current };
@@ -2651,8 +2065,7 @@ export function App(): React.JSX.Element {
     if (!item) return;
     try {
       const scanned = await deleteRequirement(item.requirement);
-      setProjects(scanned.projects);
-      setCanEdit(scanned.canEdit);
+      applyIndex(scanned);
       setVisualEditItem((current) =>
         current &&
         getRequirementKey(
@@ -2758,6 +2171,8 @@ export function App(): React.JSX.Element {
       setError('链接中的需求不存在，可能已被重命名或删除。');
       return;
     }
+    if (statusFilter !== 'all' && target.status !== statusFilter)
+      setStatusFilter('all');
     selectProject(target.projectName);
     // A pane too short to scroll the card to the top still has to report the
     // linked requirement as the current one, so the link names it itself and
@@ -3001,6 +2416,12 @@ export function App(): React.JSX.Element {
               {filteredRequirements.map((item) => (
                 <RequirementCard
                   canEdit={canEdit}
+                  draft={
+                    drafts[item.requirement.assetKey] ?? emptyRequirementDraft
+                  }
+                  onDraftChange={(update) =>
+                    updateDraft(item.requirement.assetKey, update)
+                  }
                   item={item}
                   key={getRequirementKey(
                     item.projectName,
