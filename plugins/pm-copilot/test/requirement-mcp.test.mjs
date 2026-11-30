@@ -129,6 +129,53 @@ test('creates a pure text requirement for the current Git project', async (t) =>
   assert.doesNotMatch(markdown, /!\[/);
 });
 
+test('round-trips multiple untitled text sections through MCP', async (t) => {
+  const { configPath, libraryRoot, projectRoot } = await fixture(t);
+  const mcp = startMcp(configPath);
+  t.after(() => mcp.stop());
+  const target = {
+    project_root: projectRoot,
+    requirement_id: 'text-sections',
+  };
+  const sections = [section('', '第一段正文。'), section('', '第二段正文。')];
+  const created = await mcp.call('create_text_requirement', {
+    ...target,
+    title: '独立文本子需求',
+    sections,
+  });
+  assert.equal(created.ok, true, created.error);
+
+  const inspectSections = async () => {
+    const result = await mcp.call('inspect_project_requirements', {
+      project_root: projectRoot,
+    });
+    assert.equal(result.ok, true, result.error);
+    return result.requirements.find((item) => item.id === target.requirement_id)
+      ?.sections;
+  };
+  assert.deepEqual(await inspectSections(), sections);
+
+  const revised = [sections[0], section('', '第二段正文已修改。')];
+  const updated = await mcp.call('update_requirement_content', {
+    ...target,
+    sections: revised,
+  });
+  assert.equal(updated.ok, true, updated.error);
+  assert.deepEqual(await inspectSections(), revised);
+
+  const markdown = await readFile(
+    join(
+      libraryRoot,
+      'requirements',
+      'SeaFlow',
+      'text-sections',
+      'requirement.md',
+    ),
+    'utf8',
+  );
+  assert.match(markdown, /第一段正文。\n\n##\n\n第二段正文已修改。/);
+});
+
 test('keeps a multi-level outline in a pure text requirement', async (t) => {
   const { configPath, libraryRoot, projectRoot } = await fixture(t);
   const mcp = startMcp(configPath);
@@ -417,16 +464,18 @@ test('rejects invalid origin mappings and unsupported content structures', async
     sections: [section('', '正文。', ['assets/missing.png'])],
   });
   assert.match(withImage.error, /must not contain image paths/);
-  const withHeading = await mcp.call('create_text_requirement', {
-    project_root: projectRoot,
-    requirement_id: 'invalid-heading',
-    title: '不允许的层级',
-    sections: [section('', '正文。\n\n## 额外层级')],
-  });
-  assert.match(
-    withHeading.error,
-    /may only contain level-three Markdown headings/,
-  );
+  for (const heading of ['## 额外层级', '##']) {
+    const withHeading = await mcp.call('create_text_requirement', {
+      project_root: projectRoot,
+      requirement_id: 'invalid-heading',
+      title: '不允许的层级',
+      sections: [section('', `正文。\n\n${heading}`)],
+    });
+    assert.match(
+      withHeading.error,
+      /may only contain level-three Markdown headings/,
+    );
+  }
 });
 
 test('does not overwrite a directory whose requirement id is malformed', async (t) => {

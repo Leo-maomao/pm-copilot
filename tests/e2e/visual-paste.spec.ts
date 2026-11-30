@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 /**
  * Pasting into a visual group used to fire the dialog handler and the tile
@@ -16,10 +16,8 @@ async function unlockEditing(page: Page): Promise<void> {
   );
 }
 
-async function pasteIntoPasteTarget(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const tile = document.querySelector('.paste-visual-tile');
-    if (!tile) throw new Error('paste tile is missing');
+async function pasteIntoPasteTarget(target: Locator): Promise<void> {
+  await target.evaluate((tile) => {
     const base64 =
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     const binary = atob(base64);
@@ -41,7 +39,9 @@ async function pasteIntoPasteTarget(page: Page): Promise<void> {
   });
 }
 
-test('uploads a pasted image exactly once', async ({ page }) => {
+test('pastes an image into the selected untitled section exactly once', async ({
+  page,
+}) => {
   await unlockEditing(page);
 
   const created = await page.request.post('/api/requirements', {
@@ -63,12 +63,17 @@ test('uploads a pasted image exactly once', async ({ page }) => {
     const card = page
       .locator('.requirement-card')
       .filter({ hasText: '粘贴用例' });
+    await card.getByRole('button', { name: '添加子需求', exact: true }).click();
+    await expect(card.locator('.requirement-body--child')).toHaveCount(2);
     await card.locator('.add-visual').dispatchEvent('click');
     const dialog = page.getByRole('dialog', { name: '编辑图示' });
     await expect(dialog).toBeVisible();
-    await dialog.getByLabel('向此图示层粘贴图片').first().click();
+    const tiles = dialog.getByLabel('向此图示层粘贴图片');
+    const secondTile = tiles.nth(1);
+    await expect(tiles).toHaveCount(2);
+    await secondTile.click();
 
-    await pasteIntoPasteTarget(page);
+    await pasteIntoPasteTarget(secondTile);
     await expect
       .poll(async () => {
         const payload = await (await page.request.get('/api/index')).json();
@@ -81,13 +86,11 @@ test('uploads a pasted image exactly once', async ({ page }) => {
             (requirement: { assetKey: string }) =>
               requirement.assetKey === assetKey,
           )
-          .document.sections.reduce(
-            (total: number, section: { images: readonly unknown[] }) =>
-              total + section.images.length,
-            0,
+          .document.sections.map(
+            (section: { images: readonly unknown[] }) => section.images.length,
           );
       })
-      .toBe(1);
+      .toEqual([0, 1]);
 
     expect(uploads).toHaveLength(1);
   } finally {

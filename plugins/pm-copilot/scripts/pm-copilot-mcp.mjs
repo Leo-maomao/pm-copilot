@@ -445,7 +445,7 @@ function contentSections(
     }
     if (/\r|\n/u.test(title))
       error(`sections[${index}].title must be single-line.`);
-    if (/^(?:#{1,2}|#{4,6})\s/mu.test(description)) {
+    if (/^(?:#{1,2}|#{4,6})(?:\s|$)/mu.test(description)) {
       error(
         `sections[${index}].description may only contain level-three Markdown headings.`,
       );
@@ -464,9 +464,6 @@ function contentSections(
   );
   if (new Set(supplied).size !== supplied.length)
     error('Each image path may belong to only one section.');
-  if (sections.filter((section) => !section.title).length > 1) {
-    error('Only one top-level content section is allowed.');
-  }
   if (
     requireImageMapping &&
     (supplied.length !== existingImages.length ||

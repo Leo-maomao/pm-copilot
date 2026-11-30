@@ -139,6 +139,48 @@ describe('createRequirementMarkdown', () => {
     );
     expect(markdown).not.toMatch(/\n{3,}/);
   });
+
+  it('round-trips untitled sections, including empty sections', () => {
+    const document = {
+      id: 'text-sections',
+      title: '多个纯文本子需求',
+      status: 'defined' as const,
+      createdAt: '2026-09-10T10:00:00.000Z',
+      updatedAt: '2026-09-10T10:00:00.000Z',
+      updatedAtTimestamp: Date.parse('2026-09-10T10:00:00.000Z'),
+      sections: [
+        { title: '', description: '', images: [] },
+        { title: '', description: '第一段正文。', images: [] },
+        { title: '已命名章节', description: '第二段正文。', images: [] },
+        { title: '', description: '', images: [] },
+      ],
+    };
+
+    const markdown = createRequirementMarkdown(document);
+    expect(markdown).toContain(
+      '\n---\n\n##\n\n##\n\n第一段正文。\n\n## 已命名章节\n\n第二段正文。\n\n##\n',
+    );
+    expect(parseRequirementMarkdown(markdown)).toEqual(document);
+  });
+
+  it('keeps populated leading content before the first section heading', () => {
+    const document = {
+      id: 'leading-section',
+      title: '带开头正文的需求',
+      status: 'defined' as const,
+      createdAt: '2026-09-10T10:00:00.000Z',
+      updatedAt: '2026-09-10T10:00:00.000Z',
+      updatedAtTimestamp: Date.parse('2026-09-10T10:00:00.000Z'),
+      sections: [
+        { title: '', description: '开头正文。', images: [] },
+        { title: '', description: '独立正文。', images: [] },
+      ],
+    };
+
+    const markdown = createRequirementMarkdown(document);
+    expect(markdown).toContain('\n---\n\n开头正文。\n\n##\n\n独立正文。\n');
+    expect(parseRequirementMarkdown(markdown)).toEqual(document);
+  });
 });
 
 describe('parseRequirementMarkdown', () => {

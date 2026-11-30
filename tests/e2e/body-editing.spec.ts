@@ -312,7 +312,9 @@ test('saves and cancels each body topic independently', async ({ page }) => {
   }
 });
 
-test('saves and cancels each child section independently', async ({ page }) => {
+test('adds and edits text-only child sections independently', async ({
+  page,
+}) => {
   await unlockEditing(page);
   const assetKey = await createRequirement(page, '分区正文编辑用例');
 
@@ -326,23 +328,6 @@ test('saves and cancels each child section independently', async ({ page }) => {
       },
     );
     expect(initial.ok()).toBeTruthy();
-    const groupsResponse = await page.request.post(
-      `/api/requirements/${encodeURIComponent(assetKey)}/visual-groups`,
-      { data: { action: 'add' } },
-    );
-    expect(groupsResponse.ok()).toBeTruthy();
-    const updated = await page.request.put(
-      `/api/requirements/${encodeURIComponent(assetKey)}`,
-      {
-        data: {
-          sections: [
-            { description: '第一个子需求的原正文。' },
-            { description: '第二个子需求的原正文。' },
-          ],
-        },
-      },
-    );
-    expect(updated.ok()).toBeTruthy();
 
     await page.reload();
     await page
@@ -352,55 +337,72 @@ test('saves and cancels each child section independently', async ({ page }) => {
     const card = page
       .locator('.requirement-card')
       .filter({ hasText: '分区正文编辑用例' });
-    await expect(card.locator('.requirement-body--child')).toHaveCount(2);
-    await expect(
-      card.locator('.requirement-section-header--empty'),
-    ).toHaveCount(1);
-    await expect(
-      card.locator('.requirement-section-header--empty').first(),
-    ).toHaveCSS('min-height', '0px');
-    await expect(card).not.toContainText('子需求 1');
-    await expect(card).not.toContainText('子需求 2');
+    await card.getByRole('button', { name: '添加子需求', exact: true }).click();
+    const sections = card.locator('.requirement-body--child');
+    const first = sections.nth(0);
+    const second = sections.nth(1);
+    await expect(sections).toHaveCount(2);
+    await expect(first.locator('.requirement-markdown')).toHaveText(
+      '第一个子需求的原正文。',
+    );
+    await expect(card.getByRole('heading', { level: 3 })).toHaveCount(0);
 
-    await card
-      .locator('.requirement-body--child')
-      .nth(0)
-      .getByRole('button', { name: '编辑内容' })
-      .click();
-    await card.getByLabel('需求正文').fill('第一个子需求的未保存草稿。');
+    await first.getByRole('button', { name: '编辑内容' }).click();
+    await first.getByLabel('需求正文').fill('第一个子需求的未保存草稿。');
 
-    await card
-      .locator('.requirement-body--child')
-      .nth(1)
-      .getByRole('button', { name: '编辑图示 1' })
-      .click();
-    await card.getByLabel('需求正文').nth(1).fill('第二个子需求已保存。');
-    await card
-      .locator('.requirement-body--child')
-      .nth(1)
-      .getByRole('button', { name: '保存', exact: true })
-      .click();
+    await second.getByRole('button', { name: '编辑内容' }).click();
+    await second.getByLabel('需求正文').fill('第二个子需求已保存。');
+    await second.getByRole('button', { name: '保存', exact: true }).click();
     await expect(card.getByLabel('需求正文')).toHaveCount(1);
-    await expect(
-      card.locator('.requirement-body--child').nth(0).getByLabel('需求正文'),
-    ).toHaveValue('第一个子需求的未保存草稿。');
-    await card
-      .locator('.requirement-body--child')
-      .nth(0)
-      .getByRole('button', { name: '取消', exact: true })
-      .click();
-    await expect(card).toContainText('第二个子需求已保存。');
+    await expect(first.getByLabel('需求正文')).toHaveValue(
+      '第一个子需求的未保存草稿。',
+    );
+    await first.getByRole('button', { name: '取消', exact: true }).click();
 
     const stored = await readStored(page, assetKey);
-    expect(
-      stored.document.sections.map((section) => section.description),
-    ).toEqual(['第一个子需求的原正文。', '第二个子需求已保存。']);
+    expect(stored.document.sections).toEqual([
+      { title: '', description: '第一个子需求的原正文。', images: [] },
+      { title: '', description: '第二个子需求已保存。', images: [] },
+    ]);
+
+    await page.reload();
+    await expect(sections).toHaveCount(2);
+    await expect(first.locator('.requirement-markdown')).toHaveText(
+      '第一个子需求的原正文。',
+    );
+    await expect(second.locator('.requirement-markdown')).toHaveText(
+      '第二个子需求已保存。',
+    );
+    await expect(card.getByRole('heading', { level: 3 })).toHaveCount(0);
   } finally {
     const removed = await page.request.delete(
       `/api/requirements/${encodeURIComponent(assetKey)}`,
     );
     expect(removed.ok()).toBeTruthy();
   }
+});
+
+test('hides the legacy figure label on a text-only section', async ({
+  page,
+}) => {
+  await page.route('**/api/index', async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    const demo = payload.projects[0].requirements[0].document;
+    demo.sections.push(
+      { title: '图示 1', description: '旧需求的纯文本正文。', images: [] },
+      { title: '真实标题', description: '带标题的正文。', images: [] },
+    );
+    await route.fulfill({ response, json: payload });
+  });
+
+  await page.goto('/r/demo-project/demo-requirement');
+  const card = page
+    .locator('.requirement-card')
+    .filter({ hasText: '演示需求' });
+  await expect(card.getByText('旧需求的纯文本正文。')).toBeVisible();
+  await expect(card.getByRole('heading', { name: '图示 1' })).toHaveCount(0);
+  await expect(card.getByRole('heading', { name: '真实标题' })).toBeVisible();
 });
 
 test('keeps unsaved drafts while another requirement is saved', async ({
@@ -460,6 +462,9 @@ test('keeps the body read-only without an edit session', async ({ page }) => {
   await expect(card.locator('.requirement-markdown')).toHaveText('测试正文。');
   await expect(card.locator('.requirement-topic-header')).toHaveCount(0);
   await expect(page.getByTitle('编辑正文')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: '添加子需求', exact: true }),
+  ).toHaveCount(0);
   await expect(
     page.locator('.edit-section-body, .edit-topic-body'),
   ).toHaveCount(0);

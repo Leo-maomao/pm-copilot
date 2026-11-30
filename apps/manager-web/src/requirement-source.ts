@@ -188,7 +188,7 @@ export async function updateRequirementTitle(
 
 export async function addRequirementVisual(
   requirement: LoadedRequirement,
-  input: Readonly<{ data: string; filename: string; sectionTitle: string }>,
+  input: Readonly<{ data: string; filename: string; sectionIndex: number }>,
 ): Promise<ScannedRequirements> {
   return requestJson(
     `/api/requirements/${encodeURIComponent(requirement.assetKey)}/visuals`,

@@ -2,6 +2,7 @@ import {
   createRequirementClipboardMarkdown,
   normalizeRequirementDescription,
   type RequirementImage,
+  type RequirementSection,
   type RequirementStatus,
   requirementStatuses,
 } from '@pm-copilot/core';
@@ -645,6 +646,13 @@ function stripTopicHeading(content: string, labels: readonly string[]): string {
   return content.slice(heading[0].length).trim();
 }
 
+function getSectionDisplayTitle(section: RequirementSection): string {
+  const title = section.title.trim();
+  return section.images.length === 0 && /^图示 [1-9]\d*$/u.test(title)
+    ? ''
+    : title;
+}
+
 function RequirementBody({
   images,
   requirement,
@@ -695,8 +703,13 @@ function RequirementBody({
   const sectionTopicLabel = isChild
     ? sectionLabel
     : topics[0]?.label || sectionLabel;
+  const showUntitledSectionActions =
+    isChild &&
+    !sectionLabel &&
+    topics.length === 1 &&
+    onEditTopic !== undefined;
   const showSectionHeader =
-    isChild && (Boolean(sectionLabel) || topics.length === 1);
+    isChild && (Boolean(sectionLabel) || showUntitledSectionActions);
   const renderedTopics = useMemo(() => {
     const topicHeadingLabels = [
       sectionLabel,
@@ -742,7 +755,9 @@ function RequirementBody({
           ))}
         </section>
       )}
-      <div className="requirement-body-text">
+      <div
+        className={`requirement-body-text${showUntitledSectionActions ? ' requirement-body-text--inline-actions' : ''}`}
+      >
         {showSectionHeader && (
           <header
             className={`requirement-section-header ${sectionLabel ? '' : 'requirement-section-header--empty'}`}
@@ -918,7 +933,7 @@ function VisualEditorDialog({
   ) => Promise<DisplayRequirement>;
   onSave: (
     item: DisplayRequirement,
-    input: Readonly<{ data: string; filename: string; sectionTitle: string }>,
+    input: Readonly<{ data: string; filename: string; sectionIndex: number }>,
   ) => Promise<DisplayRequirement>;
   onVisualMove: (
     item: DisplayRequirement,
@@ -997,8 +1012,7 @@ function VisualEditorDialog({
         await onSave(activeItem, {
           data,
           filename: `image-${Date.now()}.${extension}`,
-          sectionTitle:
-            activeItem.requirement.document.sections[pasteTarget]?.title ?? '',
+          sectionIndex: pasteTarget,
         }),
       );
     } finally {
@@ -1143,6 +1157,7 @@ function VisualEditorDialog({
             <div
               className="visual-group"
               key={[
+                index,
                 section.title,
                 ...section.images.map((image) => image.path),
               ].join('|')}
@@ -1868,6 +1883,7 @@ function RequirementCard({
   canEdit,
   item,
   shareUrl,
+  onAddSection,
   onDelete,
   onTitleSave,
   onStatusChange,
@@ -1879,6 +1895,7 @@ function RequirementCard({
   item: DisplayRequirement;
   /** Link that opens this requirement in the manager. */
   shareUrl: string;
+  onAddSection: (item: DisplayRequirement) => Promise<void>;
   onDelete: (item: DisplayRequirement) => void;
   onTitleSave: (
     item: DisplayRequirement,
@@ -1898,6 +1915,7 @@ function RequirementCard({
   >({});
   const [focusTopicKey, setFocusTopicKey] = useState<number>();
   const [savingTopicKey, setSavingTopicKey] = useState<number>();
+  const [isAddingSection, setIsAddingSection] = useState(false);
   const [isTitleEditing, setIsTitleEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState(document.title);
   const [isTitleSaving, setIsTitleSaving] = useState(false);
@@ -2001,7 +2019,8 @@ function RequirementCard({
   ): Promise<void> {
     const key = getTopicKey(sectionIndex, topicIndex);
     const draft = topicDrafts[key];
-    if (draft === undefined || savingTopicKey !== undefined) return;
+    if (draft === undefined || savingTopicKey !== undefined || isAddingSection)
+      return;
     const topics = sectionTopics[sectionIndex];
     if (!topics) return;
     setSavingTopicKey(key);
@@ -2039,7 +2058,7 @@ function RequirementCard({
         </button>
         <button
           className="body-editor-save"
-          disabled={savingTopicKey !== undefined}
+          disabled={savingTopicKey !== undefined || isAddingSection}
           onClick={() => void saveTopic(sectionIndex, topicIndex)}
           type="button"
         >
@@ -2049,6 +2068,15 @@ function RequirementCard({
         </button>
       </div>
     );
+  }
+
+  async function addSection(): Promise<void> {
+    setIsAddingSection(true);
+    try {
+      await onAddSection(item);
+    } finally {
+      setIsAddingSection(false);
+    }
   }
 
   function focusedTopicIndex(sectionIndex: number): number | undefined {
@@ -2172,8 +2200,18 @@ function RequirementCard({
                   </button>
                 )}
               <button
+                className="add-child-section"
+                disabled={isAddingSection || savingTopicKey !== undefined}
+                onClick={() => void addSection()}
+                type="button"
+              >
+                <Plus aria-hidden="true" size={15} />
+                <span>添加子需求</span>
+              </button>
+              <button
                 aria-label={`${document.title} 添加图示`}
                 className="add-visual"
+                disabled={isAddingSection}
                 onClick={() => onVisualEdit(item)}
                 title="添加图示"
                 type="button"
@@ -2207,7 +2245,8 @@ function RequirementCard({
             autoFocusTopicIndex={focusedTopicIndex(index)}
             images={section.images}
             isChild={hasChildSections}
-            key={`${document.id}-${section.title}-${section.images.map((image) => image.path).join('-')}`}
+            // biome-ignore lint/suspicious/noArrayIndexKey: The file identifies untitled sections by position, as do the editor drafts.
+            key={`${document.id}-${index}-${section.title}-${section.images.map((image) => image.path).join('-')}`}
             onEditTopic={
               canEdit
                 ? (topicIndex, trigger) =>
@@ -2219,7 +2258,7 @@ function RequirementCard({
             }
             onPreview={onPreview}
             requirement={item.requirement}
-            sectionLabel={section.title.trim()}
+            sectionLabel={getSectionDisplayTitle(section)}
             topicActions={(topicIndex) => topicActions(index, topicIndex)}
             topicDraft={(topicIndex) =>
               topicDrafts[getTopicKey(index, topicIndex)]
@@ -2465,7 +2504,7 @@ export function App(): React.JSX.Element {
 
   async function saveVisual(
     item: DisplayRequirement,
-    input: Readonly<{ data: string; filename: string; sectionTitle: string }>,
+    input: Readonly<{ data: string; filename: string; sectionIndex: number }>,
   ): Promise<DisplayRequirement> {
     try {
       const scanned = await addRequirementVisual(item.requirement, input);
@@ -2513,6 +2552,15 @@ export function App(): React.JSX.Element {
     setProjects(scanned.projects);
     setCanEdit(scanned.canEdit);
     return findDisplayRequirement(scanned.projects, item);
+  }
+
+  async function addChildSection(item: DisplayRequirement): Promise<void> {
+    try {
+      await changeVisualGroups(item, { action: 'add' });
+      setError(undefined);
+    } catch {
+      setError('无法添加子需求。');
+    }
   }
 
   async function moveVisual(
@@ -2987,6 +3035,7 @@ export function App(): React.JSX.Element {
                     item.projectName,
                     item.requirement.document.id,
                   )}
+                  onAddSection={addChildSection}
                   onStatusChange={changeStatus}
                   onTitleSave={renameRequirement}
                   onContentSave={changeContent}

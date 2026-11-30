@@ -154,13 +154,20 @@ export function createRequirementMarkdown(
   document: RequirementDocument,
 ): string {
   const sections = document.sections
-    .map((section) => {
-      // The join below supplies the blank line, so the heading never carries its own.
-      const heading = section.title ? `## ${section.title}` : '';
+    .map((section, index) => {
       const images = section.images
         .map((image) => `![${image.alt}](${image.path})`)
         .join('\n\n');
       const description = normalizeRequirementDescription(section.description);
+      // Leading content already has an implicit section. An empty leading
+      // section or any later untitled section needs its own boundary.
+      const needsUntitledHeading =
+        index > 0 || (document.sections.length > 1 && !images && !description);
+      const heading = section.title
+        ? `## ${section.title}`
+        : needsUntitledHeading
+          ? '##'
+          : '';
       return [heading, images, description].filter(Boolean).join('\n\n');
     })
     .join('\n\n');
@@ -290,7 +297,7 @@ export function parseRequirementMarkdown(
   }
 
   const body = match[2] ?? '';
-  const headings = Array.from(body.matchAll(/^##\s+(.+)\r?$/gm));
+  const headings = Array.from(body.matchAll(/^##(?:[ \t]+(.*))?\r?$/gmu));
   const sections = headings.length
     ? [
         ...(body.slice(0, headings[0]?.index ?? 0).trim()
@@ -300,7 +307,7 @@ export function parseRequirementMarkdown(
           const contentStart = (heading.index ?? 0) + heading[0].length;
           const contentEnd = headings[index + 1]?.index ?? body.length;
           return parseSection(
-            heading[1]?.trim() ?? '未命名单元',
+            heading[1]?.trim() ?? '',
             body.slice(contentStart, contentEnd),
           );
         }),

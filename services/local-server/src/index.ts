@@ -593,12 +593,14 @@ function indexPayload(request: import('node:http').IncomingMessage): object {
  */
 async function updateRequirement(
   key: string,
-  mutate: (document: RequirementDocument) => RequirementDocument,
+  mutate: (
+    document: RequirementDocument,
+  ) => RequirementDocument | Promise<RequirementDocument>,
 ): Promise<RequirementDocument> {
   const filename = targets.get(key);
   if (!filename) throw new Error('Requirement not found.');
   const current = parseRequirementMarkdown(await readFile(filename, 'utf8'));
-  const next = mutate(current);
+  const next = await mutate(current);
   await writeAtomic(filename, createRequirementMarkdown(next));
   return next;
 }
@@ -914,9 +916,18 @@ createServer(async (request, response) => {
         typeof body.sectionTitle === 'string'
           ? body.sectionTitle.trim()
           : undefined;
+      const sectionIndex = body.sectionIndex;
+      if (
+        sectionIndex !== undefined &&
+        (typeof sectionIndex !== 'number' ||
+          !Number.isInteger(sectionIndex) ||
+          sectionIndex < 0)
+      ) {
+        throw new Error('Invalid visual section index.');
+      }
       if (
         !imageName ||
-        sectionTitle === undefined ||
+        (sectionIndex === undefined && sectionTitle === undefined) ||
         !data.startsWith('data:image/')
       ) {
         throw new Error('Invalid visual.');
@@ -924,40 +935,50 @@ createServer(async (request, response) => {
       if (!filename) throw new Error('Requirement not found.');
       const directory = resolve(filename, '..');
       const encoded = data.slice(data.indexOf(',') + 1);
-      await mkdir(join(directory, 'assets'), { recursive: true });
       const uploaded = join(directory, 'assets', imageName);
-      await writeFile(uploaded, Buffer.from(encoded, 'base64'));
-      const appendImage = updateRequirement(key, (document) => {
-        const image: RequirementImage = {
-          alt: '需求图示',
-          path: `assets/${imageName}`,
-        };
-        const existing = document.sections.findIndex(
-          (section) => section.title === sectionTitle,
-        );
-        if (existing >= 0) {
+      let uploadedFile = false;
+      try {
+        await updateRequirement(key, async (document) => {
+          if (
+            sectionIndex !== undefined &&
+            sectionIndex >= document.sections.length
+          ) {
+            throw new Error('Visual section not found.');
+          }
+          const existing =
+            sectionIndex ??
+            document.sections.findIndex(
+              (section) => section.title === sectionTitle,
+            );
+          const image: RequirementImage = {
+            alt: '需求图示',
+            path: `assets/${imageName}`,
+          };
+          await mkdir(join(directory, 'assets'), { recursive: true });
+          await writeFile(uploaded, Buffer.from(encoded, 'base64'));
+          uploadedFile = true;
           return {
             ...document,
-            sections: document.sections.map((section, index) =>
-              index === existing
-                ? { ...section, images: [...section.images, image] }
-                : section,
-            ),
+            sections:
+              existing >= 0
+                ? document.sections.map((section, index) =>
+                    index === existing
+                      ? { ...section, images: [...section.images, image] }
+                      : section,
+                  )
+                : [
+                    ...document.sections,
+                    {
+                      title: sectionTitle ?? '',
+                      description: '',
+                      images: [image],
+                    },
+                  ],
           };
-        }
-        return {
-          ...document,
-          sections: [
-            ...document.sections,
-            { title: sectionTitle, description: '', images: [image] },
-          ],
-        };
-      });
-      try {
-        await appendImage;
+        });
       } catch (error) {
         // An image whose reference never landed would sit in assets/ forever.
-        await rm(uploaded, { force: true });
+        if (uploadedFile) await rm(uploaded, { force: true });
         throw error;
       }
       await refreshIndex();
@@ -1063,13 +1084,9 @@ createServer(async (request, response) => {
           ) {
             throw new Error('Invalid visual group position.');
           }
-          const generatedIndexes = document.sections
-            .map((section) => /^图示\s*(\d+)$/u.exec(section.title)?.[1])
-            .map((value) => Number.parseInt(value ?? '0', 10));
-          const nextNumber = Math.max(0, ...generatedIndexes) + 1;
           const nextSections = [...document.sections];
           nextSections.splice(sectionIndex ?? nextSections.length, 0, {
-            title: `图示 ${nextNumber}`,
+            title: '',
             description: '',
             images: [],
           });

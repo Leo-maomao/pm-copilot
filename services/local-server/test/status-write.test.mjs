@@ -246,18 +246,29 @@ test('persists manager writes in the central library', async (t) => {
   await t.test(
     'adds, renames, groups, reorders and deletes visual files',
     async () => {
-      const visual = await fetch(
-        `${baseUrl}/api/requirements/${encodeURIComponent(key)}/visuals`,
-        {
+      const requirementUrl = `${baseUrl}/api/requirements/${encodeURIComponent(key)}`;
+      for (const endpoint of ['visual-groups', 'visuals']) {
+        const locked = await fetch(`${requirementUrl}/${endpoint}`, {
+          method: 'POST',
+        });
+        assert.equal(locked.status, 403);
+      }
+      const upload = (target, filename) =>
+        fetch(`${requirementUrl}/visuals`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Cookie: cookie },
           body: JSON.stringify({
+            ...target,
             data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL9xQAAAABJRU5ErkJggg==',
-            filename: 'top-level.png',
-            sectionTitle: '',
+            filename,
           }),
-        },
-      );
+        });
+      const readSections = (payload) =>
+        payload.projects
+          .flatMap((project) => project.requirements)
+          .find((requirement) => requirement.assetKey === key).document
+          .sections;
+      const visual = await upload({ sectionTitle: '' }, 'top-level.png');
       assert.equal(visual.status, 200);
       const renamedVisual = await fetch(
         `${baseUrl}/api/requirements/${encodeURIComponent(key)}/visuals`,
@@ -280,22 +291,54 @@ test('persists manager writes in the central library', async (t) => {
         },
       );
       assert.equal(group.status, 200);
-      const secondVisual = await fetch(
-        `${baseUrl}/api/requirements/${encodeURIComponent(key)}/visuals`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Cookie: cookie },
-          body: JSON.stringify({
-            data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL9xQAAAABJRU5ErkJggg==',
-            filename: 'second-level.png',
-            sectionTitle: '图示 1',
-          }),
-        },
+      const groupSections = readSections(await group.json());
+      assert.deepEqual(
+        groupSections.map((section) => [section.title, section.description]),
+        [
+          ['', 'Content.'],
+          ['', ''],
+        ],
+      );
+      const content = await fetch(requirementUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({
+          sections: [
+            { description: 'Content.' },
+            { description: 'Separate content.' },
+          ],
+        }),
+      });
+      assert.equal(content.status, 200);
+      assert.equal(
+        readSections(await content.json())[1].description,
+        'Separate content.',
+      );
+      for (const target of [
+        {},
+        { sectionIndex: '1', sectionTitle: '' },
+        { sectionIndex: 2, sectionTitle: '' },
+      ]) {
+        const rejected = await upload(target, 'rejected.png');
+        assert.equal(rejected.status, 400);
+      }
+      await assert.rejects(() =>
+        stat(join(directory, 'assets', 'rejected.png')),
+      );
+      const secondVisual = await upload(
+        { sectionIndex: 1 },
+        'second-level.png',
       );
       assert.equal(secondVisual.status, 200);
+      assert.deepEqual(
+        readSections(await secondVisual.json()).map((section) =>
+          section.images.map((image) => image.path),
+        ),
+        [['assets/top-level.png'], ['assets/second-level.png']],
+      );
       await assert.doesNotReject(() =>
         readFile(join(directory, 'requirement.md'), 'utf8').then((content) =>
-          assert.match(content, /## 图示 1/),
+          assert.match(content, /^##$/m),
         ),
       );
       const order = await fetch(
@@ -315,7 +358,7 @@ test('persists manager writes in the central library', async (t) => {
         readFile(join(directory, 'requirement.md'), 'utf8').then((content) =>
           assert.match(
             content,
-            /## 图示 1\n{2,}!\[节点搜索清单\]\(assets\/top-level\.png\)\n\n!\[second-level\]\(assets\/second-level\.png\)/,
+            /##\n\n!\[节点搜索清单\]\(assets\/top-level\.png\)\n\n!\[second-level\]\(assets\/second-level\.png\)/,
           ),
         ),
       );
@@ -337,7 +380,7 @@ test('persists manager writes in the central library', async (t) => {
         readFile(join(directory, 'requirement.md'), 'utf8').then((content) =>
           assert.match(
             content,
-            /## 图示 1\n{2,}!\[second-level\]\(assets\/second-level\.png\)\n\n!\[节点搜索清单\]\(assets\/top-level\.png\)/,
+            /##\n\n!\[second-level\]\(assets\/second-level\.png\)\n\n!\[节点搜索清单\]\(assets\/top-level\.png\)/,
           ),
         ),
       );
