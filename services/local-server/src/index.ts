@@ -78,6 +78,7 @@ const contentTypes: Readonly<Record<string, string>> = {
   '.jpg': 'image/jpeg',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.svg+xml': 'image/svg+xml',
   '.webp': 'image/webp',
   '.gif': 'image/gif',
 };
@@ -723,6 +724,7 @@ function withEditedSectionDescriptions(
 async function sendFile(
   response: import('node:http').ServerResponse,
   filename: string,
+  isRequirementAsset = false,
 ): Promise<void> {
   try {
     const content = await readFile(filename);
@@ -731,6 +733,13 @@ async function sendFile(
       'Content-Type':
         contentTypes[extname(filename).toLowerCase()] ??
         'application/octet-stream',
+      ...(isRequirementAsset
+        ? {
+            'Content-Security-Policy':
+              "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+            'X-Content-Type-Options': 'nosniff',
+          }
+        : {}),
     });
     response.end(content);
   } catch {
@@ -1395,7 +1404,7 @@ async function handleRequest(
       ]);
       if (!inside(actualDirectory, actualTarget))
         return void response.writeHead(404).end();
-      return void (await sendFile(response, actualTarget));
+      return void (await sendFile(response, actualTarget, true));
     } catch {
       return void response.writeHead(404).end();
     }

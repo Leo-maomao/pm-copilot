@@ -212,7 +212,9 @@ export function VisualEditorDialog({
         reader.readAsDataURL(image);
       });
       const extension =
-        image.type.split('/')[1]?.replace('jpeg', 'jpg') ?? 'png';
+        image.type === 'image/svg+xml'
+          ? 'svg'
+          : (image.type.split('/')[1]?.replace('jpeg', 'jpg') ?? 'png');
       setCurrentItem(
         await onSave(activeItem, {
           data,

@@ -182,3 +182,42 @@ test('pastes an image into the selected untitled section exactly once', async ({
     expect(removed.ok()).toBeTruthy();
   }
 });
+
+test('renders an SVG chosen from a device', async ({ page }) => {
+  await unlockEditing(page);
+  const response = await page.request.post('/api/requirements', {
+    data: { projectName: 'demo-project', title: 'SVG 选图用例' },
+  });
+  expect(response.status()).toBe(201);
+  const { created } = await response.json();
+  const assetKey = `${created.projectName}:${created.id}`;
+  try {
+    await page.reload();
+    const card = page
+      .locator('.requirement-card')
+      .filter({ hasText: 'SVG 选图用例' });
+    await card.getByRole('button', { name: 'SVG 选图用例 添加图示' }).click();
+    const dialog = page.getByRole('dialog', { name: '编辑图示' });
+    const chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: '选择图片' }).click();
+    await (await chooser).setFiles({
+      name: 'example.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="red"/></svg>',
+      ),
+    });
+    const image = dialog.getByRole('img');
+    await expect(image).toBeVisible();
+    await expect
+      .poll(() =>
+        image.evaluate((element: HTMLImageElement) => element.naturalWidth),
+      )
+      .toBe(20);
+    expect(await image.getAttribute('src')).toContain('.svg');
+  } finally {
+    await page.request.delete(
+      `/api/requirements/${encodeURIComponent(assetKey)}`,
+    );
+  }
+});

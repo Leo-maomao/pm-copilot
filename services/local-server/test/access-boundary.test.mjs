@@ -27,6 +27,10 @@ test('keeps LAN reading public and protects editing, origins and unreferenced fi
   );
   await writeFile(join(root, 'private.txt'), 'private');
   await writeFile(join(directory, 'assets', 'figure.png'), 'figure');
+  await writeFile(
+    join(directory, 'assets', 'figure.svg+xml'),
+    '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+  );
   await writeFile(join(directory, 'assets', 'unused.png'), 'unused');
   await symlink(
     join(root, 'private.txt'),
@@ -34,7 +38,7 @@ test('keeps LAN reading public and protects editing, origins and unreferenced fi
   );
   await writeFile(
     join(directory, 'requirement.md'),
-    '---\nid: sample\ntitle: Access\nstatus: defined\ncreatedAt: 2026-09-10T10:00:00Z\nupdatedAt: 2026-09-10T10:00:00Z\n---\n\nBody.\n\n![Figure](assets/figure.png)\n![Escape](assets/escape.png)\n',
+    '---\nid: sample\ntitle: Access\nstatus: defined\ncreatedAt: 2026-09-10T10:00:00Z\nupdatedAt: 2026-09-10T10:00:00Z\n---\n\nBody.\n\n![Figure](assets/figure.png)\n![SVG](assets/figure.svg+xml)\n![Escape](assets/escape.png)\n',
   );
   const listener = createServer().listen(0, '127.0.0.1');
   await once(listener, 'listening');
@@ -94,6 +98,17 @@ test('keeps LAN reading public and protects editing, origins and unreferenced fi
       path,
     );
   }
+  const svg = await fetch(
+    `${base}/api/assets/demo%3Asample?path=assets%2Ffigure.svg%2Bxml`,
+  );
+  assert.equal(svg.status, 200);
+  assert.equal(svg.headers.get('content-type'), 'image/svg+xml');
+  assert.match(svg.headers.get('content-security-policy'), /sandbox/);
+  assert.match(
+    svg.headers.get('content-security-policy'),
+    /default-src 'none'/,
+  );
+  assert.equal(svg.headers.get('x-content-type-options'), 'nosniff');
   const malformedCookie = await fetch(`${base}/api/index`, {
     headers: { Cookie: 'requirement_manager_editor=%' },
   });
