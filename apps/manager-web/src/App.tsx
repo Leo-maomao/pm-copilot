@@ -710,10 +710,20 @@ function EditorUnlockDialog({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const dialogRef = useModalDialog(true);
   const inputRef = useRef<HTMLInputElement>(null);
+  const cellsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (error && !isSubmitting) inputRef.current?.focus();
+  }, [error, isSubmitting]);
+
+  useEffect(() => {
+    const cells = cellsRef.current;
+    if (cells && passcode.length > 4) cells.scrollLeft = cells.scrollWidth;
+  }, [passcode]);
 
   async function verify(event: React.FormEvent): Promise<void> {
     event.preventDefault();
@@ -727,7 +737,6 @@ function EditorUnlockDialog({
     } catch {
       setError(true);
       setPasscode('');
-      inputRef.current?.focus();
     } finally {
       setIsSubmitting(false);
     }
@@ -756,21 +765,43 @@ function EditorUnlockDialog({
         className="editor-unlock-form"
         onSubmit={(event) => void verify(event)}
       >
-        <label htmlFor="editor-passcode">编辑口令</label>
-        <input
-          autoComplete="current-password"
-          disabled={isSubmitting}
-          id="editor-passcode"
-          name="password"
-          onChange={(event) => {
-            setPasscode(event.target.value);
-            setError(false);
-          }}
-          ref={inputRef}
-          spellCheck={false}
-          type="password"
-          value={passcode}
-        />
+        <label className="visually-hidden" htmlFor="editor-passcode">
+          编辑口令
+        </label>
+        <div className="editor-unlock-field">
+          <div
+            aria-hidden="true"
+            className="editor-unlock-cells"
+            ref={cellsRef}
+          >
+            {Array.from(
+              { length: Math.max(4, passcode.length) },
+              (_, index) => (
+                <span
+                  className={`editor-unlock-cell ${index === Math.min(passcode.length, Math.max(4, passcode.length) - 1) ? 'editor-unlock-cell--active' : ''}`}
+                  // biome-ignore lint/suspicious/noArrayIndexKey: slots have stable positions
+                  key={index}
+                >
+                  {index < passcode.length ? '•' : ''}
+                </span>
+              ),
+            )}
+          </div>
+          <input
+            autoComplete="current-password"
+            disabled={isSubmitting}
+            id="editor-passcode"
+            name="password"
+            onChange={(event) => {
+              setPasscode(event.target.value);
+              setError(false);
+            }}
+            ref={inputRef}
+            spellCheck={false}
+            type="password"
+            value={passcode}
+          />
+        </div>
         <button disabled={!passcode || isSubmitting} type="submit">
           {isSubmitting ? '解锁中…' : '解锁'}
         </button>
