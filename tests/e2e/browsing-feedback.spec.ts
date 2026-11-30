@@ -74,3 +74,17 @@ test('keeps a failed image visible and allows retry', async ({ page }) => {
   await page.getByRole('button', { name: '刷新扫描' }).click();
   await expect.poll(() => imageRequests.at(-1)).not.toBe(firstRefreshUrl);
 });
+
+test('searches requirements by project name and status', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.requirement-card').first()).toBeVisible();
+  const search = page.getByLabel('搜索需求', { exact: true });
+  await search.fill('demo-project');
+  await expect(page.getByRole('option').first()).toBeVisible();
+  await expect(page.getByRole('option').first()).toContainText('演示需求');
+  await search.fill('需求中');
+  await expect(page.getByRole('option').first()).toContainText('演示需求');
+  await search.fill('已上线');
+  await expect(page.getByRole('option')).toHaveCount(0);
+  await expect(page.getByText('未找到需求')).toBeVisible();
+});

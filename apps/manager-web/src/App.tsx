@@ -130,7 +130,9 @@ function matchesRequirement(
       .toLocaleLowerCase();
     requirementSearchText.set(item.requirement, text);
   }
-  return text.includes(normalizedQuery);
+  return [text, item.projectName, getStatusLabel(item.status)].some((value) =>
+    value.toLocaleLowerCase().includes(normalizedQuery),
+  );
 }
 
 function RequirementTreeItem({
@@ -870,6 +872,34 @@ function EditorUnlockDialog({
         }
       }}
     >
+      <div aria-hidden="true" className="editor-matrix-rain">
+        {[
+          '01ﾊﾐﾋｰｳｼﾅﾓﾆｻﾜﾂ',
+          'ﾐｶﾘｨｰｳ01ｼﾄﾆﾎﾍ',
+          'ｼﾅﾆﾊ01ﾐﾘｳﾂｵ',
+          'ﾎﾓﾆｳｼ01ﾍｻﾐ',
+          '01ﾂｷﾆﾐｶｵｼﾅ',
+          'ﾍｻﾜ01ﾓﾘﾊｳｼ',
+          'ﾆｼﾄﾐ01ｶﾊﾓ',
+          'ｳ01ﾘﾅｻﾎﾍﾐ',
+          'ﾂﾐﾆｼ01ﾜｶﾎ',
+          'ｶﾊﾓｼﾅ01ﾘｳ',
+          '01ﾍｳｼﾐﾆﾂｻ',
+          'ﾘﾓ01ﾊｼﾅｶﾎ',
+        ].map((glyphs, index) => (
+          <span
+            className="editor-matrix-column"
+            key={glyphs}
+            style={{
+              left: `${(index / 12) * 100}%`,
+              animationDelay: `${-index * 0.71}s`,
+              animationDuration: `${7 + (index % 5) * 1.4}s`,
+            }}
+          >
+            {`${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}`}
+          </span>
+        ))}
+      </div>
       <form
         className="editor-unlock-form"
         onSubmit={(event) => void verify(event)}
@@ -916,6 +946,41 @@ function EditorUnlockDialog({
         </button>
         {error && <p role="alert">{error}</p>}
       </form>
+    </dialog>
+  );
+}
+
+function RecoveredDraftDialog({
+  drafts,
+  onClose,
+}: {
+  drafts: ReturnType<RequirementDraftStore['getRecoveredDrafts']>;
+  onClose: () => void;
+}): React.JSX.Element {
+  const dialogRef = useModalDialog(true);
+  return (
+    <dialog
+      aria-label="恢复的编辑草稿"
+      className="recovered-draft-dialog"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      ref={dialogRef}
+    >
+      <header>
+        <h2 className="recovered-draft-title">恢复的编辑草稿</h2>
+        <button aria-label="关闭" onClick={onClose} type="button">
+          ×
+        </button>
+      </header>
+      {drafts.map((draft) => (
+        <section key={draft.assetKey}>
+          <h3 className="recovered-draft-requirement-title">{draft.title}</h3>
+          <p className="recovered-draft-identifier">{draft.assetKey}</p>
+          <pre>{draft.content || '草稿内容为空'}</pre>
+        </section>
+      ))}
     </dialog>
   );
 }
@@ -1422,6 +1487,7 @@ function CopyActionButton({
 
 function RequirementCard({
   canEdit,
+  isRestoredDraftStale,
   item,
   shareUrl,
   onDelete,
@@ -1436,6 +1502,7 @@ function RequirementCard({
 }: {
   draftStore: RequirementDraftStore;
   canEdit: boolean;
+  isRestoredDraftStale: boolean;
   item: DisplayRequirement;
   /** Link that opens this requirement in the manager. */
   shareUrl: string;
@@ -1466,6 +1533,7 @@ function RequirementCard({
     Object.values(topicDrafts)[0]?.requirement ?? item.requirement;
   const bodyDocument = bodyRequirement.document;
   const isBodyStale = bodyRequirement.revision !== item.requirement.revision;
+  const isDraftStale = isRestoredDraftStale || isBodyStale;
   const [focusTopicKey, setFocusTopicKey] = useState<number>();
   const [savingTopicKey, setSavingTopicKey] = useState<number>();
   const [topicError, setTopicError] = useState<{
@@ -1756,7 +1824,7 @@ function RequirementCard({
                 </button>
                 <button
                   className="body-editor-save"
-                  disabled={isTitleSaving || !titleDraft.trim()}
+                  disabled={isTitleSaving || !titleDraft.trim() || isDraftStale}
                   onClick={() => void saveTitle()}
                   type="button"
                 >
@@ -1879,9 +1947,9 @@ function RequirementCard({
           {statusError}
         </p>
       )}
-      {isBodyStale && (
+      {isDraftStale && (
         <p role="status">
-          需求已更新，当前保留编辑前正文和草稿。取消编辑后显示最新内容。
+          需求已更新，当前保留编辑前正文和草稿。核对后再保存，取消编辑后显示最新内容。
         </p>
       )}
       <div
@@ -1926,6 +1994,7 @@ const MemoizedRequirementCard = memo(
   RequirementCard,
   (previous, next) =>
     previous.canEdit === next.canEdit &&
+    previous.isRestoredDraftStale === next.isRestoredDraftStale &&
     previous.draftStore === next.draftStore &&
     previous.item.projectName === next.item.projectName &&
     previous.item.requirement === next.item.requirement &&
@@ -1991,6 +2060,17 @@ export function App(): React.JSX.Element {
   const [deleteRequirementTarget, setDeleteRequirementTarget] =
     useState<DisplayRequirement>();
   const [isEditorUnlockOpen, setIsEditorUnlockOpen] = useState(false);
+  const [restoreDraftCount, setRestoreDraftCount] = useState(
+    draftStore.getRecoveredDraftCount(),
+  );
+  const [isCheckingRestoredDrafts, setIsCheckingRestoredDrafts] = useState(
+    restoreDraftCount > 0,
+  );
+  const [staleRestoredDraftKeys, setStaleRestoredDraftKeys] = useState<
+    ReadonlySet<string>
+  >(new Set());
+  const [isRecoveredDraftPreviewOpen, setIsRecoveredDraftPreviewOpen] =
+    useState(false);
   const [activeRequirementKey, setActiveRequirementKey] = useState<string>();
   const detailPaneRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -2072,6 +2152,19 @@ export function App(): React.JSX.Element {
         ? await refreshProjectCollection()
         : await scanProjectCollection();
       if (applyIndex(scanned, isCurrentPermissionRead())) {
+        if (restoreDraftCount > 0 && !draftStore.hasResolvedRestoredDrafts()) {
+          const current = new Map(
+            scanned.projects.flatMap((project) =>
+              project.requirements.map(
+                (requirement) => [requirement.assetKey, requirement] as const,
+              ),
+            ),
+          );
+          const restored = draftStore.resolveRestoredDrafts(current);
+          setStaleRestoredDraftKeys(restored.staleAssetKeys);
+          setRestoreDraftCount(restored.count);
+          setIsCheckingRestoredDrafts(false);
+        }
         setError(undefined);
         if (refresh) setImageRefreshVersion((version) => version + 1);
       }
@@ -2935,7 +3028,7 @@ export function App(): React.JSX.Element {
                     }
                   }
                 }}
-                placeholder="搜索需求"
+                placeholder="搜索需求、区块、项目或状态"
                 ref={searchInputRef}
                 type="search"
                 value={query}
@@ -3037,6 +3130,49 @@ export function App(): React.JSX.Element {
             </div>
           </header>
           <div className="requirement-list">
+            {restoreDraftCount > 0 && (
+              <section
+                aria-label="恢复的编辑草稿"
+                className="restored-drafts"
+                role="status"
+              >
+                <span>
+                  {isCheckingRestoredDrafts
+                    ? '正在检查上次未保存的草稿…'
+                    : `已恢复 ${restoreDraftCount} 项未保存草稿。`}
+                  {[...staleRestoredDraftKeys].length > 0 &&
+                    `其中 ${staleRestoredDraftKeys.size} 项对应的需求已更新，请核对后再保存。`}
+                </span>
+                {!isCheckingRestoredDrafts && (
+                  <button
+                    onClick={() => setIsRecoveredDraftPreviewOpen(true)}
+                    type="button"
+                  >
+                    查看草稿
+                  </button>
+                )}
+                {!isCheckingRestoredDrafts && (
+                  <button
+                    onClick={() => {
+                      draftStore.dismissRecoveredDrafts(false);
+                      setRestoreDraftCount(0);
+                    }}
+                    type="button"
+                  >
+                    保留草稿
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    draftStore.dismissRecoveredDrafts(true);
+                    setRestoreDraftCount(0);
+                  }}
+                  type="button"
+                >
+                  丢弃
+                </button>
+              </section>
+            )}
             {filteredRequirements.length > 0 ? (
               <div className="requirement-results">
                 {filteredRequirements.map((item) => (
@@ -3044,6 +3180,9 @@ export function App(): React.JSX.Element {
                     canEdit={canEdit}
                     draftStore={draftStore}
                     item={item}
+                    isRestoredDraftStale={staleRestoredDraftKeys.has(
+                      item.requirement.assetKey,
+                    )}
                     isStatusSaving={savingStatuses.has(
                       getRequirementKey(
                         item.projectName,
@@ -3128,6 +3267,12 @@ export function App(): React.JSX.Element {
           onVisualMove={moveVisual}
           startTitleEditing={isVisualTitleEditing}
         />
+        {isRecoveredDraftPreviewOpen && (
+          <RecoveredDraftDialog
+            drafts={draftStore.getRecoveredDrafts()}
+            onClose={() => setIsRecoveredDraftPreviewOpen(false)}
+          />
+        )}
         {isEditorUnlockOpen && (
           <EditorUnlockDialog
             onClose={() => setIsEditorUnlockOpen(false)}

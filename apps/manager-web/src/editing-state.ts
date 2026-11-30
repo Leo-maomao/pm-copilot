@@ -14,18 +14,120 @@ export type RequirementDraft = Readonly<{
   title?: TextDraft | undefined;
 }>;
 
+export type RecoveredRequirementDraft = Readonly<{
+  assetKey: string;
+  title: string;
+  content: string;
+}>;
+
 export const emptyRequirementDraft: RequirementDraft = { topics: {} };
 let nextDraftSessionId = 0;
+const draftStorageKey = 'pm-copilot:requirement-drafts:v1';
+
+function isLoadedRequirement(value: unknown): value is LoadedRequirement {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Partial<LoadedRequirement>;
+  return (
+    typeof candidate.assetKey === 'string' &&
+    typeof candidate.revision === 'string' &&
+    Boolean(candidate.document) &&
+    typeof candidate.document === 'object' &&
+    typeof candidate.document.id === 'string' &&
+    typeof candidate.document.title === 'string' &&
+    Array.isArray(candidate.document.sections)
+  );
+}
+
+function isTextDraft(value: unknown): value is TextDraft {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Partial<TextDraft>;
+  return (
+    typeof candidate.sessionId === 'string' &&
+    typeof candidate.content === 'string' &&
+    isLoadedRequirement(candidate.requirement)
+  );
+}
+
+function normalizeDrafts(
+  value: unknown,
+): Readonly<Record<string, RequirementDraft>> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([assetKey, rawDraft]) => {
+      if (!rawDraft || typeof rawDraft !== 'object') return [];
+      const candidate = rawDraft as Partial<RequirementDraft>;
+      const title = isTextDraft(candidate.title) ? candidate.title : undefined;
+      const topics =
+        candidate.topics &&
+        typeof candidate.topics === 'object' &&
+        !Array.isArray(candidate.topics)
+          ? Object.fromEntries(
+              Object.entries(candidate.topics).filter(([, topic]) =>
+                isTextDraft(topic),
+              ),
+            )
+          : {};
+      if (!title && Object.keys(topics).length === 0) return [];
+      return [[assetKey, { ...(title ? { title } : {}), topics }]];
+    }),
+  );
+}
+
+function readDrafts(): {
+  drafts: Readonly<Record<string, RequirementDraft>>;
+  recovered: boolean;
+} {
+  try {
+    const stored = sessionStorage.getItem(draftStorageKey);
+    if (!stored) return { drafts: {}, recovered: false };
+    const value: unknown = JSON.parse(stored);
+    if (!value || typeof value !== 'object' || !('drafts' in value))
+      return { drafts: {}, recovered: false };
+    const drafts = normalizeDrafts((value as { drafts?: unknown }).drafts);
+    return {
+      drafts: drafts as Readonly<Record<string, RequirementDraft>>,
+      recovered: Object.keys(drafts).length > 0,
+    };
+  } catch {
+    return { drafts: {}, recovered: false };
+  }
+}
 
 export function createDraftSessionId(): string {
   nextDraftSessionId += 1;
-  return String(nextDraftSessionId);
+  return `${Date.now().toString(36)}-${nextDraftSessionId.toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
 /** Drafts live for the page's lifetime, independently of filtered cards. */
 function createDraftStore() {
-  let drafts: Readonly<Record<string, RequirementDraft>> = {};
+  const restored = readDrafts();
+  let drafts = restored.drafts;
+  let hasRecoveredDrafts = restored.recovered;
+  let restoredDraftsResolved = !restored.recovered;
+  let storageAvailable = true;
+  let persistenceTimer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Map<string, Set<() => void>>();
+
+  function persistDrafts(): void {
+    if (!storageAvailable) return;
+    if (persistenceTimer !== undefined) clearTimeout(persistenceTimer);
+    persistenceTimer = setTimeout(() => {
+      persistenceTimer = undefined;
+      try {
+        if (Object.keys(drafts).length === 0)
+          sessionStorage.removeItem(draftStorageKey);
+        else
+          sessionStorage.setItem(draftStorageKey, JSON.stringify({ drafts }));
+      } catch {
+        storageAvailable = false;
+      }
+    }, 250);
+  }
+
+  function commit(next: Readonly<Record<string, RequirementDraft>>): void {
+    drafts = next;
+    persistDrafts();
+  }
 
   function notify(assetKey: string): void {
     listeners.get(assetKey)?.forEach((listener) => {
@@ -54,10 +156,74 @@ function createDraftStore() {
     );
   }
 
+  function getRecoveredDraftCount(): number {
+    return hasRecoveredDrafts ? Object.keys(drafts).length : 0;
+  }
+
+  function getRecoveredDrafts(): readonly RecoveredRequirementDraft[] {
+    if (!hasRecoveredDrafts) return [];
+    return Object.entries(drafts).map(([assetKey, draft]) => {
+      const firstDraft = draft.title ?? Object.values(draft.topics)[0];
+      return {
+        assetKey,
+        title: firstDraft?.requirement.document.title ?? '未命名需求',
+        content: [
+          ...(draft.title ? [`标题草稿\n${draft.title.content}`] : []),
+          ...Object.entries(draft.topics).map(([index, topic]) => {
+            const section = topic.requirement.document.sections[Number(index)];
+            const sectionTitle =
+              section?.description ?? `正文区块 ${Number(index) + 1}`;
+            return `${sectionTitle}\n${topic.content}`;
+          }),
+        ].join('\n\n'),
+      };
+    });
+  }
+
+  function resolveRestoredDrafts(
+    current: ReadonlyMap<string, LoadedRequirement>,
+  ): { count: number; staleAssetKeys: ReadonlySet<string> } {
+    if (restoredDraftsResolved) return { count: 0, staleAssetKeys: new Set() };
+    restoredDraftsResolved = true;
+    const staleAssetKeys = new Set<string>();
+    for (const [assetKey, draft] of Object.entries(drafts)) {
+      const baselines = [draft.title, ...Object.values(draft.topics)]
+        .filter((entry): entry is TextDraft => entry !== undefined)
+        .map((entry) => entry.requirement);
+      if (baselines.length === 0) {
+        staleAssetKeys.add(assetKey);
+        continue;
+      }
+      const latest = current.get(assetKey);
+      if (!latest) {
+        // Keep drafts for temporarily unavailable or deleted requirements.
+        // The user can still recover the text if the item becomes available.
+        staleAssetKeys.add(assetKey);
+        continue;
+      }
+      if (
+        baselines.some(
+          (requirement) =>
+            latest.revision !== requirement.revision ||
+            JSON.stringify(latest.document) !==
+              JSON.stringify(requirement.document),
+        )
+      )
+        staleAssetKeys.add(assetKey);
+    }
+    return { count: Object.keys(drafts).length, staleAssetKeys };
+  }
+
+  function dismissRecoveredDrafts(discard: boolean): void {
+    hasRecoveredDrafts = false;
+    if (discard) clearDrafts(Object.keys(drafts));
+    else persistDrafts();
+  }
+
   function clearDrafts(assetKeys: readonly string[]): void {
     const next = { ...drafts };
     for (const assetKey of assetKeys) delete next[assetKey];
-    drafts = next;
+    commit(next);
     assetKeys.forEach(notify);
   }
 
@@ -93,7 +259,7 @@ function createDraftStore() {
     const current = getDraft(assetKey);
     const next = update(current);
     if (next === current) return;
-    drafts = { ...drafts, [assetKey]: next };
+    commit({ ...drafts, [assetKey]: next });
     notify(assetKey);
   }
 
@@ -174,7 +340,7 @@ function createDraftStore() {
       };
       changedKeys.push(key, nextKey);
     }
-    drafts = next;
+    commit(next);
     changedKeys.forEach(notify);
   }
 
@@ -182,11 +348,29 @@ function createDraftStore() {
     subscribe,
     getDraft,
     hasDrafts,
+    getRecoveredDraftCount,
+    getRecoveredDrafts,
+    hasResolvedRestoredDrafts: () => restoredDraftsResolved,
+    resolveRestoredDrafts,
+    dismissRecoveredDrafts,
     clearDrafts,
     clearProjectDrafts,
     updateDraft,
     acknowledgeSave,
     renameProjectDrafts,
+    flush: () => {
+      if (persistenceTimer !== undefined) clearTimeout(persistenceTimer);
+      persistenceTimer = undefined;
+      if (!storageAvailable) return;
+      try {
+        if (Object.keys(drafts).length === 0)
+          sessionStorage.removeItem(draftStorageKey);
+        else
+          sessionStorage.setItem(draftStorageKey, JSON.stringify({ drafts }));
+      } catch {
+        storageAvailable = false;
+      }
+    },
   };
 }
 
@@ -196,6 +380,7 @@ export function useRequirementDrafts(): RequirementDraftStore {
   const [store] = useState(createDraftStore);
   useEffect(() => {
     function confirmReload(event: BeforeUnloadEvent): void {
+      store.flush();
       if (!store.hasDrafts()) return;
       event.preventDefault();
       event.returnValue = '';

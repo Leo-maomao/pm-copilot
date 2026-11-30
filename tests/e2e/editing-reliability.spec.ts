@@ -719,8 +719,11 @@ test('keeps the reload warning until drafts are cancelled', async ({
     const navigation = page.reload({ timeout: 2_000 }).catch(() => undefined);
     const dialog = await dialogPromise;
     expect(dialog.type()).toBe('beforeunload');
-    await dialog.dismiss();
+    await dialog.accept();
     await navigation;
+    await expect(
+      page.getByRole('status', { name: '恢复的编辑草稿' }),
+    ).toContainText('已恢复 1 项未保存草稿');
     await expect(card.getByLabel('需求正文')).toHaveValue('页面重载前提醒我。');
     await card.getByRole('button', { name: '取消', exact: true }).click();
     await page.reload();
@@ -728,6 +731,57 @@ test('keeps the reload warning until drafts are cancelled', async ({
   } finally {
     await remove(page, created.assetKey);
   }
+});
+
+test('shows recovered draft text when its requirement is missing from the index', async ({
+  page,
+}) => {
+  const requirement = {
+    assetKey: 'missing-project:missing-requirement',
+    revision: 'old-revision',
+    document: {
+      id: 'missing-requirement',
+      title: '暂时找不到的需求',
+      status: 'pending',
+      createdAt: '2026-11-30',
+      updatedAtTimestamp: 1,
+      sections: [{ description: '核心内容', images: [] }],
+    },
+  };
+  await page.addInitScript((draftRequirement) => {
+    sessionStorage.setItem(
+      'pm-copilot:requirement-drafts:v1',
+      JSON.stringify({
+        drafts: {
+          [draftRequirement.assetKey]: {
+            topics: {
+              0: {
+                sessionId: 'recovered-session',
+                content: '需求暂时不在索引里的用户草稿。',
+                requirement: draftRequirement,
+              },
+            },
+          },
+        },
+      }),
+    );
+  }, requirement);
+  await page.route('**/api/index', async (route) => {
+    const response = await route.fetch();
+    const index = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...index, projects: [] },
+    });
+  });
+  await page.goto('/');
+  const banner = page.getByRole('status', { name: '恢复的编辑草稿' });
+  await expect(banner).toContainText('已恢复 1 项未保存草稿');
+  await banner.getByRole('button', { name: '查看草稿' }).click();
+  const dialog = page.getByRole('dialog', { name: '恢复的编辑草稿' });
+  await expect(dialog).toContainText('暂时找不到的需求');
+  await expect(dialog).toContainText('需求暂时不在索引里的用户草稿。');
+  await expect(dialog).toContainText('missing-project:missing-requirement');
 });
 
 test('clears deleted requirement drafts only after a successful delete', async ({

@@ -122,8 +122,44 @@ h1 {
   background: rgb(13 25 26 / 62%);
   backdrop-filter: blur(5px);
   padding: 0;
+  isolation: isolate;
+}
+.editor-matrix-rain {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at center, rgb(8 28 22 / 38%), transparent 68%),
+    rgb(4 12 11 / 78%);
+  pointer-events: none;
+}
+.editor-matrix-column {
+  position: absolute;
+  top: -130%;
+  color: rgb(93 229 155 / 32%);
+  font:
+    16px / 1.35 "SFMono-Regular",
+    Consolas,
+    "Liberation Mono",
+    monospace;
+  letter-spacing: 4px;
+  white-space: pre;
+  text-shadow: 0 0 9px rgb(47 210 120 / 48%);
+  writing-mode: vertical-rl;
+  animation: editor-matrix-fall linear infinite;
+}
+@keyframes editor-matrix-fall {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(230vh);
+  }
 }
 .editor-unlock-form {
+  position: relative;
+  z-index: 1;
   display: grid;
   width: min(342px, calc(100vw - 32px));
   gap: 16px;
@@ -194,6 +230,11 @@ h1 {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .editor-matrix-column {
+    animation: none;
+    top: 0;
+    opacity: 0.35;
+  }
   .editor-unlock-dialog--error .editor-unlock-field {
     animation: none;
   }
@@ -224,6 +265,45 @@ h1 {
   margin: 0;
   color: #f0a79b;
   font-size: 12px;
+}
+.recovered-draft-dialog {
+  width: min(680px, calc(100vw - 32px));
+  max-height: min(80vh, 720px);
+  overflow: auto;
+  border: 1px solid #c9d5d0;
+  border-radius: 6px;
+  background: #fff;
+  padding: 20px;
+  color: #23363a;
+}
+.recovered-draft-dialog::backdrop {
+  background: rgb(12 24 25 / 46%);
+  backdrop-filter: blur(2px);
+}
+.recovered-draft-dialog > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.recovered-draft-dialog .recovered-draft-title,
+.recovered-draft-dialog .recovered-draft-requirement-title {
+  margin: 0;
+}
+.recovered-draft-dialog > section {
+  border-top: 1px solid #e4e9e6;
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.recovered-draft-dialog .recovered-draft-identifier {
+  color: #687c79;
+  font-size: 12px;
+}
+.recovered-draft-dialog pre {
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
 }
 h2 {
   color: #1d3345;

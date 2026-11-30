@@ -59,6 +59,7 @@ test('shows all unlock cells and selects an image for the chosen section on mobi
   const cells = page.locator('.editor-unlock-cell');
   await expect(cells).toHaveCount(4);
   const dialog = page.getByRole('dialog', { name: '进入编辑状态' });
+  await expect(dialog.locator('.editor-matrix-rain')).toBeVisible();
   const bounds = await cells.last().boundingBox();
   if (!bounds) throw new Error('Unlock cell is not visible');
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
