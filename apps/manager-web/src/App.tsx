@@ -805,6 +805,27 @@ function EditorUnlockDialog({
   const dialogRef = useModalDialog(true);
   const inputRef = useRef<HTMLInputElement>(null);
   const cellsRef = useRef<HTMLDivElement>(null);
+  const matrixDigits = useMemo(
+    () =>
+      Array.from({ length: 90 }, (_, index) => {
+        const hue = 105 + Math.floor(Math.random() * 75);
+        return {
+          id: index,
+          glyph: String(Math.floor(Math.random() * 10)),
+          left: `${Math.random() * 100}%`,
+          top: `${Math.random() * 100}%`,
+          delay: `${-Math.random() * 18}s`,
+          duration: `${5 + Math.random() * 18}s`,
+          opacity: 0.12 + Math.random() * 0.72,
+          fontSize: `${9 + Math.random() * 27}px`,
+          fontWeight: Math.random() > 0.7 ? 700 : 400,
+          color: `hsl(${hue} ${45 + Math.random() * 50}% ${32 + Math.random() * 55}%)`,
+          glow: `hsl(${hue} 90% 55% / ${0.1 + Math.random() * 0.65})`,
+          background: `hsl(${hue} 65% ${7 + Math.random() * 25}% / ${Math.random() * 0.3})`,
+        };
+      }),
+    [],
+  );
   const verificationTimer = useRef<number | undefined>(undefined);
   const lastAttemptedPasscode = useRef<string | undefined>(undefined);
 
@@ -830,14 +851,13 @@ function EditorUnlockDialog({
       lastAttemptedPasscode.current === candidate
     )
       return;
-    window.clearTimeout(verificationTimer.current);
     lastAttemptedPasscode.current = candidate;
     setIsSubmitting(true);
     setError(undefined);
     try {
       await unlockEditor(candidate);
-      await onUnlocked();
       onClose();
+      void onUnlocked();
     } catch (error) {
       const status =
         error instanceof RequirementRequestError ? error.status : undefined;
@@ -882,30 +902,24 @@ function EditorUnlockDialog({
       }}
     >
       <div aria-hidden="true" className="editor-matrix-rain">
-        {[
-          '01ﾊﾐﾋｰｳｼﾅﾓﾆｻﾜﾂ',
-          'ﾐｶﾘｨｰｳ01ｼﾄﾆﾎﾍ',
-          'ｼﾅﾆﾊ01ﾐﾘｳﾂｵ',
-          'ﾎﾓﾆｳｼ01ﾍｻﾐ',
-          '01ﾂｷﾆﾐｶｵｼﾅ',
-          'ﾍｻﾜ01ﾓﾘﾊｳｼ',
-          'ﾆｼﾄﾐ01ｶﾊﾓ',
-          'ｳ01ﾘﾅｻﾎﾍﾐ',
-          'ﾂﾐﾆｼ01ﾜｶﾎ',
-          'ｶﾊﾓｼﾅ01ﾘｳ',
-          '01ﾍｳｼﾐﾆﾂｻ',
-          'ﾘﾓ01ﾊｼﾅｶﾎ',
-        ].map((glyphs, index) => (
+        {matrixDigits.map((digit) => (
           <span
-            className="editor-matrix-column"
-            key={glyphs}
+            className="editor-matrix-digit"
+            key={digit.id}
             style={{
-              left: `${(index / 12) * 100}%`,
-              animationDelay: `${-index * 0.71}s`,
-              animationDuration: `${7 + (index % 5) * 1.4}s`,
+              left: digit.left,
+              top: digit.top,
+              opacity: digit.opacity,
+              animationDelay: digit.delay,
+              animationDuration: digit.duration,
+              fontSize: digit.fontSize,
+              fontWeight: digit.fontWeight,
+              color: digit.color,
+              textShadow: `0 0 8px ${digit.glow}`,
+              backgroundColor: digit.background,
             }}
           >
-            {`${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}\n${glyphs}`}
+            {digit.glyph}
           </span>
         ))}
       </div>
@@ -953,14 +967,9 @@ function EditorUnlockDialog({
               lastAttemptedPasscode.current = undefined;
               window.clearTimeout(verificationTimer.current);
               if (nextPasscode) {
-                const delay =
-                  (event.nativeEvent as InputEvent).inputType ===
-                  'insertFromPaste'
-                    ? 180
-                    : 900;
                 verificationTimer.current = window.setTimeout(
                   () => void verify(nextPasscode),
-                  delay,
+                  900,
                 );
               }
             }}
@@ -3208,8 +3217,8 @@ export function App(): React.JSX.Element {
             onClose={() => setIsEditorUnlockOpen(false)}
             onUnlocked={async () => {
               setCanEdit(true);
-              await loadScan();
               setStatusErrors({});
+              void loadScan();
             }}
           />
         )}

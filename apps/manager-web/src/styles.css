@@ -136,27 +136,28 @@ h1 {
     rgb(4 12 11 / 78%);
   pointer-events: none;
 }
-.editor-matrix-column {
+.editor-matrix-digit {
   position: absolute;
-  top: -130%;
+  display: block;
+  min-width: 0.55em;
+  padding: 1px 2px;
+  border-radius: 2px;
   color: rgb(93 229 155 / 32%);
   font:
-    16px / 1.35 "SFMono-Regular",
+    15px / 1 "SFMono-Regular",
     Consolas,
     "Liberation Mono",
     monospace;
-  letter-spacing: 4px;
-  white-space: pre;
   text-shadow: 0 0 9px rgb(47 210 120 / 48%);
-  writing-mode: vertical-rl;
-  animation: editor-matrix-fall linear infinite;
+  text-align: center;
+  animation: editor-matrix-drift linear infinite;
 }
-@keyframes editor-matrix-fall {
+@keyframes editor-matrix-drift {
   from {
-    transform: translateY(0);
+    transform: translate3d(-10px, 16px, 0);
   }
   to {
-    transform: translateY(230vh);
+    transform: translate3d(24px, -20px, 0);
   }
 }
 .editor-unlock-form {
@@ -183,9 +184,10 @@ h1 {
 }
 .editor-unlock-cell {
   display: grid;
-  flex: 0 1 76px;
+  flex: 0 0 clamp(48px, 12vw, 68px);
   min-width: 0;
-  height: 68px;
+  aspect-ratio: 1;
+  height: auto;
   place-items: center;
   border: 1px solid rgb(170 239 208 / 42%);
   border-radius: 3px;
@@ -250,9 +252,8 @@ h1 {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .editor-matrix-column {
+  .editor-matrix-digit {
     animation: none;
-    top: 0;
     opacity: 0.35;
   }
   .editor-unlock-dialog--error .editor-unlock-field {

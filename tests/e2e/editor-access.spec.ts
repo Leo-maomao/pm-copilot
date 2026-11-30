@@ -34,6 +34,42 @@ test('ignores an older permission snapshot after unlocking', async ({
   );
 });
 
+test('closes the unlock dialog before the refreshed index finishes loading', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: '刷新扫描' })).toBeEnabled();
+
+  let release: (() => void) | undefined;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let unlockSucceeded = false;
+  page.on('response', (response) => {
+    if (
+      response.url().includes('/api/edit-session') &&
+      response.request().method() === 'POST' &&
+      response.ok()
+    ) {
+      unlockSucceeded = true;
+    }
+  });
+  await page.route('**/api/index', async (route) => {
+    const response = await route.fetch();
+    if (unlockSucceeded) await pending;
+    await route.fulfill({ response });
+  });
+
+  await page.getByRole('button', { name: '只读 · 解锁' }).click();
+  const dialog = page.getByRole('dialog', { name: '进入编辑状态' });
+  await page.getByLabel('编辑口令').fill('9527');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '只读 · 解锁' })).toHaveCount(
+    0,
+  );
+  release?.();
+});
+
 test('distinguishes an incorrect passcode from a temporary lockout', async ({
   page,
 }) => {
@@ -56,6 +92,23 @@ test('distinguishes an incorrect passcode from a temporary lockout', async ({
   await expect(page.getByRole('alert')).toHaveText(
     '尝试次数过多，请稍后重试。',
   );
+});
+
+test('verifies the passcode once after typing pauses', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await page.getByRole('button', { name: '只读 · 解锁' }).click();
+  let attempts = 0;
+  await page.route('**/api/edit-session', async (route) => {
+    attempts += 1;
+    await route.fulfill({ status: 401, json: { error: 'Invalid passcode.' } });
+  });
+
+  await page.getByLabel('编辑口令').fill('wrong');
+  expect(attempts).toBe(0);
+  await page.clock.fastForward(900);
+  await expect(page.getByRole('alert')).toHaveText('口令错误，请重新输入。');
+  expect(attempts).toBe(1);
 });
 
 test('shows editing access and reports an expired session beside the status', async ({
