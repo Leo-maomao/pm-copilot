@@ -612,7 +612,7 @@ function splitRequirementTopics(
     current.push(line);
   }
   if (current.length > 0 || groups.length === 0) groups.push(current);
-  return groups.map((group, index) => {
+  return groups.map((group) => {
     const content = group.join('\n').trim();
     const firstContentLine = group.find((line) => line.trim().length > 0);
     const heading = firstContentLine
@@ -620,7 +620,7 @@ function splitRequirementTopics(
       : undefined;
     return {
       content,
-      label: heading?.[1]?.trim() || `子需求 ${index + 1}`,
+      label: heading?.[1]?.trim() ?? '',
     };
   });
 }
@@ -699,6 +699,8 @@ function RequirementBody({
   const sectionTopicLabel = isChild
     ? sectionLabel
     : topics[0]?.label || sectionLabel;
+  const showSectionHeader =
+    isChild && (Boolean(sectionLabel) || topics.length === 1);
   const renderedTopics = useMemo(() => {
     const topicHeadingLabels = [
       sectionLabel,
@@ -748,18 +750,26 @@ function RequirementBody({
         </section>
       )}
       <div className="requirement-body-text">
-        {isChild && (
+        {showSectionHeader && (
           <header className="requirement-section-header">
-            <h3>{sectionLabel}</h3>
+            {sectionLabel && <h3>{sectionLabel}</h3>}
             {topics.length === 1 &&
               (topicEditing(0)
                 ? topicActions(0)
                 : onEditTopic && (
                     <button
-                      aria-label={`编辑${sectionTopicLabel}`}
+                      aria-label={
+                        sectionTopicLabel
+                          ? `编辑${sectionTopicLabel}`
+                          : '编辑内容'
+                      }
                       className="edit-section-body"
                       onClick={() => onEditTopic(0)}
-                      title={`编辑${sectionTopicLabel}`}
+                      title={
+                        sectionTopicLabel
+                          ? `编辑${sectionTopicLabel}`
+                          : '编辑内容'
+                      }
                       type="button"
                     >
                       <Pencil aria-hidden="true" size={14} />
@@ -799,7 +809,7 @@ function RequirementBody({
                 {isEditing ? (
                   <div className="requirement-body-editor-shell">
                     <textarea
-                      aria-label={`需求正文：${isChild ? sectionLabel : topic.label}`}
+                      aria-label={`需求正文：${isChild ? sectionLabel || topic.label || '内容' : topic.label}`}
                       className="requirement-body-editor"
                       onChange={(event) =>
                         onTopicDraftChange(index, event.target.value)
@@ -2100,7 +2110,7 @@ function RequirementCard({
             }
             onPreview={onPreview}
             requirement={item.requirement}
-            sectionLabel={section.title.trim() || `子需求 ${index + 1}`}
+            sectionLabel={section.title.trim()}
             topicActions={(topicIndex) => topicActions(index, topicIndex)}
             topicDraft={(topicIndex) =>
               topicDrafts[getTopicKey(index, topicIndex)]

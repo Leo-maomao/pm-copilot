@@ -221,11 +221,21 @@ test('saves and cancels each child section independently', async ({ page }) => {
       .locator('.requirement-card')
       .filter({ hasText: '分区正文编辑用例' });
     await expect(card.locator('.requirement-body--child')).toHaveCount(2);
+    await expect(card).not.toContainText('子需求 1');
+    await expect(card).not.toContainText('子需求 2');
 
-    await card.getByRole('button', { name: '编辑子需求 1' }).click();
+    await card
+      .locator('.requirement-body--child')
+      .nth(0)
+      .getByRole('button', { name: '编辑内容' })
+      .click();
     await card.getByLabel('需求正文').fill('第一个子需求的未保存草稿。');
 
-    await card.getByRole('button', { name: '编辑图示 1' }).click();
+    await card
+      .locator('.requirement-body--child')
+      .nth(1)
+      .getByRole('button', { name: '编辑图示 1' })
+      .click();
     await card.getByLabel('需求正文').nth(1).fill('第二个子需求已保存。');
     await card
       .locator('.requirement-body--child')
