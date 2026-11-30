@@ -447,6 +447,7 @@ function contentSections(
   existingImages,
   requireImageMapping,
   allowImages,
+  validateDescriptions = true,
 ) {
   if (!Array.isArray(input) || !input.length)
     error('sections must not be empty.');
@@ -454,10 +455,11 @@ function contentSections(
     if (!section || typeof section !== 'object')
       error(`sections[${index}] is invalid.`);
     const title = typeof section.title === 'string' ? section.title.trim() : '';
-    const description = text(
-      section.description,
-      `sections[${index}].description`,
-    );
+    if (typeof section.description !== 'string')
+      error(`sections[${index}].description must be a string.`);
+    const description = validateDescriptions
+      ? text(section.description, `sections[${index}].description`)
+      : section.description.trim();
     const paths = section.image_paths ?? [];
     if (
       !Array.isArray(paths) ||
@@ -484,12 +486,17 @@ function contentSections(
           '需求图示'),
     })),
   }));
-  core.validateRequirementSections(mapped, {
-    allowImages,
-    ...(requireImageMapping
-      ? { expectedImagePaths: existingImages.map((image) => image.path) }
-      : {}),
-  });
+  core.validateRequirementSections(
+    validateDescriptions
+      ? mapped
+      : mapped.map((section) => ({ ...section, description: '' })),
+    {
+      allowImages,
+      ...(requireImageMapping
+        ? { expectedImagePaths: existingImages.map((image) => image.path) }
+        : {}),
+    },
+  );
   return mapped;
 }
 
@@ -632,6 +639,7 @@ async function updateContent(args, repositoryRoot) {
       target.document.sections.flatMap((section) => section.images),
       true,
       true,
+      false,
     ),
   };
   await library.writeAtomic(

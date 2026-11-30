@@ -1340,13 +1340,15 @@ details:not([open]) > summary svg {
 }
 .requirement-title-editor {
   display: flex;
+  flex: 1 1 auto;
   min-width: 0;
   align-items: center;
   gap: 8px;
 }
 .requirement-title-input {
   width: min(100%, 560px);
-  min-width: 180px;
+  min-width: 0;
+  flex: 1 1 180px;
   height: 34px;
   border: 1px solid #71a08f;
   border-radius: 4px;

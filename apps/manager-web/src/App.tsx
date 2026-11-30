@@ -416,6 +416,25 @@ type RequirementTopic = Readonly<{
   label: string;
 }>;
 
+const sectionTopicsCache = new WeakMap<
+  RequirementSection,
+  readonly RequirementTopic[]
+>();
+const renderedTopicsCache = new WeakMap<
+  readonly RequirementTopic[],
+  Readonly<{ sectionLabel: string; html: readonly string[] }>
+>();
+
+function readSectionTopics(
+  section: RequirementSection,
+): readonly RequirementTopic[] {
+  const cached = sectionTopicsCache.get(section);
+  if (cached) return cached;
+  const topics = splitRequirementTopics(section.description);
+  sectionTopicsCache.set(section, topics);
+  return topics;
+}
+
 function splitRequirementTopics(
   description: string,
 ): readonly RequirementTopic[] {
@@ -531,11 +550,13 @@ function RequirementBody({
   const showSectionHeader =
     isChild && (Boolean(sectionLabel) || showUntitledSectionActions);
   const renderedTopics = useMemo(() => {
+    const cached = renderedTopicsCache.get(topics);
+    if (cached?.sectionLabel === sectionLabel) return cached.html;
     const topicHeadingLabels = [
       sectionLabel,
       ...topics.map((topic) => topic.label),
     ];
-    return topics.map((topic) => {
+    const html = topics.map((topic) => {
       const content = stripTopicHeading(topic.content, topicHeadingLabels);
       return DOMPurify.sanitize(
         marked.parse(content || '待补充需求内容。', {
@@ -543,6 +564,8 @@ function RequirementBody({
         }),
       );
     });
+    renderedTopicsCache.set(topics, { sectionLabel, html });
+    return html;
   }, [sectionLabel, topics]);
 
   return (
@@ -1248,10 +1271,7 @@ function RequirementCard({
   const hasChildSections = bodyDocument.sections.length > 1;
   const cardId = getRequirementCardId(item.projectName, document.id);
   const sectionTopics = useMemo(
-    () =>
-      bodyDocument.sections.map((section) =>
-        splitRequirementTopics(section.description),
-      ),
+    () => bodyDocument.sections.map(readSectionTopics),
     [bodyDocument.sections],
   );
 
@@ -1656,7 +1676,8 @@ export function App(): React.JSX.Element {
   const [requirementLink] = useState(readRequirementLink);
   const { projects, canEdit, lanOrigins, isIndexLoaded, applyIndex } =
     useLibraryIndex();
-  const { drafts, updateDraft, acknowledgeSave } = useRequirementDrafts();
+  const { drafts, updateDraft, acknowledgeSave, renameProjectDrafts } =
+    useRequirementDrafts();
   const [activeProjectName, setActiveProjectName] = useState(
     requirementLink?.projectName ?? persistedView.activeProjectName,
   );
@@ -1836,6 +1857,19 @@ export function App(): React.JSX.Element {
             }),
           ),
         },
+        item.requirement.document.sections.every((original, sectionIndex) => {
+          const updated = descriptions[sectionIndex];
+          if (updated === undefined) return false;
+          const previousTopics = readSectionTopics(original);
+          const nextTopics = splitRequirementTopics(updated);
+          return (
+            previousTopics.length === nextTopics.length &&
+            previousTopics.every(
+              (topic, topicIndex) =>
+                topic.label === nextTopics[topicIndex]?.label,
+            )
+          );
+        }),
       );
       if (!acknowledged) throw new RequirementConflictError();
       setError(undefined);
@@ -2025,6 +2059,7 @@ export function App(): React.JSX.Element {
     if (!project) return;
     try {
       const scanned = await renameProject(project.projectName, nextProjectName);
+      renameProjectDrafts(project.projectName, nextProjectName);
       applyIndex(scanned);
       setActiveProjectName(nextProjectName);
       setCollapsedProjects((current) => {

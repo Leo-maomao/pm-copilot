@@ -119,6 +119,161 @@ test('opens body and title editors when secure-context randomUUID is unavailable
   }
 });
 
+test('retains and saves body and title drafts after renaming their project', async ({
+  page,
+}) => {
+  await unlock(page);
+  const originalName = 'draft-rename-project';
+  const renamed = 'draft-renamed-project';
+  const otherProjectName = `${originalName}:related`;
+  expect(
+    (
+      await page.request.post('/api/projects', {
+        data: { projectName: originalName },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  let currentName = originalName;
+  try {
+    expect(
+      (
+        await page.request.post('/api/projects', {
+          data: { projectName: otherProjectName },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    const otherResponse = await page.request.post('/api/requirements', {
+      data: { projectName: otherProjectName, title: '另一项目草稿' },
+    });
+    expect(otherResponse.status()).toBe(201);
+    const { created: otherCreated } = await otherResponse.json();
+    const response = await page.request.post('/api/requirements', {
+      data: { projectName: originalName, title: '改名中的草稿' },
+    });
+    expect(response.status()).toBe(201);
+    const { created } = await response.json();
+    await page.goto(
+      `/r/${encodeURIComponent(otherProjectName)}/${otherCreated.id}`,
+    );
+    const otherCard = page.locator(
+      `[data-requirement-key="${otherProjectName}:${otherCreated.id}"]`,
+    );
+    await otherCard.getByTitle('编辑正文').click();
+    await otherCard.getByLabel('需求正文').fill('另一项目的未保存正文。');
+    await page.getByRole('button', { name: /^改名中的草稿 / }).click();
+    const originalCard = page.locator(
+      `[data-requirement-key="${originalName}:${created.id}"]`,
+    );
+    await originalCard.getByTitle('编辑正文').click();
+    await originalCard.getByLabel('需求正文').fill('项目改名后保存的正文。');
+    await originalCard.getByTitle('编辑需求标题').click();
+    await originalCard.getByLabel('需求标题').fill('项目改名后保存的标题');
+    await page
+      .getByRole('button', {
+        name: `${originalName} 更多操作`,
+        exact: true,
+      })
+      .click();
+    await page.getByRole('menuitem', { name: '重命名', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '重命名项目' });
+    await dialog.getByLabel('项目名称').fill(renamed);
+    await dialog.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    currentName = renamed;
+    const card = page.locator(
+      `[data-requirement-key="${renamed}:${created.id}"]`,
+    );
+    await expect(card.getByLabel('需求正文')).toHaveValue(
+      '项目改名后保存的正文。',
+    );
+    await expect(card.getByLabel('需求标题')).toHaveValue(
+      '项目改名后保存的标题',
+    );
+    await card
+      .locator('.requirement-title-actions')
+      .getByRole('button', {
+        name: '保存',
+        exact: true,
+      })
+      .click();
+    await expect(card.getByLabel('需求标题', { exact: true })).toHaveCount(0);
+    await card
+      .locator('.body-editor-actions')
+      .getByRole('button', {
+        name: '保存',
+        exact: true,
+      })
+      .click();
+    await expect(card.getByLabel('需求正文')).toHaveCount(0);
+    const index = await (await page.request.get('/api/index')).json();
+    const saved = index.projects.find(
+      (project: { projectName: string }) => project.projectName === renamed,
+    ).requirements[0].document;
+    expect(saved.title).toBe('项目改名后保存的标题');
+    expect(saved.sections[0].description).toContain('项目改名后保存的正文。');
+    await page.getByRole('button', { name: /^另一项目草稿 / }).click();
+    await expect(otherCard.getByLabel('需求正文')).toHaveValue(
+      '另一项目的未保存正文。',
+    );
+  } finally {
+    expect(
+      (await page.request.delete(`/api/projects/${currentName}`)).ok(),
+    ).toBeTruthy();
+    expect(
+      (
+        await page.request.delete(
+          `/api/projects/${encodeURIComponent(otherProjectName)}`,
+        )
+      ).ok(),
+    ).toBeTruthy();
+  }
+});
+
+test('retains another topic draft when saving removes a preceding topic', async ({
+  page,
+}) => {
+  await unlock(page);
+  const created = await create(page, '主题位移草稿');
+  try {
+    expect(
+      (
+        await page.request.put(
+          `/api/requirements/${encodeURIComponent(created.assetKey)}`,
+          {
+            data: {
+              sections: [
+                { description: '### A\n\nOriginal A\n\n### B\n\nOriginal B' },
+              ],
+            },
+          },
+        )
+      ).ok(),
+    ).toBeTruthy();
+    await page.goto(created.path);
+    const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
+    await card.getByRole('button', { name: /编辑.*A$/ }).click();
+    await card.getByRole('button', { name: /编辑.*B$/ }).click();
+    await card.getByLabel(/^需求正文：.*B$/).fill('### B\n\nUnsaved B');
+    await card.getByLabel(/^需求正文：.*A$/).fill('');
+    await card
+      .getByRole('button', { name: '保存', exact: true })
+      .first()
+      .click();
+    await expect(card.getByLabel(/^需求正文：.*A$/)).toHaveCount(0);
+    await expect(card.getByLabel(/^需求正文：.*B$/)).toHaveValue(
+      '### B\n\nUnsaved B',
+    );
+    await expect(card.getByRole('status')).toContainText('保留编辑前');
+    await card.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('草稿已保留');
+    await expect(card.getByLabel(/^需求正文：.*B$/)).toHaveValue(
+      '### B\n\nUnsaved B',
+    );
+  } finally {
+    await remove(page, created.assetKey);
+  }
+});
+
 test('retains a stale body draft after another window inserts a section', async ({
   page,
   context,

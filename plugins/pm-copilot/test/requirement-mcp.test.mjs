@@ -284,6 +284,65 @@ test('updates content without changing the status, timeline, or image paths', as
   assert.match(markdown, /^updatedAt: 2026-09-02T00:00:00.000Z$/m);
 });
 
+test('updates legacy requirements without rewriting untouched headings or empty sections', async (t) => {
+  const { configPath, libraryRoot, projectRoot } = await fixture(t);
+  const directory = join(libraryRoot, 'requirements', 'SeaFlow', 'legacy');
+  await mkdir(directory, { recursive: true });
+  const filename = join(directory, 'requirement.md');
+  const legacySection =
+    '## Old\r\n\r\n#### Old format heading\r\n\r\n7. Keep numbering.\r\n\r\n';
+  const original = `---\r\nid: legacy\r\ntitle: Legacy\r\nstatus: scheduled\r\ncreatedAt: 2026-09-01T00:00:00.000Z\r\nupdatedAt: 2026-09-02T00:00:00.000Z\r\n---\r\n\r\n${legacySection}## Modern\r\n\r\nBody.\r\n\r\n##\r\n`;
+  await writeFile(filename, original);
+  const mcp = startMcp(configPath);
+  t.after(() => mcp.stop());
+  const target = { project_root: projectRoot, requirement_id: 'legacy' };
+  async function inspect() {
+    const result = await mcp.call('inspect_project_requirements', {
+      project_root: projectRoot,
+    });
+    assert.equal(result.ok, true, result.error);
+    return result.requirements.find((item) => item.id === 'legacy');
+  }
+  const current = await inspect();
+  assert.equal(current.sections[2].description, '');
+  const renamed = await mcp.call('update_requirement_content', {
+    ...target,
+    title: 'New title',
+    expected_revision: current.revision,
+    sections: current.sections,
+  });
+  assert.equal(renamed.ok, true, renamed.error);
+  assert.equal(
+    await readFile(filename, 'utf8'),
+    original.replace('title: Legacy', 'title: "New title"'),
+  );
+  const renamedDocument = await inspect();
+  const updated = await mcp.call('update_requirement_content', {
+    ...target,
+    expected_revision: renamedDocument.revision,
+    sections: renamedDocument.sections.map((item, index) =>
+      index === 1 ? { ...item, description: 'Updated body.' } : item,
+    ),
+  });
+  assert.equal(updated.ok, true, updated.error);
+  const saved = await readFile(filename, 'utf8');
+  assert.ok(saved.includes(legacySection));
+  assert.equal((await inspect()).sections[1].description, 'Updated body.');
+  const editedDocument = await inspect();
+  const invalid = await mcp.call('update_requirement_content', {
+    ...target,
+    expected_revision: editedDocument.revision,
+    sections: editedDocument.sections.map((item, index) =>
+      index === 0
+        ? { ...item, description: '#### Newly edited heading' }
+        : item,
+    ),
+  });
+  assert.equal(invalid.ok, false);
+  assert.match(invalid.error, /level-three Markdown headings/);
+  assert.equal(await readFile(filename, 'utf8'), saved);
+});
+
 test('rejects missing configuration and duplicate requirement targets', async (t) => {
   const { configPath, libraryRoot, projectRoot } = await fixture(t);
   const missing = startMcp(join(libraryRoot, 'missing.json'));

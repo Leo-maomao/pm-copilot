@@ -56,6 +56,7 @@ export function useRequirementDrafts() {
     previous: LoadedRequirement,
     saved: LoadedRequirement,
     expected: RequirementDocument,
+    rebaseTopics = true,
   ): boolean {
     const actual = saved.document;
     if (
@@ -75,7 +76,7 @@ export function useRequirementDrafts() {
       topics: Object.fromEntries(
         Object.entries(current.topics).map(([key, topic]) => [
           key,
-          topic.requirement.revision === previous.revision
+          topic.requirement.revision === previous.revision && rebaseTopics
             ? { ...topic, requirement: saved }
             : topic,
         ]),
@@ -84,5 +85,42 @@ export function useRequirementDrafts() {
     return true;
   }
 
-  return { drafts, updateDraft, acknowledgeSave };
+  function renameProjectDrafts(previousName: string, nextName: string): void {
+    setDrafts((current) => {
+      const next = { ...current };
+      function relocate(draft: TextDraft): TextDraft {
+        return {
+          ...draft,
+          requirement: {
+            ...draft.requirement,
+            assetKey: `${nextName}:${draft.requirement.document.id}`,
+          },
+        };
+      }
+      for (const [key, draft] of Object.entries(current)) {
+        const requirement =
+          draft.title?.requirement ??
+          Object.values(draft.topics)[0]?.requirement;
+        if (
+          !requirement ||
+          key !== `${previousName}:${requirement.document.id}`
+        )
+          continue;
+        delete next[key];
+        next[`${nextName}:${requirement.document.id}`] = {
+          ...draft,
+          ...(draft.title ? { title: relocate(draft.title) } : {}),
+          topics: Object.fromEntries(
+            Object.entries(draft.topics).map(([topicKey, topic]) => [
+              topicKey,
+              relocate(topic),
+            ]),
+          ),
+        };
+      }
+      return next;
+    });
+  }
+
+  return { drafts, updateDraft, acknowledgeSave, renameProjectDrafts };
 }

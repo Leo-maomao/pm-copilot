@@ -26,9 +26,9 @@
 
 ## 发布验证和恢复
 
-修改 MCP 或 Skill 行为时同步升级 `.codex-plugin/plugin.json` 的版本。`0.2.1` 的上一已验证版本为 `0.2.0`（仓库提交 `d120f4b`）。隔离 `CODEX_HOME` 已演练通过官方 CLI 安装该版本、验证工具初始化，再安装 `0.2.1` 并再次初始化。更早的 `0.1.0+codex.20260928131133` 曾出现同版本本机缓存漂移。恢复时从对应仓库提交生成产物，使用官方安装流程并核对内容。
+修改 MCP 或 Skill 行为时同步升级 `.codex-plugin/plugin.json` 的版本。`0.2.2` 的上一已验证版本为 `0.2.1`（仓库提交 `16fa2aa`）。隔离 `CODEX_HOME` 已演练通过官方 CLI 安装该版本、验证工具初始化，再安装 `0.2.2` 并再次初始化。更早的 `0.1.0+codex.20260928131133` 曾出现同版本本机缓存漂移。恢复时从对应仓库提交生成产物，使用官方安装流程并核对内容。
 
-构建后运行 `node scripts/verify-plugin-release.mjs`。脚本建立隔离的 `CODEX_HOME`，通过官方 `codex plugin marketplace add` 和 `codex plugin add` 安装实际插件，再验证工具加载、多个无标题区块往返、自定义库双向工作流和备份还原。备份包含 Markdown 与图示，排除编辑会话及临时锁文件。脚本清理隔离环境，输出对应版本及验证结果。
+构建后运行 `node scripts/verify-plugin-release.mjs`。脚本建立隔离的 `CODEX_HOME`，通过官方 `codex plugin marketplace add` 和 `codex plugin add` 安装实际插件，再验证工具加载、多个无标题区块往返、旧格式正文和空区块更新、自定义库双向工作流和备份还原。备份包含 Markdown、图示与项目映射，排除编辑会话及临时锁文件。脚本清理隔离环境，输出对应版本及验证结果。
 
 本机插件更新需通过所配置 marketplace 的安装流程完成，更新后重新加载插件工具。只读诊断输出 `matches` 时才确认缓存与当前仓库一致。隔离产物验证证明该发布可安装和运行，当前会话工具仍以实际加载的版本为准。
 
@@ -38,6 +38,6 @@
 
 `inspect_project_requirements` 返回每条需求的 SHA-256 `revision`。补全和更新时，将该值原样放入可选的 `expected_revision`。旧版工具调用省略参数时继续兼容，新版 Skill 始终传回读取值。管理器和 MCP 共用需求库跨进程锁，持锁后重新读取目标和核对修订。冲突时停止旧稿写入，刷新并核对内容，避免自动重试覆盖。
 
-`0.2.1` 使用共享结构校验和保真 Markdown 更新。正文中的围栏示例保留原文，实际图示只能通过 `image_paths` 明确归属。状态、创建日期与更新日期继续遵循原有时间规则。
+`0.2.2` 使用共享结构校验和保真 Markdown 更新。更新现有需求时仅校验实际修改的正文，兼容未编辑的旧格式正文与空区块；创建和补全继续完整校验正文。正文中的围栏示例保留原文，实际图示只能通过 `image_paths` 明确归属。状态、创建日期与更新日期继续遵循原有时间规则。
 
 `PM_COPILOT_VERIFY_PLUGIN_PATH=/absolute/installed/plugin node scripts/verify-plugin-release.mjs` 可额外验证指定的本机安装产物，包括与管理器同时保存的冲突处理。脚本不更新指定插件内容。

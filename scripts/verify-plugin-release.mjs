@@ -148,6 +148,30 @@ try {
     requirement_id: 'text-sections',
     sections: sections.map((section) => ({ ...section, image_paths: [] })),
   });
+  const textFilename = join(
+    libraryRoot,
+    'release-project',
+    'text-sections',
+    'requirement.md',
+  );
+  const textMarkdown = await readFile(textFilename, 'utf8');
+  const legacyMarkdown = `${textMarkdown.replace('第一个纯文本子需求。', '#### 旧格式标题\n\n7. 保留旧编号。')}\n\n##\n`;
+  await writeFile(textFilename, legacyMarkdown);
+  const legacy = await call('inspect_project_requirements', {
+    project_root: projectRoot,
+  });
+  await call('update_requirement_content', {
+    project_root: projectRoot,
+    requirement_id: 'text-sections',
+    title: '兼容旧正文',
+    expected_revision: legacy.requirements[0].revision,
+    sections: legacy.requirements[0].sections,
+  });
+  assert.equal(
+    await readFile(textFilename, 'utf8'),
+    legacyMarkdown.replace('title: "安装产物往返"', 'title: "兼容旧正文"'),
+  );
+  await writeFile(textFilename, textMarkdown);
   const serverPort = await freePort();
   const baseUrl = `http://127.0.0.1:${serverPort}`;
   const server = spawn(
@@ -296,7 +320,7 @@ try {
   assert.equal(restored.requirements.length, 2);
   assert.equal(await readFile(mappingPath, 'utf8'), mapping);
   process.stdout.write(
-    `${JSON.stringify({ installedVersion: artifactVersion, toolLoading: 'passed', untitledSections: 'passed', customLibraryBothDirections: 'passed', managerMcpConcurrency: 'passed', backupRestore: 'passed', previousUsableVersion: '0.2.0', previousRepositoryCommit: 'd120f4b' }, null, 2)}\n`,
+    `${JSON.stringify({ installedVersion: artifactVersion, toolLoading: 'passed', untitledSections: 'passed', legacyUpdate: 'passed', customLibraryBothDirections: 'passed', managerMcpConcurrency: 'passed', backupRestore: 'passed', previousUsableVersion: '0.2.1', previousRepositoryCommit: '16fa2aa' }, null, 2)}\n`,
   );
 } finally {
   await Promise.all(
