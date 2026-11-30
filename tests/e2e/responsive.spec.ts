@@ -86,3 +86,21 @@ test('shows all unlock cells and selects an image for the chosen section on mobi
     editor.locator('.visual-group').first().getByRole('img'),
   ).toHaveCount(0);
 });
+
+test('keeps the unlock controls inside a short viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 360 });
+  await page.goto('/');
+  await page.getByRole('button', { name: '只读 · 解锁' }).click();
+  const dialog = page.getByRole('dialog', { name: '进入编辑状态' });
+  const input = dialog.getByLabel('编辑口令');
+  const submit = dialog.getByRole('button', { name: '解锁' });
+  for (const control of [input, submit]) {
+    const bounds = await control.boundingBox();
+    if (!bounds) throw new Error('Unlock control is not visible');
+    expect(bounds.y).toBeGreaterThanOrEqual(0);
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(360);
+  }
+  await input.fill('9527');
+  await submit.click();
+  await expect(dialog).toHaveCount(0);
+});

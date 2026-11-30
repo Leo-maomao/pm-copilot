@@ -239,6 +239,19 @@ h1 {
     animation: none;
   }
 }
+@media (max-height: 480px) {
+  .editor-unlock-cell {
+    height: 64px;
+  }
+  .editor-unlock-form {
+    gap: 10px;
+  }
+}
+@supports (height: 100dvh) {
+  .editor-unlock-dialog {
+    height: 100dvh;
+  }
+}
 .editor-unlock-form button:focus-visible {
   outline: 2px solid #91f0c6;
   outline-offset: 3px;

@@ -3,6 +3,9 @@ import { expect, test } from '@playwright/test';
 test('renders the centralized requirement manager shell', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle('需求管理器');
+  await expect(
+    page.getByRole('heading', { level: 1, name: '需求管理器' }),
+  ).toBeAttached();
   const response = await page.request.get('/api/index');
   await expect(response).toBeOK();
   const payload = await response.json();

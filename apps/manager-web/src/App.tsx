@@ -2857,6 +2857,7 @@ export function App(): React.JSX.Element {
       <main
         className={`manager-shell ${isNavigatorCollapsed ? 'manager-shell--navigator-collapsed' : ''}`}
       >
+        <h1 className="visually-hidden">需求管理器</h1>
         <aside
           className={`navigator ${isNavigatorCollapsed ? 'navigator--collapsed' : ''}`}
           aria-label="需求目录"
