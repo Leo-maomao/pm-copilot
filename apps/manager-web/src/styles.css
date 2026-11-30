@@ -268,8 +268,7 @@ h2 {
   flex-wrap: wrap;
   gap: 8px;
 }
-.copy-requirement,
-.add-child-section {
+.copy-requirement {
   display: inline-flex;
   height: 30px;
   align-items: center;
@@ -284,16 +283,10 @@ h2 {
   white-space: nowrap;
 }
 .copy-requirement:hover,
-.copy-requirement:focus-visible,
-.add-child-section:hover:not(:disabled),
-.add-child-section:focus-visible {
+.copy-requirement:focus-visible {
   border-color: #5d9b85;
   background: #edf7f2;
   color: #15543f;
-}
-.add-child-section:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
 }
 .copy-requirement--copied {
   border-color: #79b49b;

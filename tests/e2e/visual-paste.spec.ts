@@ -63,12 +63,12 @@ test('pastes an image into the selected untitled section exactly once', async ({
     const card = page
       .locator('.requirement-card')
       .filter({ hasText: '粘贴用例' });
-    await card.getByRole('button', { name: '添加子需求', exact: true }).click();
-    await expect(card.locator('.requirement-body--child')).toHaveCount(2);
-    await card.locator('.add-visual').dispatchEvent('click');
+    await card.getByRole('button', { name: '粘贴用例 添加图示' }).click();
     const dialog = page.getByRole('dialog', { name: '编辑图示' });
     await expect(dialog).toBeVisible();
     const tiles = dialog.getByLabel('向此图示层粘贴图片');
+    await expect(tiles).toHaveCount(1);
+    await dialog.getByRole('button', { name: '添加分割线' }).click();
     const secondTile = tiles.nth(1);
     await expect(tiles).toHaveCount(2);
     await secondTile.click();

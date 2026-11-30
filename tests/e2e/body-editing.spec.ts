@@ -337,7 +337,17 @@ test('adds and edits text-only child sections independently', async ({
     const card = page
       .locator('.requirement-card')
       .filter({ hasText: '分区正文编辑用例' });
-    await card.getByRole('button', { name: '添加子需求', exact: true }).click();
+    await expect(card).toBeVisible();
+    await expect(
+      card.getByRole('button', { name: '添加子需求', exact: true }),
+    ).toHaveCount(0);
+    await card
+      .getByRole('button', { name: '分区正文编辑用例 添加图示' })
+      .click();
+    const dialog = page.getByRole('dialog', { name: '编辑图示' });
+    await dialog.getByRole('button', { name: '添加分割线' }).click();
+    await expect(dialog.getByLabel('向此图示层粘贴图片')).toHaveCount(2);
+    await dialog.getByRole('button', { name: '关闭编辑图示' }).click();
     const sections = card.locator('.requirement-body--child');
     const first = sections.nth(0);
     const second = sections.nth(1);
@@ -462,9 +472,6 @@ test('keeps the body read-only without an edit session', async ({ page }) => {
   await expect(card.locator('.requirement-markdown')).toHaveText('测试正文。');
   await expect(card.locator('.requirement-topic-header')).toHaveCount(0);
   await expect(page.getByTitle('编辑正文')).toHaveCount(0);
-  await expect(
-    page.getByRole('button', { name: '添加子需求', exact: true }),
-  ).toHaveCount(0);
   await expect(
     page.locator('.edit-section-body, .edit-topic-body'),
   ).toHaveCount(0);
