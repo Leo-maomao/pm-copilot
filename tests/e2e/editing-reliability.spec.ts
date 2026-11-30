@@ -302,6 +302,100 @@ test('acknowledges a delayed body save after its project is renamed', async ({
   }
 });
 
+test('does not apply a delayed save response to a recreated same-name project', async ({
+  page,
+}) => {
+  await unlock(page);
+  const projectName = 'delayed-save-recreated-project';
+  expect(
+    (
+      await page.request.post('/api/projects', {
+        data: { projectName },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  let release = () => {};
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let captured = () => {};
+  const ready = new Promise<void>((resolve) => {
+    captured = resolve;
+  });
+  try {
+    const response = await page.request.post('/api/requirements', {
+      data: { projectName, title: '旧项目需求' },
+    });
+    const { created } = await response.json();
+    const oldAssetKey = `${projectName}:${created.id}`;
+    await page.goto(`/r/${projectName}/${created.id}`);
+    const oldCard = page.locator(`[data-requirement-key="${oldAssetKey}"]`);
+    await oldCard.getByTitle('编辑正文').click();
+    await oldCard.getByLabel('需求正文').fill('旧项目提交的正文。');
+    await page.route(
+      `**/api/requirements/${encodeURIComponent(oldAssetKey)}`,
+      async (route) => {
+        const result = await route.fetch();
+        captured();
+        await delayed;
+        await route.fulfill({ response: result });
+      },
+      { times: 1 },
+    );
+    await oldCard.getByRole('button', { name: '保存', exact: true }).click();
+    await ready;
+
+    expect(
+      (await page.request.delete(`/api/projects/${projectName}`)).ok(),
+    ).toBeTruthy();
+    expect(
+      (
+        await page.request.post('/api/projects', {
+          data: { projectName },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    const recreatedResponse = await page.request.post('/api/requirements', {
+      data: { projectName, title: '新项目需求' },
+    });
+    expect(recreatedResponse.status()).toBe(201);
+    const { created: recreated } = await recreatedResponse.json();
+    const recreatedAssetKey = `${projectName}:${recreated.id}`;
+    expect(recreatedAssetKey).not.toBe(oldAssetKey);
+
+    await page.getByRole('button', { name: '刷新扫描', exact: true }).click();
+    const newCard = page.locator(
+      `[data-requirement-key="${recreatedAssetKey}"]`,
+    );
+    await expect(newCard).toBeVisible();
+    await newCard.getByTitle('编辑正文').click();
+    await newCard.getByLabel('需求正文').fill('新项目未保存的草稿。');
+
+    const oldResponse = page.waitForResponse((response) =>
+      response
+        .url()
+        .endsWith(`/api/requirements/${encodeURIComponent(oldAssetKey)}`),
+    );
+    release();
+    await (await oldResponse).finished();
+    await expect(newCard.getByLabel('需求正文')).toHaveValue(
+      '新项目未保存的草稿。',
+    );
+    await expect(newCard).toContainText('新项目需求');
+    await expect(
+      newCard.getByRole('button', { name: '保存', exact: true }),
+    ).toBeEnabled();
+    await newCard.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(newCard.getByLabel('需求正文')).toHaveCount(0);
+    await expect(newCard).toContainText('新项目未保存的草稿。');
+  } finally {
+    release();
+    expect(
+      (await page.request.delete(`/api/projects/${projectName}`)).ok(),
+    ).toBeTruthy();
+  }
+});
+
 test('retains another topic draft when saving removes a preceding topic', async ({
   page,
 }) => {
