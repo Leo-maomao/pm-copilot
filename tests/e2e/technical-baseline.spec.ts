@@ -156,7 +156,7 @@ test('keeps status, search and directory order consistent after refresh', async 
     ]);
     await page.getByLabel('搜索需求', { exact: true }).fill('状态同步验证 B');
     await expect(page.getByLabel('搜索结果')).toContainText('待规划');
-    await page.getByLabel('搜索结果').getByRole('button').click();
+    await page.getByRole('option').first().click();
     await expect(page.getByLabel('搜索需求', { exact: true })).toHaveValue('');
     await expect(page.getByLabel('筛选状态', { exact: true })).toHaveText(
       '全部',

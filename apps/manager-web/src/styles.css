@@ -1841,7 +1841,7 @@ time {
   padding: 4px;
   list-style: none;
 }
-.requirement-search-results button {
+.requirement-search-results [role="option"] {
   display: grid;
   gap: 3px;
   width: 100%;
@@ -1853,9 +1853,9 @@ time {
   cursor: pointer;
   text-align: left;
 }
-.requirement-search-results button:hover,
-.requirement-search-results button:focus-visible,
-.requirement-search-results [aria-selected="true"] button {
+.requirement-search-results [role="option"]:hover,
+.requirement-search-results [role="option"]:focus-visible,
+.requirement-search-results [aria-selected="true"] {
   background: #edf4f1;
   outline: 0;
 }

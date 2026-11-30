@@ -1004,42 +1004,37 @@ function RequirementSearchResults({
     >
       {results.length > 0 ? (
         results.map((item, index) => (
-          <div
+          <button
+            type="button"
             tabIndex={-1}
             aria-selected={index === activeIndex}
             id={`requirement-search-result-${index}`}
             role="option"
+            onClick={() => onSelect(item)}
+            onMouseDown={(event) => event.preventDefault()}
+            className="requirement-search-option"
             key={getRequirementKey(
               item.projectName,
               item.requirement.document.id,
             )}
           >
-            <button
-              onClick={() => onSelect(item)}
-              onMouseDown={(event) => event.preventDefault()}
-              tabIndex={-1}
-              type="button"
-            >
-              <span className="search-result-heading">
-                <span className="search-result-title">
-                  {item.requirement.document.title}
-                </span>
-                <span
-                  className={`search-result-status search-result-status--${item.status}`}
-                >
-                  {getStatusLabel(item.status)}
-                </span>
-                <time dateTime={item.requirement.document.updatedAt}>
-                  {new Date(
-                    item.requirement.document.updatedAt,
-                  ).toLocaleDateString('zh-CN')}
-                </time>
+            <span className="search-result-heading">
+              <span className="search-result-title">
+                {item.requirement.document.title}
               </span>
-              <small className="search-result-project">
-                {item.projectName}
-              </small>
-            </button>
-          </div>
+              <span
+                className={`search-result-status search-result-status--${item.status}`}
+              >
+                {getStatusLabel(item.status)}
+              </span>
+              <time dateTime={item.requirement.document.updatedAt}>
+                {new Date(
+                  item.requirement.document.updatedAt,
+                ).toLocaleDateString('zh-CN')}
+              </time>
+            </span>
+            <small className="search-result-project">{item.projectName}</small>
+          </button>
         ))
       ) : (
         <div className="search-results-empty">未找到需求</div>
@@ -2089,6 +2084,7 @@ export function App(): React.JSX.Element {
   const scrollSaveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
+  const scanRequestRef = useRef(0);
 
   const displayProjects = useMemo<readonly DisplayProject[]>(
     () =>
@@ -2145,6 +2141,7 @@ export function App(): React.JSX.Element {
   const shareOrigin = useMemo(() => getShareOrigin(lanOrigins), [lanOrigins]);
 
   async function loadScan(refresh = false): Promise<void> {
+    const scanRequestId = ++scanRequestRef.current;
     setIsRefreshing(true);
     const isCurrentPermissionRead = beginPermissionRead();
     try {
@@ -2169,9 +2166,10 @@ export function App(): React.JSX.Element {
         if (refresh) setImageRefreshVersion((version) => version + 1);
       }
     } catch {
-      setError('无法读取本机需求索引。请确认管理器启动器仍在运行。');
+      if (scanRequestId === scanRequestRef.current)
+        setError('无法读取本机需求索引。请确认管理器启动器仍在运行。');
     } finally {
-      setIsRefreshing(false);
+      if (scanRequestId === scanRequestRef.current) setIsRefreshing(false);
     }
   }
 
