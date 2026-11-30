@@ -85,6 +85,27 @@ test('shows all unlock cells and selects an image for the chosen section on mobi
   await expect(
     editor.locator('.visual-group').first().getByRole('img'),
   ).toHaveCount(0);
+  await page.setViewportSize({ width: 568, height: 360 });
+  for (const element of [editor, editor.locator('.visual-editor-content')]) {
+    const bounds = await element.boundingBox();
+    if (!bounds) throw new Error('Visual editor is not visible');
+    expect(bounds.y).toBeGreaterThanOrEqual(0);
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(360);
+  }
+  await editor.getByRole('button', { name: /查看图示/ }).click();
+  const preview = page.getByRole('dialog', { name: /图示预览/ });
+  await expect(preview).toBeVisible();
+  for (const control of [
+    preview,
+    preview.getByRole('button', { name: '关闭图示预览' }),
+  ]) {
+    const bounds = await control.boundingBox();
+    if (!bounds) throw new Error('Preview control is not visible');
+    expect(bounds.y).toBeGreaterThanOrEqual(0);
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(360);
+  }
+  await page.keyboard.press('Escape');
+  await expect(preview).toHaveCount(0);
 });
 
 test('keeps the unlock controls inside a short viewport', async ({ page }) => {

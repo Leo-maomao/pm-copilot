@@ -708,6 +708,14 @@ h2 {
   box-shadow: 0 18px 48px rgb(21 42 38 / 26%);
   padding: 0;
 }
+@supports (height: 100dvh) {
+  .visual-editor-dialog {
+    height: 100dvh;
+  }
+  .visual-editor-content {
+    max-height: min(720px, calc(100dvh - 48px));
+  }
+}
 .visual-editor-dialog header {
   position: sticky;
   top: 0;
@@ -1841,6 +1849,11 @@ time {
   color: #fff;
   cursor: pointer;
   place-items: center;
+}
+@supports (height: 100dvh) {
+  .image-preview {
+    height: 100dvh;
+  }
 }
 .image-preview-close:hover,
 .image-preview-close:focus-visible {

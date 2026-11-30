@@ -124,6 +124,8 @@ export function VisualEditorDialog({
   const fileTargetRef = useRef(0);
   const moveControls = useRef(new Map<string, HTMLSelectElement>());
   const pendingMoveFocus = useRef<string | undefined>(undefined);
+  const cancelTitleBlur = useRef(false);
+  const cancelImageNameBlur = useRef(false);
   const [currentItem, setCurrentItem] = useState(item);
   const dialogRef = useModalDialog(Boolean(currentItem));
   const [error, setError] = useState<string>();
@@ -196,6 +198,7 @@ export function VisualEditorDialog({
   }
 
   function cancelTitleEdit(): void {
+    cancelTitleBlur.current = true;
     setTitle(activeItem.requirement.document.title);
     setIsTitleEditing(false);
   }
@@ -378,7 +381,13 @@ export function VisualEditorDialog({
               autoFocus
               className="visual-editor-title"
               disabled={isSaving}
-              onBlur={() => void updateTitle()}
+              onBlur={() => {
+                if (cancelTitleBlur.current) {
+                  cancelTitleBlur.current = false;
+                  return;
+                }
+                void updateTitle();
+              }}
               onChange={(event) => setTitle(event.target.value)}
               onFocus={(event) => {
                 if (startTitleEditing) event.currentTarget.select();
@@ -396,7 +405,10 @@ export function VisualEditorDialog({
             <button
               aria-label="编辑需求名称"
               className="visual-editor-title-display"
-              onClick={() => setIsTitleEditing(true)}
+              onClick={() => {
+                cancelTitleBlur.current = false;
+                setIsTitleEditing(true);
+              }}
               type="button"
             >
               <span>{activeItem.requirement.document.title}</span>
@@ -509,9 +521,13 @@ export function VisualEditorDialog({
                         onChange={(event) =>
                           setImageNameDraft(event.target.value)
                         }
-                        onBlur={(event) =>
-                          void updateImageName(image.path, event.target.value)
-                        }
+                        onBlur={(event) => {
+                          if (cancelImageNameBlur.current) {
+                            cancelImageNameBlur.current = false;
+                            return;
+                          }
+                          void updateImageName(image.path, event.target.value);
+                        }}
                         onKeyDown={(event) => {
                           if (event.key === 'Enter') {
                             event.preventDefault();
@@ -519,6 +535,8 @@ export function VisualEditorDialog({
                           }
                           if (event.key === 'Escape') {
                             event.preventDefault();
+                            cancelImageNameBlur.current = true;
+                            setImageNameDraft(image.alt);
                             setEditingImagePath(undefined);
                           }
                         }}
@@ -528,11 +546,12 @@ export function VisualEditorDialog({
                       <button
                         aria-label={`编辑图片名称：${image.alt}`}
                         className="visual-group-image-name"
-                        disabled={isSaving}
                         onClick={() => {
+                          cancelImageNameBlur.current = false;
                           setImageNameDraft(image.alt);
                           setEditingImagePath(image.path);
                         }}
+                        disabled={isSaving}
                         type="button"
                       >
                         {image.alt}

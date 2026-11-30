@@ -108,6 +108,41 @@ test('pastes an image into the selected untitled section exactly once', async ({
 
     expect(uploads).toHaveLength(1);
 
+    const writes: string[] = [];
+    page.on('request', (request) => {
+      if (
+        request.method() === 'PUT' &&
+        request.url().includes(encodeURIComponent(assetKey))
+      ) {
+        writes.push(request.url());
+      }
+    });
+    const titleEditor = dialog.getByRole('button', { name: '编辑需求名称' });
+    await titleEditor.click();
+    const titleInput = dialog.getByRole('textbox', { name: '需求名称' });
+    await titleInput.fill('不应保存的名称');
+    await titleInput.press('Escape');
+    await expect(titleEditor).toHaveText('粘贴用例');
+    expect(writes).toHaveLength(0);
+
+    const imageNameButton = dialog.getByRole('button', {
+      name: /编辑图片名称/,
+    });
+    const originalImageName = await imageNameButton.textContent();
+    if (!originalImageName) throw new Error('Image name is missing');
+    await imageNameButton.click();
+    const cancelledImageName = dialog.getByRole('textbox', {
+      name: /图片名称/,
+    });
+    await cancelledImageName.fill('不应保存的图片名称');
+    await cancelledImageName.press('Escape');
+    await expect(
+      dialog.getByRole('button', {
+        name: `编辑图片名称：${originalImageName}`,
+      }),
+    ).toBeVisible();
+    expect(writes).toHaveLength(0);
+
     await dialog.getByRole('button', { name: /编辑图片名称/ }).click();
     const imageName = dialog.getByRole('textbox', { name: /图片名称/ });
     await imageName.fill('保留的图片名称');
