@@ -243,6 +243,18 @@ function RequirementTree({
   const menuAnchorRef =
     useRef<Readonly<{ element: HTMLElement; projectName: string }>>(undefined);
 
+  useEffect(() => {
+    if (!actionProjectName) return;
+    function closeOnOutsidePointer(event: PointerEvent): void {
+      if (!menuAnchorRef.current?.element.contains(event.target as Node)) {
+        setActionProjectName(undefined);
+      }
+    }
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    return () =>
+      document.removeEventListener('pointerdown', closeOnOutsidePointer);
+  }, [actionProjectName]);
+
   function placeProjectMenu(projectName: string, actions: HTMLElement): void {
     const menu = actions.querySelector('.tree-project-action-menu');
     if (!(menu instanceof HTMLElement)) return;
@@ -334,6 +346,35 @@ function RequirementTree({
               onFocus={(event) =>
                 placeProjectMenu(project.projectName, event.currentTarget)
               }
+              onKeyDown={(event) => {
+                if (actionProjectName !== project.projectName) return;
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  setActionProjectName(undefined);
+                  event.currentTarget
+                    .querySelector<HTMLButtonElement>('.tree-project-more')
+                    ?.focus();
+                  return;
+                }
+                if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')
+                  return;
+                event.preventDefault();
+                const items = Array.from(
+                  event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                    '[role="menuitem"]',
+                  ),
+                );
+                const current = items.indexOf(
+                  document.activeElement as HTMLButtonElement,
+                );
+                const next =
+                  event.key === 'ArrowDown'
+                    ? (current + 1) % items.length
+                    : current <= 0
+                      ? items.length - 1
+                      : current - 1;
+                items[next]?.focus();
+              }}
               onPointerEnter={(event) =>
                 placeProjectMenu(project.projectName, event.currentTarget)
               }
@@ -1391,6 +1432,7 @@ function RequirementCard({
   onTitleSave: (
     item: DisplayRequirement,
     title: string,
+    sessionId: string,
   ) => Promise<DisplayRequirement>;
   onStatusChange: (item: DisplayRequirement, status: RequirementStatus) => void;
   statusError: string | undefined;
@@ -1399,6 +1441,7 @@ function RequirementCard({
   onContentSave: (
     item: DisplayRequirement,
     descriptions: readonly string[],
+    sessionId: string,
   ) => Promise<void>;
   onPreview: (image: PreviewImage) => void;
 }): React.JSX.Element {
@@ -1467,6 +1510,8 @@ function RequirementCard({
   }
 
   async function saveTitle(): Promise<void> {
+    const submitted = draft.title;
+    if (!submitted) return;
     const nextTitle = titleDraft.trim();
     if (!nextTitle) return;
     if (nextTitle === document.title) {
@@ -1482,16 +1527,20 @@ function RequirementCard({
           requirement: draft.title?.requirement ?? item.requirement,
         },
         nextTitle,
+        submitted.sessionId,
       );
-      const submitted = draft.title;
-      onDraftChange((current) => ({
-        ...current,
-        title:
-          current.title?.sessionId === submitted?.sessionId &&
-          current.title?.content === submitted?.content
-            ? undefined
-            : current.title,
-      }));
+      draftStore.updateDraft(
+        item.requirement.assetKey,
+        (current) => ({
+          ...current,
+          title:
+            current.title?.sessionId === submitted?.sessionId &&
+            current.title?.content === submitted?.content
+              ? undefined
+              : current.title,
+        }),
+        submitted.sessionId,
+      );
     } catch (error) {
       setTitleError(getWriteError(error, '保存需求标题'));
     } finally {
@@ -1580,6 +1629,7 @@ function RequirementCard({
       await onContentSave(
         { ...item, requirement: draft.requirement },
         descriptions,
+        draft.sessionId,
       );
     } catch (error) {
       setTopicError({ key, message: getWriteError(error, '保存需求正文') });
@@ -1588,16 +1638,20 @@ function RequirementCard({
       setSavingTopicKey(undefined);
     }
     setFocusTopicKey((current) => (current === key ? undefined : current));
-    onDraftChange((current) => {
-      if (
-        current.topics[key]?.sessionId !== draft.sessionId ||
-        current.topics[key]?.content !== draft.content
-      )
-        return current;
-      const topics = { ...current.topics };
-      delete topics[key];
-      return { ...current, topics };
-    });
+    draftStore.updateDraft(
+      item.requirement.assetKey,
+      (current) => {
+        if (
+          current.topics[key]?.sessionId !== draft.sessionId ||
+          current.topics[key]?.content !== draft.content
+        )
+          return current;
+        const topics = { ...current.topics };
+        delete topics[key];
+        return { ...current, topics };
+      },
+      draft.sessionId,
+    );
   }
 
   function topicActions(
@@ -2110,6 +2164,7 @@ export function App(): React.JSX.Element {
   async function changeContent(
     item: DisplayRequirement,
     descriptions: readonly string[],
+    sessionId: string,
   ): Promise<void> {
     if (!canEdit)
       throw new RequirementRequestError('Editing unavailable.', 403);
@@ -2148,6 +2203,7 @@ export function App(): React.JSX.Element {
             )
           );
         }),
+        sessionId,
       );
       if (!acknowledged) throw new RequirementConflictError();
       setError(undefined);
@@ -2242,6 +2298,7 @@ export function App(): React.JSX.Element {
   async function renameRequirement(
     item: DisplayRequirement,
     title: string,
+    sessionId?: string,
   ): Promise<DisplayRequirement> {
     const isCurrentPermission = beginPermissionWrite();
     try {
@@ -2251,6 +2308,8 @@ export function App(): React.JSX.Element {
         item.requirement,
         findDisplayRequirement(scanned.projects, item).requirement,
         { ...item.requirement.document, title },
+        true,
+        sessionId,
       );
       if (!acknowledged) throw new RequirementConflictError();
       setError(undefined);

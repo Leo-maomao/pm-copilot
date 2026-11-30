@@ -30,6 +30,31 @@ async function expectMenuFullyVisible(page: Page): Promise<void> {
   }
 }
 
+test('project actions follow keyboard and outside dismissal', async ({
+  page,
+}) => {
+  await unlockEditing(page);
+  const trigger = page.locator('.tree-project-more').first();
+  const menu = page.locator('.tree-project-action-menu').first();
+
+  await trigger.focus();
+  await expect(menu).toBeHidden();
+  await trigger.press('Enter');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu).toBeVisible();
+  await trigger.press('ArrowDown');
+  await expect(menu.getByRole('menuitem').first()).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(menu.getByRole('menuitem').last()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await page.locator('.navigator-heading').click();
+  await expect(menu).toBeHidden();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('keeps every project action in view at the top of the tree', async ({
   page,
 }) => {

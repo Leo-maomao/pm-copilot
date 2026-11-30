@@ -16,6 +16,7 @@ import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { withLibraryLock } from '../../../packages/library/src/index.mjs';
 
 async function port() {
   const server = createNetServer();
@@ -817,4 +818,64 @@ test('recovers an interrupted project deletion before indexing', async (t) => {
   await assert.rejects(() =>
     stat(join(root, '.manager', 'project-delete.json')),
   );
+});
+
+test('waits for ongoing project maintenance before recovering transactions', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'requirement-manager-lock-'));
+  const managerDirectory = join(root, '.manager');
+  await mkdir(managerDirectory, { recursive: true });
+  const transaction = join(managerDirectory, 'project-delete.json');
+  await writeFile(
+    transaction,
+    JSON.stringify({ origins: {}, projectName: 'deleted' }),
+  );
+  let releaseLock;
+  let lockAcquired;
+  const acquired = new Promise((resolve) => {
+    lockAcquired = resolve;
+  });
+  const held = new Promise((resolve) => {
+    releaseLock = resolve;
+  });
+  const owner = withLibraryLock(root, async () => {
+    lockAcquired();
+    await held;
+  });
+  await acquired;
+  const serverPort = await port();
+  const server = spawn(process.execPath, ['dist/index.js'], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      NODE_ENV: 'test',
+      PM_COPILOT_HOST: '127.0.0.1',
+      PM_COPILOT_LIBRARY_ROOT: root,
+      PM_COPILOT_PORT: String(serverPort),
+    },
+    stdio: 'ignore',
+  });
+  t.after(async () => {
+    releaseLock();
+    await owner;
+    if (server.exitCode === null) {
+      server.kill();
+      await once(server, 'exit');
+    }
+    await rm(root, { force: true, recursive: true });
+  });
+  const lockDirectory = join(managerDirectory, 'write-lock');
+  let contenderFound = false;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if ((await readdir(lockDirectory)).length > 1) {
+      contenderFound = true;
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(contenderFound, true, 'server should wait for the library lock');
+  await stat(transaction);
+  releaseLock();
+  await owner;
+  await index(`http://127.0.0.1:${serverPort}/api/index`);
+  await assert.rejects(() => stat(transaction), { code: 'ENOENT' });
 });

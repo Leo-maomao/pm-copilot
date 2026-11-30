@@ -79,7 +79,17 @@ function createDraftStore() {
   function updateDraft(
     assetKey: string,
     update: (current: RequirementDraft) => RequirementDraft,
+    sessionId?: string,
   ): void {
+    if (sessionId) {
+      const matching = Object.entries(drafts).find(([, draft]) =>
+        [draft.title, ...Object.values(draft.topics)].some(
+          (entry) => entry?.sessionId === sessionId,
+        ),
+      );
+      if (!matching) return;
+      assetKey = matching[0];
+    }
     const current = getDraft(assetKey);
     const next = update(current);
     if (next === current) return;
@@ -92,6 +102,7 @@ function createDraftStore() {
     saved: LoadedRequirement,
     expected: RequirementDocument,
     rebaseTopics = true,
+    sessionId?: string,
   ): boolean {
     const actual = saved.document;
     if (
@@ -102,21 +113,32 @@ function createDraftStore() {
       JSON.stringify(actual.sections) !== JSON.stringify(expected.sections)
     )
       return false;
-    updateDraft(previous.assetKey, (current) => ({
-      ...current,
-      ...(current.title?.requirement.revision === previous.revision &&
-      current.title
-        ? { title: { ...current.title, requirement: saved } }
-        : {}),
-      topics: Object.fromEntries(
-        Object.entries(current.topics).map(([key, topic]) => [
-          key,
-          topic.requirement.revision === previous.revision && rebaseTopics
-            ? { ...topic, requirement: saved }
-            : topic,
-        ]),
-      ),
-    }));
+    updateDraft(
+      previous.assetKey,
+      (current) => {
+        const currentKey =
+          current.title?.requirement.assetKey ??
+          Object.values(current.topics)[0]?.requirement.assetKey ??
+          saved.assetKey;
+        const relocated = { ...saved, assetKey: currentKey };
+        return {
+          ...current,
+          ...(current.title?.requirement.revision === previous.revision &&
+          current.title
+            ? { title: { ...current.title, requirement: relocated } }
+            : {}),
+          topics: Object.fromEntries(
+            Object.entries(current.topics).map(([key, topic]) => [
+              key,
+              topic.requirement.revision === previous.revision && rebaseTopics
+                ? { ...topic, requirement: relocated }
+                : topic,
+            ]),
+          ),
+        };
+      },
+      sessionId,
+    );
     return true;
   }
 

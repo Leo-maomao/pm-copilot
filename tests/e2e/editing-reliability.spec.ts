@@ -229,6 +229,79 @@ test('retains and saves body and title drafts after renaming their project', asy
   }
 });
 
+test('acknowledges a delayed body save after its project is renamed', async ({
+  page,
+}) => {
+  await unlock(page);
+  const original = 'delayed-save-project';
+  const renamed = 'delayed-save-renamed';
+  expect(
+    (
+      await page.request.post('/api/projects', {
+        data: { projectName: original },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  let currentName = original;
+  let release = () => {};
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let captured = () => {};
+  const ready = new Promise<void>((resolve) => {
+    captured = resolve;
+  });
+  try {
+    const response = await page.request.post('/api/requirements', {
+      data: { projectName: original, title: '延迟保存重命名' },
+    });
+    const { created } = await response.json();
+    await page.goto(`/r/${original}/${created.id}`);
+    const card = page.locator(
+      `[data-requirement-key="${original}:${created.id}"]`,
+    );
+    await card.getByTitle('编辑正文').click();
+    await card.getByLabel('需求正文').fill('已提交的正文。');
+    await page.route(
+      `**/api/requirements/${encodeURIComponent(`${original}:${created.id}`)}`,
+      async (route) => {
+        const result = await route.fetch();
+        captured();
+        await delayed;
+        await route.fulfill({ response: result });
+      },
+      { times: 1 },
+    );
+    await card.getByRole('button', { name: '保存', exact: true }).click();
+    await ready;
+    await page
+      .getByRole('button', { name: `${original} 更多操作`, exact: true })
+      .click();
+    await page.getByRole('menuitem', { name: '重命名', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '重命名项目' });
+    await dialog.getByLabel('项目名称').fill(renamed);
+    await dialog.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    currentName = renamed;
+    const movedCard = page.locator(
+      `[data-requirement-key="${renamed}:${created.id}"]`,
+    );
+    await movedCard.getByLabel('需求正文').fill('保存后继续输入的正文。');
+    release();
+    await expect(movedCard.getByLabel('需求正文')).toHaveValue(
+      '保存后继续输入的正文。',
+    );
+    await movedCard.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(movedCard.getByLabel('需求正文')).toHaveCount(0);
+    await expect(movedCard).toContainText('保存后继续输入的正文。');
+  } finally {
+    release();
+    expect(
+      (await page.request.delete(`/api/projects/${currentName}`)).ok(),
+    ).toBeTruthy();
+  }
+});
+
 test('retains another topic draft when saving removes a preceding topic', async ({
   page,
 }) => {

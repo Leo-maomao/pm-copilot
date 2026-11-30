@@ -985,8 +985,7 @@ h2 {
   transform: translateY(-3px);
   transition:
     opacity 120ms ease,
-    transform 120ms ease,
-    visibility 120ms ease;
+    transform 120ms ease;
   visibility: hidden;
   padding: 4px;
 }
@@ -1009,8 +1008,7 @@ h2 {
 .tree-project-action-menu .tree-project-action-menu-delete {
   color: #a54e4e;
 }
-.tree-project-actions:where(:hover, :focus-within, .tree-project-actions--open)
-  .tree-project-action-menu {
+.tree-project-actions--open .tree-project-action-menu {
   display: grid;
   opacity: 1;
   pointer-events: auto;

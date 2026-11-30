@@ -778,9 +778,11 @@ async function sendFile(
   }
 }
 
-await recoverProjectRename();
-await recoverProjectDelete();
-await loadProjectOrigins();
+await withLibraryLock(libraryRoot, async () => {
+  await recoverProjectRename();
+  await recoverProjectDelete();
+  await loadProjectOrigins();
+});
 await refreshIndex();
 await loadEditorSessions();
 async function handleRequest(
