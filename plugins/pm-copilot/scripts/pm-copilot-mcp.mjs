@@ -17,6 +17,13 @@ const configPath =
   process.env.PM_COPILOT_CONFIG_PATH ??
   join(process.env.HOME ?? '', '.config', 'pm-copilot', 'config.json');
 
+const pluginVersion = JSON.parse(
+  await readFile(
+    new URL('../.codex-plugin/plugin.json', import.meta.url),
+    'utf8',
+  ),
+).version;
+
 const tools = [
   {
     name: 'configure_pm_copilot',
@@ -25,7 +32,13 @@ const tools = [
     inputSchema: {
       type: 'object',
       required: ['repository_root'],
-      properties: { repository_root: { type: 'string' } },
+      properties: {
+        repository_root: { type: 'string' },
+        library_root: {
+          type: 'string',
+          description: '可选的本机需求库绝对路径。省略时沿用已有配置。',
+        },
+      },
     },
   },
   {
@@ -223,11 +236,26 @@ async function configureRepository(args) {
       'PM Copilot repository is missing packages/core/dist/index.js. Run pnpm build in the selected repository first.',
     );
   }
-  await writeAtomic(
-    configPath,
-    `${JSON.stringify({ repositoryRoot }, null, 2)}\n`,
-  );
+  const library = await libraryFor(repositoryRoot);
+  const patch = { repositoryRoot };
+  if (args.library_root !== undefined)
+    patch.libraryRoot = resolve(text(args.library_root, 'library_root'));
+  await library.configureLocalConfig(patch, { configPath });
   return { ok: true, configured: true };
+}
+
+async function libraryFor(repositoryRoot) {
+  return import(
+    pathToFileURL(
+      join(repositoryRoot, 'packages', 'library', 'src', 'index.mjs'),
+    ).href
+  );
+}
+
+async function libraryRootFor(repositoryRoot) {
+  return (await libraryFor(repositoryRoot)).resolveLibraryRoot(repositoryRoot, {
+    configPath,
+  });
 }
 
 async function coreFor(repositoryRoot) {
@@ -260,7 +288,8 @@ async function projectKey(projectRoot) {
 }
 
 async function requirementRoot(repositoryRoot, key) {
-  const managerDirectory = join(repositoryRoot, 'requirements', '.manager');
+  const libraryRoot = await libraryRootFor(repositoryRoot);
+  const managerDirectory = join(libraryRoot, '.manager');
   for (const transaction of ['project-rename.json', 'project-delete.json']) {
     try {
       if ((await stat(join(managerDirectory, transaction))).isFile()) {
@@ -281,18 +310,12 @@ async function requirementRoot(repositoryRoot, key) {
       }
     }
   }
-  const aliasesFile = join(
-    repositoryRoot,
-    'requirements',
-    '.manager',
-    'project-origins.json',
-  );
+  const aliasesFile = join(libraryRoot, '.manager', 'project-origins.json');
   let content;
   try {
     content = await readFile(aliasesFile, 'utf8');
   } catch (caught) {
-    if (caught?.code === 'ENOENT')
-      return join(repositoryRoot, 'requirements', key);
+    if (caught?.code === 'ENOENT') return join(libraryRoot, key);
     error('Project origin mapping cannot be read.');
   }
   let origins;
@@ -314,11 +337,7 @@ async function requirementRoot(repositoryRoot, key) {
   });
   if (entries.length > 1) error('Project origin mapping is ambiguous.');
   if (entries.length === 1) {
-    const root = join(
-      repositoryRoot,
-      'requirements',
-      projectDirectory(entries[0][0]),
-    );
+    const root = join(libraryRoot, projectDirectory(entries[0][0]));
     try {
       if (!(await stat(root)).isDirectory()) {
         error('Mapped project directory is missing.');
@@ -334,7 +353,7 @@ async function requirementRoot(repositoryRoot, key) {
     }
     return root;
   }
-  return join(repositoryRoot, 'requirements', projectDirectory(key));
+  return join(libraryRoot, projectDirectory(key));
 }
 
 /**
@@ -345,7 +364,7 @@ async function requirementRoot(repositoryRoot, key) {
 async function similarProjectDirectories(repositoryRoot, key) {
   try {
     return (
-      await readdir(join(repositoryRoot, 'requirements'), {
+      await readdir(await libraryRootFor(repositoryRoot), {
         withFileTypes: true,
       })
     )
@@ -651,7 +670,7 @@ async function handle(message) {
       result: {
         protocolVersion: '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'pm-copilot', version: '0.1.0' },
+        serverInfo: { name: 'pm-copilot', version: pluginVersion },
       },
     };
   }

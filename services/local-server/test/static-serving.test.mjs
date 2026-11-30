@@ -41,6 +41,7 @@ test('serves the manager page for shared requirement links', async (t) => {
       PM_COPILOT_HOST: '127.0.0.1',
       PM_COPILOT_PORT: String(serverPort),
       PM_COPILOT_LIBRARY_ROOT: root,
+      PM_COPILOT_CONFIG_PATH: join(root, 'local-config.json'),
     },
     stdio: 'ignore',
   });

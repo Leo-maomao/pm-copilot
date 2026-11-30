@@ -3,6 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import {
   chmod,
+  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -90,6 +91,11 @@ async function fixture(t) {
   await writeFile(
     join(libraryRoot, 'packages', 'core', 'dist', 'index.js'),
     await readFile(sourceCore),
+  );
+  await cp(
+    join(repositoryRoot, 'packages', 'library'),
+    join(libraryRoot, 'packages', 'library'),
+    { recursive: true },
   );
   t.after(() => rm(root, { force: true, recursive: true }));
   return { configPath, libraryRoot, projectRoot };
@@ -599,4 +605,45 @@ test('finds the requirements once the Git origin mapping exists', async (t) => {
     inspected.requirements.map((requirement) => requirement.title),
     ['已有需求'],
   );
+});
+
+test('custom library configuration preserves local fields and is shared by MCP', async (t) => {
+  const { configPath, libraryRoot, projectRoot } = await fixture(t);
+  await writeFile(
+    configPath,
+    JSON.stringify({
+      repositoryRoot: libraryRoot,
+      editorPasscode: 'local-secret',
+    }),
+  );
+  const mcp = startMcp(configPath);
+  t.after(() => mcp.stop());
+  const customRoot = join(libraryRoot, 'custom-library');
+  const configured = await mcp.call('configure_pm_copilot', {
+    repository_root: libraryRoot,
+    library_root: customRoot,
+  });
+  assert.equal(configured.ok, true, configured.error);
+  assert.equal(
+    JSON.parse(await readFile(configPath, 'utf8')).editorPasscode,
+    'local-secret',
+  );
+  const created = await mcp.call('create_text_requirement', {
+    project_root: projectRoot,
+    requirement_id: 'custom',
+    title: '自定义库',
+    sections: [section('', '正文。')],
+  });
+  assert.equal(created.ok, true, created.error);
+  assert.match(
+    await readFile(
+      join(customRoot, 'SeaFlow', 'custom', 'requirement.md'),
+      'utf8',
+    ),
+    /自定义库/,
+  );
+  const inspected = await mcp.call('inspect_project_requirements', {
+    project_root: projectRoot,
+  });
+  assert.equal(inspected.requirements.length, 1);
 });

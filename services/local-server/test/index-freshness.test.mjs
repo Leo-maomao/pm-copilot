@@ -56,6 +56,7 @@ test('serves requirement files that were written outside the server', async (t) 
       PM_COPILOT_HOST: '127.0.0.1',
       PM_COPILOT_PORT: String(serverPort),
       PM_COPILOT_LIBRARY_ROOT: root,
+      PM_COPILOT_CONFIG_PATH: join(root, 'local-config.json'),
     },
     stdio: 'ignore',
   });

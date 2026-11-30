@@ -56,6 +56,10 @@ test('persists manager writes in the central library', async (t) => {
       to: '恢复后的项目',
     }),
   );
+  await writeFile(
+    join(root, 'local-config.json'),
+    JSON.stringify({ editorPasscode: '9527' }),
+  );
   const serverPort = await port();
   const server = spawn(process.execPath, ['dist/index.js'], {
     cwd: process.cwd(),
@@ -65,6 +69,7 @@ test('persists manager writes in the central library', async (t) => {
       PM_COPILOT_HOST: '127.0.0.1',
       PM_COPILOT_PORT: String(serverPort),
       PM_COPILOT_LIBRARY_ROOT: root,
+      PM_COPILOT_CONFIG_PATH: join(root, 'local-config.json'),
     },
     stdio: 'ignore',
   });
@@ -468,6 +473,10 @@ test('recovers an interrupted project deletion before indexing', async (t) => {
     join(root, '.manager', 'project-delete.json'),
     JSON.stringify({ origins: {}, projectName: '已删除项目' }),
   );
+  await writeFile(
+    join(root, 'local-config.json'),
+    JSON.stringify({ editorPasscode: '9527' }),
+  );
   const serverPort = await port();
   const server = spawn(process.execPath, ['dist/index.js'], {
     cwd: process.cwd(),
@@ -476,6 +485,7 @@ test('recovers an interrupted project deletion before indexing', async (t) => {
       NODE_ENV: 'test',
       PM_COPILOT_HOST: '127.0.0.1',
       PM_COPILOT_LIBRARY_ROOT: root,
+      PM_COPILOT_CONFIG_PATH: join(root, 'local-config.json'),
       PM_COPILOT_PORT: String(serverPort),
     },
     stdio: 'ignore',

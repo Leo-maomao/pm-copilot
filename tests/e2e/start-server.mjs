@@ -22,6 +22,11 @@ async function stop() {
 
 process.on('SIGINT', () => void stop().then(() => process.exit(0)));
 process.on('SIGTERM', () => void stop().then(() => process.exit(0)));
+await writeFile(
+  join(root, 'local-config.json'),
+  JSON.stringify({ editorPasscode: '9527' }),
+);
+process.env.PM_COPILOT_CONFIG_PATH = join(root, 'local-config.json');
 process.env.NODE_ENV = 'test';
 process.env.PM_COPILOT_HOST = '127.0.0.1';
 process.env.PM_COPILOT_LIBRARY_ROOT = root;

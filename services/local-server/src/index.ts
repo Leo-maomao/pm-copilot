@@ -1,9 +1,10 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import {
   mkdir,
   readdir,
   readFile,
+  realpath,
   rename,
   rm,
   stat,
@@ -24,6 +25,12 @@ import {
   requirementStatuses,
 } from '@pm-copilot/core';
 
+import {
+  configureLocalConfig,
+  readLocalConfig,
+  resolveLibraryRoot,
+} from '../../../packages/library/src/index.mjs';
+
 type LoadedRequirement = Readonly<{
   assetDirectory: string;
   assetKey: string;
@@ -43,9 +50,19 @@ const host = process.env.PM_COPILOT_HOST ?? '0.0.0.0';
 const workspaceRoot = resolve(
   fileURLToPath(new URL('../../..', import.meta.url)),
 );
-const libraryRoot = resolve(
-  process.env.PM_COPILOT_LIBRARY_ROOT ?? join(workspaceRoot, 'requirements'),
-);
+const libraryRoot = await resolveLibraryRoot(workspaceRoot);
+const localConfig = await readLocalConfig();
+const editorPasscode =
+  typeof localConfig.editorPasscode === 'string' && localConfig.editorPasscode
+    ? localConfig.editorPasscode
+    : randomBytes(18).toString('base64url');
+if (localConfig.editorPasscode !== editorPasscode) {
+  await configureLocalConfig({ editorPasscode });
+}
+const passcodeDigest = createHash('sha256')
+  .update(editorPasscode)
+  .digest('hex');
+const unlockFailures = new Map<string, { count: number; expiresAt: number }>();
 const staticRoot = join(workspaceRoot, 'apps/manager-web/dist');
 const contentTypes: Readonly<Record<string, string>> = {
   '.css': 'text/css; charset=utf-8',
@@ -176,7 +193,14 @@ async function loadEditorSessions(): Promise<void> {
     const value: unknown = JSON.parse(
       await readFile(editorSessionsFilename, 'utf8'),
     );
-    if (!value || typeof value !== 'object' || !('sessions' in value)) return;
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      !('sessions' in value) ||
+      !('passcodeDigest' in value) ||
+      value.passcodeDigest !== passcodeDigest
+    )
+      return;
     const sessions = (value as { sessions?: unknown }).sessions;
     if (!Array.isArray(sessions)) return;
     for (const session of sessions) {
@@ -190,7 +214,7 @@ async function loadEditorSessions(): Promise<void> {
 async function persistEditorSessions(): Promise<void> {
   await writeAtomic(
     editorSessionsFilename,
-    `${JSON.stringify({ sessions: [...editorSessions] }, null, 2)}\n`,
+    `${JSON.stringify({ passcodeDigest, sessions: [...editorSessions] }, null, 2)}\n`,
   );
 }
 async function loadProjectOrigins(): Promise<void> {
@@ -577,7 +601,7 @@ function indexPayload(request: import('node:http').IncomingMessage): object {
     canEdit: canEdit(request),
     lanOrigins: lanOrigins(),
     // The manager shows and edits the Git origin mapping the plugin looks up.
-    origins: Object.fromEntries(projectOrigins),
+    origins: canEdit(request) ? Object.fromEntries(projectOrigins) : {},
     projects: projects.map((project) => ({
       projectName: project.projectName,
       requirements: project.requirements.map(({ assetKey: key, document }) => ({
@@ -673,7 +697,34 @@ createServer(async (request, response) => {
   if (url.pathname === '/api/edit-session' && request.method === 'POST') {
     try {
       const body = await readBody(request);
-      if (body.passcode !== '9527') throw new Error('Invalid passcode.');
+      const address = request.socket.remoteAddress ?? 'unknown';
+      const timestamp = Date.now();
+      for (const [key, failure] of unlockFailures) {
+        if (failure.expiresAt <= timestamp) unlockFailures.delete(key);
+      }
+      const failure = unlockFailures.get(address);
+      if (failure && failure.count >= 5) {
+        response.setHeader(
+          'Retry-After',
+          String(Math.ceil((failure.expiresAt - timestamp) / 1000)),
+        );
+        return void json(
+          response,
+          { error: 'Too many unlock attempts. Try again later.' },
+          429,
+        );
+      }
+      const supplied = createHash('sha256')
+        .update(typeof body.passcode === 'string' ? body.passcode : '')
+        .digest();
+      if (!timingSafeEqual(supplied, Buffer.from(passcodeDigest, 'hex'))) {
+        unlockFailures.set(address, {
+          count: (failure?.count ?? 0) + 1,
+          expiresAt: failure?.expiresAt ?? timestamp + 60_000,
+        });
+        throw new Error('Invalid passcode.');
+      }
+      unlockFailures.delete(address);
       const session = randomBytes(24).toString('hex');
       editorSessions.add(session);
       await persistEditorSessions();
@@ -1196,14 +1247,32 @@ createServer(async (request, response) => {
     }
   }
   if (url.pathname.startsWith('/api/assets/') && request.method === 'GET') {
-    const directory = assets.get(
-      decodeURIComponent(url.pathname.slice('/api/assets/'.length)),
-    );
+    const key = decodeURIComponent(url.pathname.slice('/api/assets/'.length));
+    const directory = assets.get(key);
     const path = url.searchParams.get('path');
     if (!directory || !path) return void response.writeHead(404).end();
     const target = resolve(directory, path);
     if (!inside(directory, target)) return void response.writeHead(404).end();
-    return void (await sendFile(response, target));
+    try {
+      const document = parseRequirementMarkdown(
+        await readFile(join(directory, 'requirement.md'), 'utf8'),
+      );
+      if (
+        !document.sections.some((section) =>
+          section.images.some((image) => image.path === path),
+        )
+      )
+        return void response.writeHead(404).end();
+      const [actualDirectory, actualTarget] = await Promise.all([
+        realpath(directory),
+        realpath(target),
+      ]);
+      if (!inside(actualDirectory, actualTarget))
+        return void response.writeHead(404).end();
+      return void (await sendFile(response, actualTarget));
+    } catch {
+      return void response.writeHead(404).end();
+    }
   }
   // Unknown API paths must not fall through to the page below.
   if (url.pathname.startsWith('/api/'))

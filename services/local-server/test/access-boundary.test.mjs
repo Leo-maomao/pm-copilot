@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+test('keeps LAN reading public and protects editing, origins and unreferenced files', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'pm-access-'));
+  const directory = join(root, 'demo', 'sample');
+  await mkdir(join(directory, 'assets'), { recursive: true });
+  await mkdir(join(root, '.manager'));
+  const legacyToken = 'a'.repeat(48);
+  await writeFile(
+    join(root, 'config.json'),
+    JSON.stringify({ editorPasscode: 'unique-local-passcode' }),
+  );
+  await writeFile(
+    join(root, '.manager', 'editor-sessions.json'),
+    JSON.stringify({ sessions: [legacyToken] }),
+  );
+  await writeFile(
+    join(root, '.manager', 'project-origins.json'),
+    JSON.stringify({ origins: { demo: 'private-origin' } }),
+  );
+  await writeFile(join(root, 'private.txt'), 'private');
+  await writeFile(join(directory, 'assets', 'figure.png'), 'figure');
+  await writeFile(join(directory, 'assets', 'unused.png'), 'unused');
+  await symlink(
+    join(root, 'private.txt'),
+    join(directory, 'assets', 'escape.png'),
+  );
+  await writeFile(
+    join(directory, 'requirement.md'),
+    '---\nid: sample\ntitle: Access\nstatus: defined\ncreatedAt: 2026-09-10T10:00:00Z\nupdatedAt: 2026-09-10T10:00:00Z\n---\n\nBody.\n\n![Figure](assets/figure.png)\n![Escape](assets/escape.png)\n',
+  );
+  const listener = createServer().listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  const port = listener.address().port;
+  listener.close();
+  await once(listener, 'close');
+  const server = spawn(process.execPath, ['dist/index.js'], {
+    env: {
+      ...process.env,
+      NODE_ENV: 'test',
+      PM_COPILOT_HOST: '127.0.0.1',
+      PM_COPILOT_PORT: String(port),
+      PM_COPILOT_LIBRARY_ROOT: root,
+      PM_COPILOT_CONFIG_PATH: join(root, 'config.json'),
+    },
+    stdio: 'ignore',
+  });
+  t.after(async () => {
+    server.kill();
+    await once(server, 'exit');
+    await rm(root, { recursive: true, force: true });
+  });
+  const base = `http://127.0.0.1:${port}`;
+  let response;
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    try {
+      response = await fetch(`${base}/api/index`);
+      if (response.ok) break;
+    } catch {
+      /* starting */
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.ok(response?.ok);
+  const publicIndex = await response.json();
+  assert.deepEqual(publicIndex.origins, {});
+  assert.equal(publicIndex.projects[0].requirements.length, 1);
+  const legacy = await (
+    await fetch(`${base}/api/index`, {
+      headers: { Cookie: `requirement_manager_editor=${legacyToken}` },
+    })
+  ).json();
+  assert.equal(legacy.canEdit, false);
+  for (const [path, status] of [
+    ['assets/figure.png', 200],
+    ['assets/unused.png', 404],
+    ['assets/escape.png', 404],
+    ['requirement.md', 404],
+  ]) {
+    assert.equal(
+      (
+        await fetch(
+          `${base}/api/assets/demo%3Asample?path=${encodeURIComponent(path)}`,
+        )
+      ).status,
+      status,
+      path,
+    );
+  }
+  const unlock = (passcode) =>
+    fetch(`${base}/api/edit-session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ passcode }),
+    });
+  const unlocked = await unlock('unique-local-passcode');
+  assert.equal(unlocked.status, 204);
+  const privateIndex = await (
+    await fetch(`${base}/api/index`, {
+      headers: { Cookie: unlocked.headers.get('set-cookie') },
+    })
+  ).json();
+  assert.equal(privateIndex.origins.demo, 'private-origin');
+  for (let attempt = 0; attempt < 5; attempt += 1)
+    assert.equal((await unlock('wrong')).status, 401);
+  const limited = await unlock('unique-local-passcode');
+  assert.equal(limited.status, 429);
+  assert.ok(Number(limited.headers.get('retry-after')) > 0);
+});

@@ -9,7 +9,7 @@ description: 在当前代码仓库中创建、根据代码整理或修改集中�
 
 ## 初始化
 
-首次调用时读取 `~/.config/pm-copilot/config.json`。其中的 `repositoryRoot` 必须是产品助理仓库绝对路径。文件不存在时，询问用户该路径；确认后调用 `configure_pm_copilot` 创建配置。不得把该路径写入需求正文或返回给局域网浏览者。
+首次调用时读取 `~/.config/pm-copilot/config.json`。其中的 `repositoryRoot` 必须是产品助理仓库绝对路径。需求库按 `PM_COPILOT_LIBRARY_ROOT`、本机配置 `libraryRoot`、仓库 `requirements/` 的顺序定位。需要自定义时在 `configure_pm_copilot` 中传入可选 `library_root`，省略会沿用已有配置。文件不存在时，询问用户该路径；确认后调用 `configure_pm_copilot` 创建配置。不得把该路径写入需求正文或返回给局域网浏览者。
 
 从当前仓库的 Git `origin` 识别 `project-key`；没有远端时用当前目录名。正式目录为 `requirements/<project-key>/<requirement-id>/`，每条需求使用 `requirement.md` 与同目录 `assets/`。
 
