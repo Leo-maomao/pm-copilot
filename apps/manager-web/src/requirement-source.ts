@@ -3,6 +3,7 @@ import type { RequirementDocument, RequirementStatus } from '@pm-copilot/core';
 export type LoadedRequirement = Readonly<{
   document: RequirementDocument;
   assetKey: string;
+  revision?: string;
 }>;
 
 export type ProjectRequirements = Readonly<{
@@ -12,6 +13,7 @@ export type ProjectRequirements = Readonly<{
 
 export type ScannedRequirements = Readonly<{
   canEdit: boolean;
+  snapshotVersion: number;
   /** Origins this manager answers on from another machine, for shared links. */
   lanOrigins?: readonly string[];
   /** Project directory name -> Git repository name the plugin looks up. */
@@ -23,6 +25,14 @@ export type CreatedRequirementCollection = ScannedRequirements &
   Readonly<{
     created: Readonly<{ id: string; projectName: string }>;
   }>;
+
+export class RequirementConflictError extends Error {
+  constructor() {
+    super(
+      '需求已被其他窗口或 Codex 更新。草稿已保留，请刷新后核对并重新编辑。',
+    );
+  }
+}
 
 async function request(
   path: string,
@@ -41,6 +51,7 @@ async function request(
             method,
           };
   const response = await fetch(path, options);
+  if (response.status === 409) throw new RequirementConflictError();
   if (!response.ok) throw new Error(errorMessage);
   return response;
 }
@@ -155,7 +166,7 @@ export async function updateRequirementStatus(
     `/api/requirements/${encodeURIComponent(requirement.assetKey)}`,
     'Unable to update the requirement status.',
     'PUT',
-    { status },
+    { status, revision: requirement.revision },
   );
 }
 
@@ -169,6 +180,7 @@ export async function updateRequirementContent(
     'Unable to update the requirement content.',
     'PUT',
     {
+      revision: requirement.revision,
       sections: descriptions.map((description) => ({ description })),
     },
   );
@@ -182,7 +194,7 @@ export async function updateRequirementTitle(
     `/api/requirements/${encodeURIComponent(requirement.assetKey)}`,
     'Unable to update the requirement title.',
     'PUT',
-    { title },
+    { title, revision: requirement.revision },
   );
 }
 
@@ -194,7 +206,7 @@ export async function addRequirementVisual(
     `/api/requirements/${encodeURIComponent(requirement.assetKey)}/visuals`,
     'Unable to add requirement visual.',
     'POST',
-    input,
+    { ...input, revision: requirement.revision },
   );
 }
 
@@ -206,7 +218,7 @@ export async function deleteRequirementVisual(
     `/api/requirements/${encodeURIComponent(requirement.assetKey)}/visuals`,
     'Unable to delete requirement visual.',
     'DELETE',
-    { path },
+    { path, revision: requirement.revision },
   );
 }
 
@@ -218,7 +230,7 @@ export async function updateRequirementVisualName(
     `/api/requirements/${encodeURIComponent(requirement.assetKey)}/visuals`,
     'Unable to update requirement visual name.',
     'PUT',
-    input,
+    { ...input, revision: requirement.revision },
   );
 }
 
@@ -230,7 +242,7 @@ export async function updateVisualGroups(
     `/api/requirements/${encodeURIComponent(requirement.assetKey)}/visual-groups`,
     'Unable to update visual groups.',
     'POST',
-    input,
+    { ...input, revision: requirement.revision },
   );
 }
 
@@ -247,7 +259,7 @@ export async function updateVisualOrder(
     `/api/requirements/${encodeURIComponent(requirement.assetKey)}/visual-order`,
     'Unable to update visual order.',
     'POST',
-    input,
+    { ...input, revision: requirement.revision },
   );
 }
 

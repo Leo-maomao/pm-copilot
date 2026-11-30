@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto';
 import { access, readdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   getConfigPath,
   readLocalConfig,
   resolveLibraryRoot,
 } from '../packages/library/src/index.mjs';
 
-const repositoryRoot = resolve(new URL('..', import.meta.url).pathname);
+const repositoryRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const report = { config: getConfigPath(), checks: [] };
 try {
   const config = await readLocalConfig();
@@ -28,6 +29,13 @@ try {
         'utf8',
       ),
     );
+    if (
+      !mapping?.origins ||
+      typeof mapping.origins !== 'object' ||
+      Array.isArray(mapping.origins)
+    ) {
+      throw new Error('Project origin mapping is invalid.');
+    }
     const origins = new Set();
     let conflict = false;
     for (const project of projects) {
@@ -94,16 +102,24 @@ try {
       );
     const expected = await hashes(source);
     for (const version of versions) {
-      const actual = await hashes(join(cache, version));
-      report.checks.push({
-        name: 'plugin',
-        version,
-        status:
-          version === manifest.version &&
-          actual.every((hash, index) => hash === expected[index])
-            ? 'matches'
-            : 'version-or-content-mismatch',
-      });
+      try {
+        const actual = await hashes(join(cache, version));
+        report.checks.push({
+          name: 'plugin',
+          version,
+          status:
+            version === manifest.version &&
+            actual.every((hash, index) => hash === expected[index])
+              ? 'matches'
+              : 'version-or-content-mismatch',
+        });
+      } catch (caught) {
+        report.checks.push({
+          name: 'plugin',
+          version,
+          status: caught?.code === 'ENOENT' ? 'incomplete' : 'unreadable',
+        });
+      }
     }
   } catch (caught) {
     report.checks.push({

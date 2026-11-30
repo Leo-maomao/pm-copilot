@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import {
+  chmod,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   stat,
@@ -243,8 +245,137 @@ test('persists manager writes in the central library', async (t) => {
       await assert.doesNotReject(() =>
         readFile(join(directory, 'requirement.md'), 'utf8').then((content) => {
           assert.match(content, /^status: "scheduled"$/m);
-          assert.match(content, /^updatedAt: "2026-09-10T10:00:00.000Z"$/m);
+          assert.match(content, /^updatedAt: 2026-09-10T10:00:00.000Z$/m);
         }),
+      );
+    },
+  );
+  await t.test(
+    'rejects stale revisions and preserves Markdown outside actual changes',
+    async () => {
+      const before = await readFile(join(directory, 'requirement.md'), 'utf8');
+      const baseline = await (await fetch(`${baseUrl}/api/index`)).json();
+      const item = baseline.projects
+        .flatMap((project) => project.requirements)
+        .find((requirement) => requirement.assetKey === key);
+      const update = (content) =>
+        fetch(`${baseUrl}/api/requirements/${encodeURIComponent(key)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Cookie: cookie },
+          body: JSON.stringify(content),
+        });
+      const concurrent = await Promise.all([
+        update({ title: 'First edit', revision: item.revision }),
+        update({ title: 'Second edit', revision: item.revision }),
+      ]);
+      assert.deepEqual(
+        concurrent.map((response) => response.status).sort(),
+        [200, 409],
+      );
+      const after = await readFile(join(directory, 'requirement.md'), 'utf8');
+      assert.equal(
+        after.slice(after.indexOf('\n---\n') + 5),
+        before.slice(before.indexOf('\n---\n') + 5),
+      );
+      const current = await (await fetch(`${baseUrl}/api/index`)).json();
+      const latest = current.projects
+        .flatMap((project) => project.requirements)
+        .find((requirement) => requirement.assetKey === key);
+      const group = await fetch(
+        `${baseUrl}/api/requirements/${encodeURIComponent(key)}/visual-groups`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: cookie },
+          body: JSON.stringify({ action: 'add', revision: latest.revision }),
+        },
+      );
+      assert.equal(group.status, 200);
+      const reordered = await readFile(
+        join(directory, 'requirement.md'),
+        'utf8',
+      );
+      assert.equal(
+        (
+          await update({
+            sections: [{ description: 'Stale body' }],
+            revision: latest.revision,
+          })
+        ).status,
+        409,
+      );
+      assert.equal(
+        await readFile(join(directory, 'requirement.md'), 'utf8'),
+        reordered,
+      );
+      // Restore one section for the visual workflow below, using an external edit.
+      await writeFile(join(directory, 'requirement.md'), after);
+    },
+  );
+  await t.test(
+    'never overwrites same-name images and only cleans its failed upload',
+    async () => {
+      const upload = () =>
+        fetch(
+          `${baseUrl}/api/requirements/${encodeURIComponent(key)}/visuals`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Cookie: cookie },
+            body: JSON.stringify({
+              filename: 'collision.png',
+              data: 'data:image/png;base64,bmV3',
+              sectionIndex: 0,
+            }),
+          },
+        );
+      await mkdir(join(directory, 'assets'), { recursive: true });
+      await writeFile(join(directory, 'assets', 'collision.png'), 'existing');
+      const success = await upload();
+      assert.equal(success.status, 200);
+      assert.equal(
+        await readFile(join(directory, 'assets', 'collision.png'), 'utf8'),
+        'existing',
+      );
+      const successPayload = await success.json();
+      const item = successPayload.projects
+        .flatMap((project) => project.requirements)
+        .find((requirement) => requirement.assetKey === key);
+      assert.ok(
+        item.document.sections[0].images.some((image) =>
+          image.path.endsWith('-collision.png'),
+        ),
+      );
+      const markdown = await readFile(
+        join(directory, 'requirement.md'),
+        'utf8',
+      );
+      const assetsBefore = await readdir(join(directory, 'assets'));
+      // The assets directory remains writable while the Markdown directory
+      // rejects the atomic temporary file after the new image is created.
+      await chmod(directory, 0o555);
+      try {
+        const failed = await upload();
+        assert.equal(failed.status, 400);
+        assert.deepEqual(
+          await readdir(join(directory, 'assets')),
+          assetsBefore,
+        );
+        assert.equal(
+          await readFile(join(directory, 'requirement.md'), 'utf8'),
+          markdown,
+        );
+        assert.equal(
+          await readFile(join(directory, 'assets', 'collision.png'), 'utf8'),
+          'existing',
+        );
+      } finally {
+        await chmod(directory, 0o755);
+      }
+      await writeFile(
+        join(directory, 'requirement.md'),
+        markdown.replace(
+          /!\[需求图示\]\(assets\/[^)]+-collision\.png\)\s*/g,
+          '',
+        ),
       );
     },
   );
@@ -458,6 +589,119 @@ test('persists manager writes in the central library', async (t) => {
       const clearedPayload = await cleared.json();
       assert.equal(cleared.status, 200, JSON.stringify(clearedPayload));
       assert.equal(clearedPayload.origins.demo, undefined);
+    },
+  );
+  await t.test(
+    'serializes mapping updates and preserves external changes',
+    async () => {
+      const headers = { 'Content-Type': 'application/json', Cookie: cookie };
+      const updateOrigin = (project, origin) =>
+        fetch(`${baseUrl}/api/projects/${encodeURIComponent(project)}/origin`, {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({ origin }),
+        });
+      const before = await (await fetch(`${baseUrl}/api/index`)).json();
+      const updates = await Promise.all([
+        updateOrigin('demo', 'demo-concurrent'),
+        updateOrigin('目录名不同', 'other-concurrent'),
+      ]);
+      assert.deepEqual(
+        updates.map((response) => response.status),
+        [200, 200],
+      );
+      const snapshots = await Promise.all(
+        updates.map((response) => response.json()),
+      );
+      assert.ok(
+        snapshots.every(
+          (item) => item.snapshotVersion > before.snapshotVersion,
+        ),
+      );
+      const originsFile = join(root, '.manager', 'project-origins.json');
+      const saved = JSON.parse(await readFile(originsFile, 'utf8'));
+      assert.equal(saved.origins.demo, 'demo-concurrent');
+      assert.equal(saved.origins.目录名不同, 'other-concurrent');
+      // A separate process may have changed another mapping since the last index.
+      saved.origins.目录名不同 = 'external-origin';
+      await writeFile(originsFile, JSON.stringify(saved));
+      assert.equal(
+        (await updateOrigin('demo', 'demo-after-external')).status,
+        200,
+      );
+      assert.equal(
+        JSON.parse(await readFile(originsFile, 'utf8')).origins.目录名不同,
+        'external-origin',
+      );
+    },
+  );
+  await t.test(
+    'preserves published mappings when persistence fails',
+    async () => {
+      const headers = { 'Content-Type': 'application/json', Cookie: cookie };
+      const manager = join(root, '.manager');
+      const originsFile = join(manager, 'project-origins.json');
+      const before = await readFile(originsFile, 'utf8');
+      await chmod(manager, 0o555);
+      try {
+        const failed = await fetch(`${baseUrl}/api/projects/demo/origin`, {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({ origin: 'must-not-publish' }),
+        });
+        assert.equal(failed.status, 400);
+        const current = await (
+          await fetch(`${baseUrl}/api/index`, { headers })
+        ).json();
+        assert.equal(current.origins.demo, 'demo-after-external');
+        assert.equal(await readFile(originsFile, 'utf8'), before);
+        const create = await fetch(`${baseUrl}/api/projects`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ projectName: 'failed-project' }),
+        });
+        assert.equal(create.status, 400);
+        await assert.rejects(() => stat(join(root, 'failed-project')));
+      } finally {
+        await chmod(manager, 0o755);
+      }
+    },
+  );
+  await t.test(
+    'commits visual deletion even if file cleanup fails',
+    async () => {
+      const headers = { 'Content-Type': 'application/json', Cookie: cookie };
+      const url = `${baseUrl}/api/requirements/${encodeURIComponent(key)}/visuals`;
+      const uploaded = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          filename: 'cleanup-failure.png',
+          data: 'data:image/png;base64,eA==',
+          sectionIndex: 0,
+        }),
+      });
+      assert.equal(uploaded.status, 200);
+      const assetsDirectory = join(directory, 'assets');
+      await chmod(assetsDirectory, 0o555);
+      try {
+        const deleted = await fetch(url, {
+          method: 'DELETE',
+          headers,
+          body: JSON.stringify({ path: 'assets/cleanup-failure.png' }),
+        });
+        assert.equal(deleted.status, 200);
+        assert.doesNotMatch(
+          await readFile(join(directory, 'requirement.md'), 'utf8'),
+          /cleanup-failure.png/,
+        );
+        assert.ok(
+          (await stat(join(assetsDirectory, 'cleanup-failure.png'))).isFile(),
+        );
+      } finally {
+        await chmod(assetsDirectory, 0o755);
+        await rm(join(assetsDirectory, 'cleanup-failure.png'), { force: true });
+      }
     },
   );
 });

@@ -98,3 +98,63 @@ test('failures release their own lock', async (t) => {
   );
   assert.equal(await withLibraryLock(root, async () => 'ready'), 'ready');
 });
+
+test('an active owner is never evicted when another writer times out', async (t) => {
+  const root = await fixture(t);
+  let release;
+  let acquired;
+  const ready = new Promise((resolveReady) => {
+    acquired = resolveReady;
+  });
+  const owner = withLibraryLock(root, async () => {
+    acquired();
+    await new Promise((resolveRelease) => {
+      release = resolveRelease;
+    });
+    return 'owner';
+  });
+  await ready;
+  let entered = false;
+  await assert.rejects(
+    withLibraryLock(
+      root,
+      async () => {
+        entered = true;
+      },
+      { timeoutMs: 30 },
+    ),
+    /正在写入/,
+  );
+  assert.equal(entered, false);
+  release();
+  assert.equal(await owner, 'owner');
+  assert.equal(await withLibraryLock(root, async () => 'after'), 'after');
+});
+
+test('a process killed inside its write releases the library to the next process', async (t) => {
+  const root = await fixture(t);
+  const moduleUrl = new URL('../src/index.mjs', import.meta.url).href;
+  const child = spawn(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `
+    import { withLibraryLock } from ${JSON.stringify(moduleUrl)};
+    await withLibraryLock(${JSON.stringify(root)}, async () => {
+      process.stdout.write('locked');
+      await new Promise(resolve => setTimeout(resolve, 30000));
+    });
+  `,
+    ],
+    { stdio: ['ignore', 'pipe', 'inherit'] },
+  );
+  await once(child.stdout, 'data');
+  const exited = once(child, 'exit');
+  child.kill('SIGKILL');
+  await exited;
+  assert.equal(
+    await withLibraryLock(root, async () => 'recovered'),
+    'recovered',
+  );
+});

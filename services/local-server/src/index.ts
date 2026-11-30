@@ -23,17 +23,23 @@ import {
   type RequirementSection,
   type RequirementStatus,
   requirementStatuses,
+  updateRequirementMarkdown,
 } from '@pm-copilot/core';
 
 import {
+  assertRevision,
   configureLocalConfig,
+  contentRevision,
+  RevisionConflictError,
   readLocalConfig,
   resolveLibraryRoot,
+  withLibraryLock,
 } from '../../../packages/library/src/index.mjs';
 
 type LoadedRequirement = Readonly<{
   assetDirectory: string;
   assetKey: string;
+  revision: string;
   document: RequirementDocument;
 }>;
 type ProjectRequirements = Readonly<{
@@ -75,6 +81,7 @@ const contentTypes: Readonly<Record<string, string>> = {
   '.webp': 'image/webp',
   '.gif': 'image/gif',
 };
+let snapshotVersion = Date.now() * 1000;
 let projects: readonly ProjectRequirements[] = [];
 let assets = new Map<string, string>();
 let targets = new Map<string, string>();
@@ -218,11 +225,15 @@ async function persistEditorSessions(): Promise<void> {
   );
 }
 async function loadProjectOrigins(): Promise<void> {
+  projectOriginsError = undefined;
   let content: string;
   try {
     content = await readFile(projectOriginsFilename, 'utf8');
   } catch (caught) {
-    if ((caught as { code?: string }).code === 'ENOENT') return;
+    if ((caught as { code?: string }).code === 'ENOENT') {
+      projectOrigins.clear();
+      return;
+    }
     projectOriginsError = 'Project origin mapping cannot be read.';
     return;
   }
@@ -235,6 +246,7 @@ async function loadProjectOrigins(): Promise<void> {
     if (!origins || typeof origins !== 'object' || Array.isArray(origins)) {
       throw new Error('Invalid mapping.');
     }
+    const nextOrigins = new Map<string, string>();
     for (const [directory, origin] of Object.entries(origins)) {
       if (
         !safeProjectName(directory) ||
@@ -243,18 +255,34 @@ async function loadProjectOrigins(): Promise<void> {
       ) {
         throw new Error('Invalid mapping.');
       }
-      projectOrigins.set(directory, origin);
+      nextOrigins.set(directory, origin);
     }
-  } catch {
     projectOrigins.clear();
+    for (const [directory, origin] of nextOrigins)
+      projectOrigins.set(directory, origin);
+  } catch {
     projectOriginsError = 'Project origin mapping is invalid.';
   }
 }
-async function persistProjectOrigins(): Promise<void> {
+async function persistProjectOrigins(origins = projectOrigins): Promise<void> {
   await writeAtomic(
     projectOriginsFilename,
-    `${JSON.stringify({ origins: Object.fromEntries(projectOrigins) }, null, 2)}\n`,
+    `${JSON.stringify({ origins: Object.fromEntries(origins) }, null, 2)}\n`,
   );
+  if (origins !== projectOrigins) {
+    projectOrigins.clear();
+    for (const [directory, origin] of origins)
+      projectOrigins.set(directory, origin);
+  }
+}
+async function withProjectMaintenance(
+  operation: () => Promise<void>,
+): Promise<void> {
+  await withLibraryLock(libraryRoot, async () => {
+    await loadProjectOrigins();
+    await ensureProjectMaintenanceAvailable();
+    await operation();
+  });
 }
 async function projectDirectoryExists(name: string): Promise<boolean> {
   try {
@@ -367,7 +395,6 @@ async function renameProjectDirectory(
   nextProjectName: string,
 ): Promise<void> {
   const origin = projectOrigins.get(projectName) ?? projectName;
-  const previousOrigins = new Map(projectOrigins);
   const nextOrigins = new Map(projectOrigins);
   nextOrigins.delete(projectName);
   nextOrigins.set(nextProjectName, origin);
@@ -387,24 +414,13 @@ async function renameProjectDirectory(
     join(libraryRoot, projectName),
     join(libraryRoot, nextProjectName),
   );
-  projectOrigins.clear();
-  for (const [directory, projectOrigin] of nextOrigins) {
-    projectOrigins.set(directory, projectOrigin);
-  }
   try {
-    await persistProjectOrigins();
+    await persistProjectOrigins(nextOrigins);
   } catch (caught) {
-    try {
-      await rename(
-        join(libraryRoot, nextProjectName),
-        join(libraryRoot, projectName),
-      );
-    } finally {
-      projectOrigins.clear();
-      for (const [directory, projectOrigin] of previousOrigins) {
-        projectOrigins.set(directory, projectOrigin);
-      }
-    }
+    await rename(
+      join(libraryRoot, nextProjectName),
+      join(libraryRoot, projectName),
+    );
     throw caught;
   }
   await rm(projectRenameFilename, { force: true });
@@ -424,11 +440,7 @@ async function deleteProjectDirectory(projectName: string): Promise<void> {
     )}\n`,
   );
   await rm(join(libraryRoot, projectName), { force: true, recursive: true });
-  projectOrigins.clear();
-  for (const [directory, origin] of nextOrigins) {
-    projectOrigins.set(directory, origin);
-  }
-  await persistProjectOrigins();
+  await persistProjectOrigins(nextOrigins);
   await rm(projectDeleteFilename, { force: true });
 }
 async function readBody(
@@ -466,10 +478,12 @@ async function scanLibrary(): Promise<void> {
     projectEntries = await readdir(libraryRoot, {
       withFileTypes: true,
     });
-  } catch {
+  } catch (caught) {
+    if ((caught as { code?: string }).code !== 'ENOENT') throw caught;
     projects = nextProjects;
     assets = nextAssets;
     targets = nextTargets;
+    snapshotVersion += 1;
     return;
   }
   for (const project of projectEntries.filter(
@@ -483,9 +497,11 @@ async function scanLibrary(): Promise<void> {
       for (const entry of entries.filter((item) => item.isDirectory())) {
         const directory = requirementDirectory(project.name, entry.name);
         try {
-          const parsedDocument = parseRequirementMarkdown(
-            await readFile(join(directory, 'requirement.md'), 'utf8'),
+          const markdown = await readFile(
+            join(directory, 'requirement.md'),
+            'utf8',
           );
+          const parsedDocument = parseRequirementMarkdown(markdown);
           if (
             parsedDocument.id !== entry.name ||
             records.some(({ document }) => document.id === parsedDocument.id)
@@ -502,7 +518,12 @@ async function scanLibrary(): Promise<void> {
             ),
           };
           const key = assetKey(project.name, document.id);
-          records.push({ assetDirectory: directory, assetKey: key, document });
+          records.push({
+            assetDirectory: directory,
+            assetKey: key,
+            revision: contentRevision(markdown),
+            document,
+          });
           nextAssets.set(key, directory);
           nextTargets.set(key, join(directory, 'requirement.md'));
         } catch {
@@ -526,6 +547,7 @@ async function scanLibrary(): Promise<void> {
   );
   assets = nextAssets;
   targets = nextTargets;
+  snapshotVersion += 1;
 }
 
 async function filterExistingImages(
@@ -599,15 +621,19 @@ function lanOrigins(): readonly string[] {
 function indexPayload(request: import('node:http').IncomingMessage): object {
   return {
     canEdit: canEdit(request),
+    snapshotVersion,
     lanOrigins: lanOrigins(),
     // The manager shows and edits the Git origin mapping the plugin looks up.
     origins: canEdit(request) ? Object.fromEntries(projectOrigins) : {},
     projects: projects.map((project) => ({
       projectName: project.projectName,
-      requirements: project.requirements.map(({ assetKey: key, document }) => ({
-        assetKey: key,
-        document,
-      })),
+      requirements: project.requirements.map(
+        ({ assetKey: key, revision, document }) => ({
+          assetKey: key,
+          revision,
+          document,
+        }),
+      ),
     })),
   };
 }
@@ -619,14 +645,47 @@ async function updateRequirement(
   key: string,
   mutate: (
     document: RequirementDocument,
+    filename: string,
   ) => RequirementDocument | Promise<RequirementDocument>,
+  revision?: unknown,
+  afterCommit?: (
+    document: RequirementDocument,
+    filename: string,
+  ) => Promise<void>,
 ): Promise<RequirementDocument> {
-  const filename = targets.get(key);
-  if (!filename) throw new Error('Requirement not found.');
-  const current = parseRequirementMarkdown(await readFile(filename, 'utf8'));
-  const next = await mutate(current);
-  await writeAtomic(filename, createRequirementMarkdown(next));
-  return next;
+  return withLibraryLock(libraryRoot, async () => {
+    const filename = targets.get(key);
+    if (!filename) throw new Error('Requirement not found.');
+    const markdown = await readFile(filename, 'utf8');
+    if (revision !== undefined && typeof revision !== 'string') {
+      throw new Error('Invalid requirement revision.');
+    }
+    assertRevision(markdown, revision);
+    const current = parseRequirementMarkdown(markdown);
+    const next = await mutate(current, filename);
+    await writeAtomic(filename, updateRequirementMarkdown(markdown, next));
+    if (afterCommit) {
+      try {
+        await afterCommit(next, filename);
+      } catch {
+        // The reference is committed. A leftover file must not turn a completed
+        // save into a reported failure or invite retrying a stale document.
+      }
+    }
+    return next;
+  });
+}
+
+function writeFailure(
+  response: import('node:http').ServerResponse,
+  caught: unknown,
+  message: string,
+): void {
+  if (caught instanceof RevisionConflictError) {
+    json(response, { error: caught.message }, 409);
+    return;
+  }
+  json(response, { error: message }, 400);
 }
 
 /**
@@ -686,13 +745,20 @@ createServer(async (request, response) => {
   );
   // The plugin MCP writes requirement files straight to disk, so a cached index
   // would hide them until someone pressed the manager's refresh button.
-  if (url.pathname === '/api/index' && request.method === 'GET') {
-    await refreshIndex();
-    return void json(response, indexPayload(request));
-  }
-  if (url.pathname === '/api/refresh' && request.method === 'POST') {
-    await refreshIndex();
-    return void json(response, indexPayload(request));
+  if (
+    (url.pathname === '/api/index' && request.method === 'GET') ||
+    (url.pathname === '/api/refresh' && request.method === 'POST')
+  ) {
+    try {
+      await refreshIndex();
+      return void json(response, indexPayload(request));
+    } catch {
+      return void json(
+        response,
+        { error: 'Requirement library cannot be read.' },
+        503,
+      );
+    }
   }
   if (url.pathname === '/api/edit-session' && request.method === 'POST') {
     try {
@@ -742,26 +808,30 @@ createServer(async (request, response) => {
     if (!canEdit(request))
       return void json(response, { error: 'Local-only write.' }, 403);
     try {
-      await ensureProjectMaintenanceAvailable();
       const body = await readBody(request);
       const projectName = safeProjectName(body.projectName);
       const requestedOrigin =
         body.origin === undefined ? undefined : safeProjectName(body.origin);
-      if (body.origin !== undefined && !requestedOrigin) {
-        throw new Error('Invalid Git origin.');
-      }
-      if (!projectName || projectExists(projectName)) {
+      if (!projectName || (body.origin !== undefined && !requestedOrigin)) {
         throw new Error('Invalid project.');
       }
-      await mkdir(join(libraryRoot, projectName), {
-        recursive: true,
+      await withProjectMaintenance(async () => {
+        if (await projectDirectoryExists(projectName))
+          throw new Error('Project already exists.');
+        const nextOrigins = new Map(projectOrigins);
+        if (requestedOrigin && requestedOrigin !== projectName)
+          nextOrigins.set(projectName, requestedOrigin);
+        await mkdir(join(libraryRoot, projectName));
+        try {
+          await persistProjectOrigins(nextOrigins);
+        } catch (caught) {
+          await rm(join(libraryRoot, projectName), {
+            recursive: true,
+            force: true,
+          });
+          throw caught;
+        }
       });
-      // The plugin looks requirements up by Git repository name; when the
-      // directory is named differently the mapping has to exist from the start.
-      if (requestedOrigin && requestedOrigin !== projectName) {
-        projectOrigins.set(projectName, requestedOrigin);
-        await persistProjectOrigins();
-      }
       await refreshIndex();
       return void json(response, indexPayload(request), 201);
     } catch {
@@ -776,27 +846,26 @@ createServer(async (request, response) => {
     if (!canEdit(request))
       return void json(response, { error: 'Local-only write.' }, 403);
     try {
-      await ensureProjectMaintenanceAvailable();
       const projectName = safeProjectName(
         decodeURIComponent(
           url.pathname.slice('/api/projects/'.length, -'/origin'.length),
         ),
       );
-      if (!projectName || !projectExists(projectName)) {
-        throw new Error('Unknown project.');
-      }
       const body = await readBody(request);
       const raw = typeof body.origin === 'string' ? body.origin.trim() : '';
       const nextOrigin = raw ? safeProjectName(raw) : undefined;
-      if (raw && !nextOrigin) throw new Error('Invalid Git origin.');
-      // An origin identical to the directory name needs no mapping: the plugin
-      // finds that directory by itself.
-      if (!nextOrigin || nextOrigin === projectName) {
-        projectOrigins.delete(projectName);
-      } else {
-        projectOrigins.set(projectName, nextOrigin);
-      }
-      await persistProjectOrigins();
+      if (!projectName || (raw && !nextOrigin))
+        throw new Error('Invalid Git origin.');
+      await withProjectMaintenance(async () => {
+        if (!(await projectDirectoryExists(projectName)))
+          throw new Error('Unknown project.');
+        const nextOrigins = new Map(projectOrigins);
+        if (!nextOrigin || nextOrigin === projectName)
+          nextOrigins.delete(projectName);
+        else nextOrigins.set(projectName, nextOrigin);
+        await persistProjectOrigins(nextOrigins);
+      });
+      await refreshIndex();
       return void json(response, indexPayload(request));
     } catch {
       return void json(
@@ -810,23 +879,25 @@ createServer(async (request, response) => {
     if (!canEdit(request))
       return void json(response, { error: 'Local-only write.' }, 403);
     try {
-      await ensureProjectMaintenanceAvailable();
       const projectName = safeProjectName(
         decodeURIComponent(url.pathname.slice('/api/projects/'.length)),
       );
       const body = await readBody(request);
       const nextProjectName = safeProjectName(body.projectName);
-      if (
-        !projectName ||
-        !nextProjectName ||
-        !projectExists(projectName) ||
-        (nextProjectName !== projectName && projectExists(nextProjectName))
-      ) {
+      if (!projectName || !nextProjectName) {
         throw new Error('Invalid project rename.');
       }
-      if (nextProjectName !== projectName) {
-        await renameProjectDirectory(projectName, nextProjectName);
-      }
+      await withProjectMaintenance(async () => {
+        if (
+          !(await projectDirectoryExists(projectName)) ||
+          (nextProjectName !== projectName &&
+            (await projectDirectoryExists(nextProjectName)))
+        ) {
+          throw new Error('Invalid project rename.');
+        }
+        if (nextProjectName !== projectName)
+          await renameProjectDirectory(projectName, nextProjectName);
+      });
       await refreshIndex();
       return void json(response, indexPayload(request));
     } catch {
@@ -840,14 +911,15 @@ createServer(async (request, response) => {
     if (!canEdit(request))
       return void json(response, { error: 'Local-only write.' }, 403);
     try {
-      await ensureProjectMaintenanceAvailable();
       const projectName = safeProjectName(
         decodeURIComponent(url.pathname.slice('/api/projects/'.length)),
       );
-      if (!projectName || !projectExists(projectName)) {
-        throw new Error('Invalid project deletion.');
-      }
-      await deleteProjectDirectory(projectName);
+      if (!projectName) throw new Error('Invalid project deletion.');
+      await withProjectMaintenance(async () => {
+        if (!(await projectDirectoryExists(projectName)))
+          throw new Error('Unknown project.');
+        await deleteProjectDirectory(projectName);
+      });
       await refreshIndex();
       return void json(response, indexPayload(request));
     } catch {
@@ -865,7 +937,7 @@ createServer(async (request, response) => {
       if (!projectName || !title || !projectExists(projectName)) {
         throw new Error('Invalid requirement.');
       }
-      const id = `${slug(title)}-${Date.now().toString(36)}`;
+      const id = `${slug(title)}-${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`;
       const timestamp = now();
       const document: RequirementDocument = {
         id,
@@ -876,10 +948,13 @@ createServer(async (request, response) => {
         updatedAtTimestamp: Date.now(),
         sections: [{ title: '', description: '', images: [] }],
       };
-      await writeAtomic(
-        join(requirementDirectory(projectName, id), 'requirement.md'),
-        createRequirementMarkdown(document),
-      );
+      await withLibraryLock(libraryRoot, async () => {
+        await mkdir(requirementDirectory(projectName, id));
+        await writeAtomic(
+          join(requirementDirectory(projectName, id), 'requirement.md'),
+          createRequirementMarkdown(document),
+        );
+      });
       await refreshIndex();
       return void json(
         response,
@@ -907,7 +982,9 @@ createServer(async (request, response) => {
     try {
       const directory = assets.get(key);
       if (!directory) throw new Error('Requirement not found.');
-      await rm(directory, { force: true, recursive: true });
+      await withLibraryLock(libraryRoot, () =>
+        rm(directory, { force: true, recursive: true }),
+      );
       await refreshIndex();
       return void json(response, indexPayload(request));
     } catch {
@@ -930,22 +1007,26 @@ createServer(async (request, response) => {
     );
     try {
       const body = await readBody(request);
-      await updateRequirement(key, (current) => ({
-        ...current,
-        ...(typeof body.title === 'string' && body.title.trim()
-          ? { title: body.title.trim() }
-          : {}),
-        ...(isStatus(body.status) ? { status: body.status } : {}),
-        ...(body.sections === undefined
-          ? {}
-          : {
-              sections: withEditedSectionDescriptions(current, body.sections),
-            }),
-      }));
+      await updateRequirement(
+        key,
+        (current) => ({
+          ...current,
+          ...(typeof body.title === 'string' && body.title.trim()
+            ? { title: body.title.trim() }
+            : {}),
+          ...(isStatus(body.status) ? { status: body.status } : {}),
+          ...(body.sections === undefined
+            ? {}
+            : {
+                sections: withEditedSectionDescriptions(current, body.sections),
+              }),
+        }),
+        body.revision,
+      );
       await refreshIndex();
       return void json(response, indexPayload(request));
-    } catch {
-      return void json(response, { error: 'Requirement update failed.' }, 400);
+    } catch (caught) {
+      return void writeFailure(response, caught, 'Requirement update failed.');
     }
   }
   if (
@@ -984,49 +1065,66 @@ createServer(async (request, response) => {
         throw new Error('Invalid visual.');
       }
       if (!filename) throw new Error('Requirement not found.');
-      const directory = resolve(filename, '..');
       const encoded = data.slice(data.indexOf(',') + 1);
-      const uploaded = join(directory, 'assets', imageName);
+      let uploaded = '';
+      let storedImageName = imageName;
       let uploadedFile = false;
       try {
-        await updateRequirement(key, async (document) => {
-          if (
-            sectionIndex !== undefined &&
-            sectionIndex >= document.sections.length
-          ) {
-            throw new Error('Visual section not found.');
-          }
-          const existing =
-            sectionIndex ??
-            document.sections.findIndex(
-              (section) => section.title === sectionTitle,
-            );
-          const image: RequirementImage = {
-            alt: '需求图示',
-            path: `assets/${imageName}`,
-          };
-          await mkdir(join(directory, 'assets'), { recursive: true });
-          await writeFile(uploaded, Buffer.from(encoded, 'base64'));
-          uploadedFile = true;
-          return {
-            ...document,
-            sections:
-              existing >= 0
-                ? document.sections.map((section, index) =>
-                    index === existing
-                      ? { ...section, images: [...section.images, image] }
-                      : section,
-                  )
-                : [
-                    ...document.sections,
-                    {
-                      title: sectionTitle ?? '',
-                      description: '',
-                      images: [image],
-                    },
-                  ],
-          };
-        });
+        await updateRequirement(
+          key,
+          async (document, currentFilename) => {
+            const directory = resolve(currentFilename, '..');
+            if (
+              sectionIndex !== undefined &&
+              sectionIndex >= document.sections.length
+            ) {
+              throw new Error('Visual section not found.');
+            }
+            const existing =
+              sectionIndex ??
+              document.sections.findIndex(
+                (section) => section.title === sectionTitle,
+              );
+            await mkdir(join(directory, 'assets'), { recursive: true });
+            while (true) {
+              uploaded = join(directory, 'assets', storedImageName);
+              try {
+                await writeFile(uploaded, Buffer.from(encoded, 'base64'), {
+                  flag: 'wx',
+                });
+                uploadedFile = true;
+                break;
+              } catch (caught) {
+                if ((caught as { code?: string }).code !== 'EEXIST')
+                  throw caught;
+                storedImageName = `${randomBytes(8).toString('hex')}-${imageName}`;
+              }
+            }
+            const image: RequirementImage = {
+              alt: '需求图示',
+              path: `assets/${storedImageName}`,
+            };
+            return {
+              ...document,
+              sections:
+                existing >= 0
+                  ? document.sections.map((section, index) =>
+                      index === existing
+                        ? { ...section, images: [...section.images, image] }
+                        : section,
+                    )
+                  : [
+                      ...document.sections,
+                      {
+                        title: sectionTitle ?? '',
+                        description: '',
+                        images: [image],
+                      },
+                    ],
+            };
+          },
+          body.revision,
+        );
       } catch (error) {
         // An image whose reference never landed would sit in assets/ forever.
         if (uploadedFile) await rm(uploaded, { force: true });
@@ -1034,8 +1132,8 @@ createServer(async (request, response) => {
       }
       await refreshIndex();
       return void json(response, indexPayload(request));
-    } catch {
-      return void json(response, { error: 'Visual update failed.' }, 400);
+    } catch (caught) {
+      return void writeFailure(response, caught, 'Visual update failed.');
     }
   }
   if (
@@ -1052,29 +1150,33 @@ createServer(async (request, response) => {
       const body = await readBody(request);
       const path = typeof body.path === 'string' ? body.path : '';
       if (!path.startsWith('assets/')) throw new Error('Invalid visual path.');
-      const filename = targets.get(key);
-      if (!filename) throw new Error('Requirement not found.');
-      const directory = resolve(filename, '..');
-      const updated = await updateRequirement(key, (document) => ({
-        ...document,
-        sections: document.sections.map((section) => ({
-          ...section,
-          images: section.images.filter((image) => image.path !== path),
-        })),
-      }));
-      // Dropping the last reference is what "删除图示" means, so the file goes
-      // with it; otherwise every deleted figure stays in assets/ forever.
-      const stillReferenced = updated.sections.some((section) =>
-        section.images.some((image) => image.path === path),
+      let removedReference = false;
+      await updateRequirement(
+        key,
+        (document) => {
+          removedReference = document.sections.some((section) =>
+            section.images.some((image) => image.path === path),
+          );
+          return {
+            ...document,
+            sections: document.sections.map((section) => ({
+              ...section,
+              images: section.images.filter((image) => image.path !== path),
+            })),
+          };
+        },
+        body.revision,
+        async (_document, filename) => {
+          if (!removedReference) return;
+          const directory = resolve(filename, '..');
+          const asset = resolve(directory, path);
+          if (inside(directory, asset)) await rm(asset, { force: true });
+        },
       );
-      const asset = resolve(directory, path);
-      if (!stillReferenced && inside(directory, asset)) {
-        await rm(asset, { force: true });
-      }
       await refreshIndex();
       return void json(response, indexPayload(request));
-    } catch {
-      return void json(response, { error: 'Visual deletion failed.' }, 400);
+    } catch (caught) {
+      return void writeFailure(response, caught, 'Visual deletion failed.');
     }
   }
   if (
@@ -1094,19 +1196,23 @@ createServer(async (request, response) => {
       if (!path.startsWith('assets/') || !alt) {
         throw new Error('Invalid visual name.');
       }
-      await updateRequirement(key, (document) => ({
-        ...document,
-        sections: document.sections.map((section) => ({
-          ...section,
-          images: section.images.map((image) =>
-            image.path === path ? { ...image, alt } : image,
-          ),
-        })),
-      }));
+      await updateRequirement(
+        key,
+        (document) => ({
+          ...document,
+          sections: document.sections.map((section) => ({
+            ...section,
+            images: section.images.map((image) =>
+              image.path === path ? { ...image, alt } : image,
+            ),
+          })),
+        }),
+        body.revision,
+      );
       await refreshIndex();
       return void json(response, indexPayload(request));
-    } catch {
-      return void json(response, { error: 'Visual name update failed.' }, 400);
+    } catch (caught) {
+      return void writeFailure(response, caught, 'Visual name update failed.');
     }
   }
   if (
@@ -1127,56 +1233,60 @@ createServer(async (request, response) => {
         Number.isInteger(body.sectionIndex)
           ? body.sectionIndex
           : undefined;
-      await updateRequirement(key, (document) => {
-        if (action === 'add') {
-          if (
-            sectionIndex !== undefined &&
-            (sectionIndex < 0 || sectionIndex > document.sections.length)
-          ) {
-            throw new Error('Invalid visual group position.');
+      await updateRequirement(
+        key,
+        (document) => {
+          if (action === 'add') {
+            if (
+              sectionIndex !== undefined &&
+              (sectionIndex < 0 || sectionIndex > document.sections.length)
+            ) {
+              throw new Error('Invalid visual group position.');
+            }
+            const nextSections = [...document.sections];
+            nextSections.splice(sectionIndex ?? nextSections.length, 0, {
+              title: '',
+              description: '',
+              images: [],
+            });
+            return {
+              ...document,
+              sections: nextSections,
+            };
           }
-          const nextSections = [...document.sections];
-          nextSections.splice(sectionIndex ?? nextSections.length, 0, {
-            title: '',
-            description: '',
-            images: [],
-          });
+          if (
+            action !== 'remove' ||
+            sectionIndex === undefined ||
+            sectionIndex <= 0 ||
+            sectionIndex >= document.sections.length
+          ) {
+            throw new Error('Invalid visual group update.');
+          }
+          const section = document.sections[sectionIndex];
+          if (!section) throw new Error('Visual group not found.');
           return {
             ...document,
-            sections: nextSections,
+            sections: document.sections
+              .map((current, index) =>
+                index === sectionIndex - 1
+                  ? {
+                      ...current,
+                      description: [current.description, section.description]
+                        .filter(Boolean)
+                        .join('\n\n'),
+                      images: [...current.images, ...section.images],
+                    }
+                  : current,
+              )
+              .filter((_, index) => index !== sectionIndex),
           };
-        }
-        if (
-          action !== 'remove' ||
-          sectionIndex === undefined ||
-          sectionIndex <= 0 ||
-          sectionIndex >= document.sections.length
-        ) {
-          throw new Error('Invalid visual group update.');
-        }
-        const section = document.sections[sectionIndex];
-        if (!section) throw new Error('Visual group not found.');
-        return {
-          ...document,
-          sections: document.sections
-            .map((current, index) =>
-              index === sectionIndex - 1
-                ? {
-                    ...current,
-                    description: [current.description, section.description]
-                      .filter(Boolean)
-                      .join('\n\n'),
-                    images: [...current.images, ...section.images],
-                  }
-                : current,
-            )
-            .filter((_, index) => index !== sectionIndex),
-        };
-      });
+        },
+        body.revision,
+      );
       await refreshIndex();
       return void json(response, indexPayload(request));
-    } catch {
-      return void json(response, { error: 'Visual group update failed.' }, 400);
+    } catch (caught) {
+      return void writeFailure(response, caught, 'Visual group update failed.');
     }
   }
   if (
@@ -1207,43 +1317,51 @@ createServer(async (request, response) => {
       ) {
         throw new Error('Invalid visual order.');
       }
-      await updateRequirement(key, (document) => {
-        if (
-          targetSectionIndex < 0 ||
-          targetSectionIndex >= document.sections.length
-        ) {
-          throw new Error('Visual group not found.');
-        }
-        const image = document.sections
-          .flatMap((section) => section.images)
-          .find((candidate) => candidate.path === path);
-        if (!image) throw new Error('Visual not found.');
-        const sections = document.sections.map((section) => ({
-          ...section,
-          images: section.images.filter((candidate) => candidate.path !== path),
-        }));
-        const target = sections[targetSectionIndex];
-        if (!target) throw new Error('Visual group not found.');
-        const targetIndex = targetPath
-          ? target.images.findIndex(
-              (candidate) => candidate.path === targetPath,
-            )
-          : -1;
-        if (targetPath && targetIndex < 0)
-          throw new Error('Visual target not found.');
-        const images = [...target.images];
-        images.splice(
-          targetIndex < 0 ? images.length : targetIndex + (insertAfter ? 1 : 0),
-          0,
-          image,
-        );
-        sections[targetSectionIndex] = { ...target, images };
-        return { ...document, sections };
-      });
+      await updateRequirement(
+        key,
+        (document) => {
+          if (
+            targetSectionIndex < 0 ||
+            targetSectionIndex >= document.sections.length
+          ) {
+            throw new Error('Visual group not found.');
+          }
+          const image = document.sections
+            .flatMap((section) => section.images)
+            .find((candidate) => candidate.path === path);
+          if (!image) throw new Error('Visual not found.');
+          const sections = document.sections.map((section) => ({
+            ...section,
+            images: section.images.filter(
+              (candidate) => candidate.path !== path,
+            ),
+          }));
+          const target = sections[targetSectionIndex];
+          if (!target) throw new Error('Visual group not found.');
+          const targetIndex = targetPath
+            ? target.images.findIndex(
+                (candidate) => candidate.path === targetPath,
+              )
+            : -1;
+          if (targetPath && targetIndex < 0)
+            throw new Error('Visual target not found.');
+          const images = [...target.images];
+          images.splice(
+            targetIndex < 0
+              ? images.length
+              : targetIndex + (insertAfter ? 1 : 0),
+            0,
+            image,
+          );
+          sections[targetSectionIndex] = { ...target, images };
+          return { ...document, sections };
+        },
+        body.revision,
+      );
       await refreshIndex();
       return void json(response, indexPayload(request));
-    } catch {
-      return void json(response, { error: 'Visual order update failed.' }, 400);
+    } catch (caught) {
+      return void writeFailure(response, caught, 'Visual order update failed.');
     }
   }
   if (url.pathname.startsWith('/api/assets/') && request.method === 'GET') {

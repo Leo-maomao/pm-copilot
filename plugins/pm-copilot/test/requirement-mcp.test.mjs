@@ -275,13 +275,13 @@ test('updates content without changing the status, timeline, or image paths', as
   });
   assert.equal(result.requirement.status, 'scheduled');
   const markdown = await readFile(join(directory, 'requirement.md'), 'utf8');
-  assert.match(markdown, /^createdAt: "2026-09-01T00:00:00.000Z"$/m);
-  assert.match(markdown, /^status: "scheduled"$/m);
+  assert.match(markdown, /^createdAt: 2026-09-01T00:00:00.000Z$/m);
+  assert.match(markdown, /^status: scheduled$/m);
   assert.match(markdown, /assets\/original\.png/);
   assert.match(markdown, /!\[原图\]\(assets\/original\.png\)/);
   // The requirement keeps the date it was created with, and the tree position
   // that follows from it.
-  assert.match(markdown, /^updatedAt: "2026-09-02T00:00:00.000Z"$/m);
+  assert.match(markdown, /^updatedAt: 2026-09-02T00:00:00.000Z$/m);
 });
 
 test('rejects missing configuration and duplicate requirement targets', async (t) => {
@@ -646,4 +646,109 @@ test('custom library configuration preserves local fields and is shared by MCP',
     project_root: projectRoot,
   });
   assert.equal(inspected.requirements.length, 1);
+});
+
+test('two MCP processes reject a stale revision after a concurrent update', async (t) => {
+  const { configPath, libraryRoot, projectRoot } = await fixture(t);
+  const first = startMcp(configPath);
+  const second = startMcp(configPath);
+  t.after(() => Promise.all([first.stop(), second.stop()]));
+  const target = { project_root: projectRoot, requirement_id: 'concurrent' };
+  assert.equal(
+    (
+      await first.call('create_text_requirement', {
+        ...target,
+        title: '并发需求',
+        sections: [section('', '原正文。')],
+      })
+    ).ok,
+    true,
+  );
+  const inspected = await first.call('inspect_project_requirements', {
+    project_root: projectRoot,
+  });
+  const revision = inspected.requirements[0].revision;
+  assert.match(revision, /^[a-f0-9]{64}$/);
+  const results = await Promise.all(
+    [first, second].map((mcp, index) =>
+      mcp.call('update_requirement_content', {
+        ...target,
+        expected_revision: revision,
+        sections: [section('', `进程${index}的新正文。`)],
+      }),
+    ),
+  );
+  assert.equal(results.filter((result) => result.ok).length, 1);
+  assert.match(results.find((result) => !result.ok).error, /修改.*草稿/);
+  const markdown = await readFile(
+    join(
+      libraryRoot,
+      'requirements',
+      'SeaFlow',
+      'concurrent',
+      'requirement.md',
+    ),
+    'utf8',
+  );
+  assert.match(markdown, /进程[01]的新正文/);
+});
+
+test('concurrent legacy creates serialize uniqueness checks', async (t) => {
+  const { configPath, projectRoot } = await fixture(t);
+  const first = startMcp(configPath);
+  const second = startMcp(configPath);
+  t.after(() => Promise.all([first.stop(), second.stop()]));
+  const args = {
+    project_root: projectRoot,
+    requirement_id: 'unique',
+    title: '同名需求',
+    sections: [section('', '正文。')],
+  };
+  const results = await Promise.all([
+    first.call('create_text_requirement', args),
+    second.call('create_text_requirement', args),
+  ]);
+  assert.equal(results.filter((result) => result.ok).length, 1);
+  assert.match(results.find((result) => !result.ok).error, /already exists/);
+});
+
+test('fenced heading and image examples remain body text while real inline images are rejected', async (t) => {
+  const { configPath, libraryRoot, projectRoot } = await fixture(t);
+  const mcp = startMcp(configPath);
+  t.after(() => mcp.stop());
+  const description =
+    '### 示例\n```md\n## 示例标题\n![示例](assets/example.png)\n```';
+  const created = await mcp.call('create_text_requirement', {
+    project_root: projectRoot,
+    requirement_id: 'fenced',
+    title: '围栏',
+    sections: [section('', description)],
+  });
+  assert.equal(created.ok, true, created.error);
+  const inspected = await mcp.call('inspect_project_requirements', {
+    project_root: projectRoot,
+  });
+  assert.equal(inspected.requirements[0].sections.length, 1);
+  assert.deepEqual(inspected.requirements[0].sections[0].image_paths, []);
+  assert.match(
+    inspected.requirements[0].sections[0].description,
+    /## 示例标题\n!\[示例\]\(assets\/example.png\)/,
+  );
+  const before = await readFile(
+    join(libraryRoot, 'requirements', 'SeaFlow', 'fenced', 'requirement.md'),
+    'utf8',
+  );
+  const rejected = await mcp.call('update_requirement_content', {
+    project_root: projectRoot,
+    requirement_id: 'fenced',
+    sections: [section('', '绕过 ![图片](assets/injected.png)')],
+  });
+  assert.equal(rejected.ok, false);
+  assert.equal(
+    await readFile(
+      join(libraryRoot, 'requirements', 'SeaFlow', 'fenced', 'requirement.md'),
+      'utf8',
+    ),
+    before,
+  );
 });

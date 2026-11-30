@@ -6,8 +6,9 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
 
-const repositoryRoot = resolve(new URL('..', import.meta.url).pathname);
+const repositoryRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const root = await mkdtemp(join(tmpdir(), 'pm-release-'));
 const children = [];
 async function freePort() {
@@ -68,6 +69,11 @@ try {
       { env: installEnv, encoding: 'utf8' },
     ),
   );
+  const artifactPath =
+    process.env.PM_COPILOT_VERIFY_PLUGIN_PATH ?? installed.installedPath;
+  const artifactVersion = JSON.parse(
+    await readFile(join(artifactPath, '.codex-plugin', 'plugin.json'), 'utf8'),
+  ).version;
   const configPath = join(root, 'config.json');
   const libraryRoot = join(root, 'custom-library');
   const projectRoot = join(root, 'release-project');
@@ -82,7 +88,7 @@ try {
   );
   const child = spawn(
     process.execPath,
-    [join(installed.installedPath, 'scripts', 'pm-copilot-mcp.mjs')],
+    [join(artifactPath, 'scripts', 'pm-copilot-mcp.mjs')],
     {
       env: {
         ...process.env,
@@ -116,7 +122,7 @@ try {
   };
   assert.equal(
     (await request('initialize')).result.serverInfo.version,
-    installed.version,
+    artifactVersion,
   );
   assert.ok(
     (await request('tools/list')).result.tools.some(
@@ -213,7 +219,7 @@ try {
     project_root: projectRoot,
     requirement_id: target.id,
     title: target.title,
-    revision: target.revision,
+    expected_revision: target.revision,
     sections: [
       {
         title: '',
@@ -222,6 +228,43 @@ try {
       },
     ],
   });
+  const mappingPath = join(libraryRoot, '.manager', 'project-origins.json');
+  const mapping = `${JSON.stringify({ origins: { 'release-project': 'release-project' } })}\n`;
+  await writeFile(mappingPath, mapping);
+  const concurrent = await call('inspect_project_requirements', {
+    project_root: projectRoot,
+  });
+  const current = concurrent.requirements.find(
+    (requirement) => requirement.id === target.id,
+  );
+  const rawMcp = request('tools/call', {
+    name: 'update_requirement_content',
+    arguments: {
+      project_root: projectRoot,
+      requirement_id: target.id,
+      expected_revision: current.revision,
+      sections: current.sections.map((section) => ({
+        ...section,
+        description: 'MCP并发正文。',
+      })),
+    },
+  });
+  const manager = fetch(
+    `${baseUrl}/api/requirements/${encodeURIComponent(item.assetKey)}`,
+    {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({
+        revision: current.revision,
+        sections: [{ description: '管理器并发正文。' }],
+      }),
+    },
+  );
+  const [mcpResponse, managerResponse] = await Promise.all([rawMcp, manager]);
+  const mcpResult = JSON.parse(mcpResponse.result.content[0].text);
+  assert.equal(Number(mcpResult.ok) + Number(managerResponse.ok), 1);
+  if (!managerResponse.ok) assert.equal(managerResponse.status, 409);
+  if (!mcpResult.ok) assert.match(mcpResult.error, /修改/);
   const snapshot = join(root, 'backup');
   await cp(libraryRoot, snapshot, {
     recursive: true,
@@ -251,8 +294,9 @@ try {
     project_root: projectRoot,
   });
   assert.equal(restored.requirements.length, 2);
+  assert.equal(await readFile(mappingPath, 'utf8'), mapping);
   process.stdout.write(
-    `${JSON.stringify({ installedVersion: installed.version, toolLoading: 'passed', untitledSections: 'passed', customLibraryBothDirections: 'passed', backupRestore: 'passed', previousUsableVersion: '0.1.0+codex.20260928131133' }, null, 2)}\n`,
+    `${JSON.stringify({ installedVersion: artifactVersion, toolLoading: 'passed', untitledSections: 'passed', customLibraryBothDirections: 'passed', managerMcpConcurrency: 'passed', backupRestore: 'passed', previousUsableVersion: '0.2.0', previousRepositoryCommit: 'd120f4b' }, null, 2)}\n`,
   );
 } finally {
   await Promise.all(

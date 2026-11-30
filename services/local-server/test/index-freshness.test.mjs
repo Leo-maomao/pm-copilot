@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -104,4 +104,17 @@ test('serves requirement files that were written outside the server', async (t) 
   await rm(written, { force: true, recursive: true });
   const afterDelete = await (await index(`${baseUrl}/api/index`)).json();
   assert.equal(readRequirement(afterDelete, 'added-out-of-band'), undefined);
+
+  await chmod(root, 0o000);
+  try {
+    assert.equal((await fetch(`${baseUrl}/api/index`)).status, 503);
+    assert.equal(
+      (await fetch(`${baseUrl}/api/refresh`, { method: 'POST' })).status,
+      503,
+    );
+  } finally {
+    await chmod(root, 0o755);
+  }
+  const recovered = await (await fetch(`${baseUrl}/api/index`)).json();
+  assert.equal(readRequirement(recovered, 'existing') !== undefined, true);
 });

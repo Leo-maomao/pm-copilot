@@ -1,13 +1,5 @@
 import { execFile } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import {
-  mkdir,
-  readdir,
-  readFile,
-  rename,
-  stat,
-  writeFile,
-} from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -67,6 +59,11 @@ const tools = [
         project_root: { type: 'string' },
         requirement_id: { type: 'string' },
         target_title: { type: 'string' },
+        expected_revision: {
+          type: 'string',
+          description:
+            'inspect返回的revision，冲突时停止并重新读取核对。旧版调用可省略。',
+        },
         title: { type: 'string' },
         sections: { $ref: '#/$defs/sections' },
       },
@@ -131,6 +128,11 @@ const tools = [
         project_root: { type: 'string' },
         requirement_id: { type: 'string' },
         target_title: { type: 'string' },
+        expected_revision: {
+          type: 'string',
+          description:
+            'inspect返回的revision，冲突时停止并重新读取核对。旧版调用可省略。',
+        },
         title: { type: 'string' },
         sections: { $ref: '#/$defs/sections' },
       },
@@ -408,14 +410,14 @@ async function loadRequirements(repositoryRoot, key, core, options = {}) {
     if (!entry.isDirectory()) continue;
     const filename = join(root, entry.name, 'requirement.md');
     try {
-      const document = core.parseRequirementMarkdown(
-        await readFile(filename, 'utf8'),
-      );
+      const content = await readFile(filename, 'utf8');
+      const document = core.parseRequirementMarkdown(content);
       if (document.id !== entry.name) continue;
       requirements.push({
         directory: join(root, entry.name),
         document,
         filename,
+        content,
       });
     } catch {
       // A malformed document is not a valid write target.
@@ -440,6 +442,7 @@ function selectRequirement(requirements, args) {
 }
 
 function contentSections(
+  core,
   input,
   existingImages,
   requireImageMapping,
@@ -462,37 +465,13 @@ function contentSections(
     ) {
       error(`sections[${index}].image_paths is invalid.`);
     }
-    if (/\r|\n/u.test(title))
-      error(`sections[${index}].title must be single-line.`);
-    if (/^(?:#{1,2}|#{4,6})(?:\s|$)/mu.test(description)) {
-      error(
-        `sections[${index}].description may only contain level-three Markdown headings.`,
-      );
-    }
-    if (!allowImages && paths.length) {
-      error('Pure text requirements must not contain image paths.');
-    }
     return {
       title,
       description,
       images: paths.map((path) => ({ path: path.trim() })),
     };
   });
-  const supplied = sections.flatMap((section) =>
-    section.images.map((image) => image.path),
-  );
-  if (new Set(supplied).size !== supplied.length)
-    error('Each image path may belong to only one section.');
-  if (
-    requireImageMapping &&
-    (supplied.length !== existingImages.length ||
-      supplied.some(
-        (path) => !existingImages.some((existing) => existing.path === path),
-      ))
-  ) {
-    error('Every existing image path must be assigned to exactly one section.');
-  }
-  return sections.map((section) => ({
+  const mapped = sections.map((section) => ({
     ...section,
     images: section.images.map((image) => ({
       path: image.path,
@@ -505,13 +484,13 @@ function contentSections(
           '需求图示'),
     })),
   }));
-}
-
-async function writeAtomic(filename, content) {
-  await mkdir(resolve(filename, '..'), { recursive: true });
-  const temporary = `${filename}.${process.pid}-${randomBytes(6).toString('hex')}.tmp`;
-  await writeFile(temporary, content, 'utf8');
-  await rename(temporary, filename);
+  core.validateRequirementSections(mapped, {
+    allowImages,
+    ...(requireImageMapping
+      ? { expectedImagePaths: existingImages.map((image) => image.path) }
+      : {}),
+  });
+  return mapped;
 }
 
 function responseDocument(projectKey, document) {
@@ -528,10 +507,12 @@ async function inspect(args) {
   const core = await coreFor(repositoryRoot);
   const key = await projectKey(args.project_root);
   const requirements = await loadRequirements(repositoryRoot, key, core);
+  const library = await libraryFor(repositoryRoot);
   return {
     ok: true,
     project_key: key,
-    requirements: requirements.map(({ document }) => ({
+    requirements: requirements.map(({ document, content }) => ({
+      revision: library.contentRevision(content),
       id: document.id,
       title: document.title,
       status: document.status,
@@ -554,12 +535,13 @@ function assertUniqueTitle(requirements, title, target) {
   }
 }
 
-async function completeImplemented(args) {
-  const repositoryRoot = await readConfig();
+async function completeImplemented(args, repositoryRoot) {
+  const library = await libraryFor(repositoryRoot);
   const core = await coreFor(repositoryRoot);
   const key = await projectKey(args.project_root);
   const requirements = await loadRequirements(repositoryRoot, key, core);
   const target = selectRequirement(requirements, args);
+  library.assertRevision(target.content, args.expected_revision);
   const images = target.document.sections.flatMap((section) => section.images);
   if (!images.length)
     error(
@@ -572,14 +554,17 @@ async function completeImplemented(args) {
     ...target.document,
     title,
     status: 'defined',
-    sections: contentSections(args.sections, images, true, true),
+    sections: contentSections(core, args.sections, images, true, true),
   };
-  await writeAtomic(target.filename, core.createRequirementMarkdown(document));
+  await library.writeAtomic(
+    target.filename,
+    core.updateRequirementMarkdown(target.content, document),
+  );
   return { ok: true, requirement: responseDocument(key, document) };
 }
 
-async function createText(args) {
-  const repositoryRoot = await readConfig();
+async function createText(args, repositoryRoot) {
+  const library = await libraryFor(repositoryRoot);
   const core = await coreFor(repositoryRoot);
   const key = await projectKey(args.project_root);
   const requirements = await loadRequirements(repositoryRoot, key, core, {
@@ -616,21 +601,22 @@ async function createText(args) {
     createdAt: timestamp,
     updatedAt: timestamp,
     updatedAtTimestamp: Date.parse(timestamp),
-    sections: contentSections(args.sections, [], false, false),
+    sections: contentSections(core, args.sections, [], false, false),
   };
-  await writeAtomic(
+  await library.writeAtomic(
     join(root, id, 'requirement.md'),
     core.createRequirementMarkdown(document),
   );
   return { ok: true, requirement: responseDocument(key, document) };
 }
 
-async function updateContent(args) {
-  const repositoryRoot = await readConfig();
+async function updateContent(args, repositoryRoot) {
+  const library = await libraryFor(repositoryRoot);
   const core = await coreFor(repositoryRoot);
   const key = await projectKey(args.project_root);
   const requirements = await loadRequirements(repositoryRoot, key, core);
   const target = selectRequirement(requirements, args);
+  library.assertRevision(target.content, args.expected_revision);
   const title =
     typeof args.title === 'string' && args.title.trim()
       ? args.title.trim()
@@ -641,23 +627,38 @@ async function updateContent(args) {
     ...target.document,
     title,
     sections: contentSections(
+      core,
       args.sections,
       target.document.sections.flatMap((section) => section.images),
       true,
       true,
     ),
   };
-  await writeAtomic(target.filename, core.createRequirementMarkdown(document));
+  await library.writeAtomic(
+    target.filename,
+    core.updateRequirementMarkdown(target.content, document),
+  );
   return { ok: true, requirement: responseDocument(key, document) };
 }
 
 async function callTool(name, args) {
   if (name === 'configure_pm_copilot') return configureRepository(args);
   if (name === 'inspect_project_requirements') return inspect(args);
-  if (name === 'complete_implemented_requirement')
-    return completeImplemented(args);
-  if (name === 'create_text_requirement') return createText(args);
-  if (name === 'update_requirement_content') return updateContent(args);
+  const writes = {
+    complete_implemented_requirement: completeImplemented,
+    create_text_requirement: createText,
+    update_requirement_content: updateContent,
+  };
+  if (writes[name]) {
+    const repositoryRoot = await readConfig();
+    const library = await libraryFor(repositoryRoot);
+    const root = await library.resolveLibraryRoot(repositoryRoot, {
+      configPath,
+    });
+    return library.withLibraryLock(root, () =>
+      writes[name](args, repositoryRoot),
+    );
+  }
   error('Unknown tool.');
 }
 

@@ -28,7 +28,7 @@ async function createTallRequirement(
     `/api/requirements/${encodeURIComponent(assetKey)}`,
     {
       data: {
-        sections: [{ description: `## 说明\n\n${'正文段落。'.repeat(120)}` }],
+        sections: [{ description: `### 说明\n\n${'正文段落。'.repeat(120)}` }],
       },
     },
   );
