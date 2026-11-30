@@ -17,6 +17,15 @@ let managerViewCache:
   | undefined;
 export const managerRequirementHistoryStateKey = 'pmCopilotRequirement';
 export const managerRequirementPathStorageKey = 'pm-copilot:requirement-path';
+const pendingRequirementLinkKey = 'pm-copilot:pending-requirement-link';
+
+export function clearPendingRequirementLink(): void {
+  try {
+    sessionStorage.removeItem(pendingRequirementLinkKey);
+  } catch {
+    // The link can still be resolved when browser storage is unavailable.
+  }
+}
 export function readPersistedManagerView(): PersistedManagerView {
   const fallback: PersistedManagerView = {
     activeProjectName: undefined,
@@ -117,10 +126,14 @@ export function readRequirementLink():
     navigationEntry instanceof PerformanceNavigationTiming
       ? navigationEntry.type
       : undefined;
-  // A reload restores this tab's view. A new shared link arrives through a
-  // navigate entry, while the previous page can still update its URL marker
-  // during a reload's final animation frame.
-  if (navigationType === 'reload') return undefined;
+  let pendingLink: string | null = null;
+  try {
+    pendingLink = sessionStorage.getItem(pendingRequirementLinkKey);
+  } catch {
+    // Continue with the route if browser storage is unavailable.
+  }
+  if (navigationType === 'reload' && pendingLink !== window.location.pathname)
+    return undefined;
   let storedInternalPath: string | null = null;
   try {
     storedInternalPath = sessionStorage.getItem(
@@ -143,6 +156,16 @@ export function readRequirementLink():
   if (projectName === undefined || requirementId === undefined)
     return undefined;
   try {
+    if (navigationType !== 'reload') {
+      try {
+        sessionStorage.setItem(
+          pendingRequirementLinkKey,
+          window.location.pathname,
+        );
+      } catch {
+        // The link can still be resolved when browser storage is unavailable.
+      }
+    }
     return {
       projectName: decodeURIComponent(projectName),
       requirementId: decodeURIComponent(requirementId),

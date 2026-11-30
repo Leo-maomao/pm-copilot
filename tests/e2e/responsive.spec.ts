@@ -8,9 +8,11 @@ test('keeps the detail pane scrollable and controls within a narrow viewport', a
   await page.locator('.navigator-heading').click();
   await page.getByLabel('编辑口令', { exact: true }).fill('9527');
   await page.getByRole('button', { name: '解锁', exact: true }).click();
+  await expect(page.getByText('编辑中', { exact: true })).toBeVisible();
   const response = await page.request.post('/api/requirements', {
     data: { projectName: 'demo-project', title: '窄屏滚动测试' },
   });
+  expect(response.ok()).toBeTruthy();
   const { created } = await response.json();
   const assetKey = `${created.projectName}:${created.id}`;
   try {

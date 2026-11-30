@@ -94,6 +94,13 @@ test('keeps LAN reading public and protects editing, origins and unreferenced fi
       path,
     );
   }
+  const malformedCookie = await fetch(`${base}/api/index`, {
+    headers: { Cookie: 'requirement_manager_editor=%' },
+  });
+  assert.equal(malformedCookie.status, 200);
+  assert.equal((await malformedCookie.json()).canEdit, false);
+  assert.equal((await fetch(`${base}/api/assets/%`)).status, 400);
+  assert.equal((await fetch(`${base}/api/index`)).status, 200);
   const unlock = (passcode) =>
     fetch(`${base}/api/edit-session`, {
       method: 'POST',

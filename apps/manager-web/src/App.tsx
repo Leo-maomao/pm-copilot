@@ -45,6 +45,7 @@ import {
 import { useLibraryIndex } from './library-index.js';
 import type { DisplayRequirement, PreviewImage } from './manager-types.js';
 import {
+  clearPendingRequirementLink,
   findActiveRequirementKey,
   getRequirementCardId,
   getRequirementKey,
@@ -2599,6 +2600,7 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     if (!requirementLink || !isIndexLoaded || isLinkHandledRef.current) return;
     isLinkHandledRef.current = true;
+    clearPendingRequirementLink();
     const target = displayRequirements.find(
       (item) =>
         item.projectName === requirementLink.projectName &&

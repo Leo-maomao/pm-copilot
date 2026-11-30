@@ -141,7 +141,12 @@ function readCookie(
     ?.split(';')
     .map((item) => item.trim().split('='))
     .find(([key]) => key === name)?.[1];
-  return value ? decodeURIComponent(value) : undefined;
+  if (!value) return undefined;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return undefined;
+  }
 }
 function canEdit(request: import('node:http').IncomingMessage): boolean {
   const session = readCookie(request, 'requirement_manager_editor');
@@ -738,7 +743,10 @@ await recoverProjectDelete();
 await loadProjectOrigins();
 await refreshIndex();
 await loadEditorSessions();
-createServer(async (request, response) => {
+async function handleRequest(
+  request: import('node:http').IncomingMessage,
+  response: import('node:http').ServerResponse,
+): Promise<void> {
   const url = new URL(
     request.url ?? '/',
     `http://${request.headers.host ?? 'localhost'}`,
@@ -1410,6 +1418,22 @@ createServer(async (request, response) => {
       ? target
       : join(staticRoot, 'index.html');
   await sendFile(response, page);
+}
+
+createServer((request, response) => {
+  void handleRequest(request, response).catch((error: unknown) => {
+    if (!(error instanceof URIError)) console.error('Request failed:', error);
+    if (!response.headersSent) {
+      const invalidRequest = error instanceof URIError;
+      json(
+        response,
+        {
+          error: invalidRequest ? 'Invalid request.' : 'Internal server error.',
+        },
+        invalidRequest ? 400 : 500,
+      );
+    } else response.destroy();
+  });
 }).listen(port, host, () =>
   console.log(`Requirement manager available at http://${host}:${port}/`),
 );

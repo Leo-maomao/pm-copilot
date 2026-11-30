@@ -153,3 +153,25 @@ test('resolves a shared target after the initial index request fails', async ({
   await expectSelected(page, '演示需求');
   expect(new URL(page.url()).pathname).toBe('/r/demo-project/demo-requirement');
 });
+
+test('opens an unresolved shared target after a browser reload', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem(
+      'pm-copilot:view',
+      JSON.stringify({ statusFilter: 'scheduled' }),
+    );
+  });
+  await page.route('**/api/index', (route) => route.abort('failed'), {
+    times: 1,
+  });
+  await page.goto('/r/demo-project/demo-requirement');
+  await expect(page.getByRole('alert')).toContainText('无法读取本机需求索引');
+  await page.reload();
+  await expect(
+    page.getByRole('button', { name: '筛选状态', exact: true }),
+  ).toContainText('全部');
+  await expectSelected(page, '演示需求');
+  expect(new URL(page.url()).pathname).toBe('/r/demo-project/demo-requirement');
+});
