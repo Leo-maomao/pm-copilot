@@ -2,7 +2,8 @@ import { ClipboardPaste, Maximize2, Pencil, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { DisplayRequirement, PreviewImage } from './manager-types.js';
 import {
-  RequirementConflictError,
+  getWriteError,
+  RequirementRequestError,
   readImageUrl,
 } from './requirement-source.js';
 import { useModalDialog } from './use-modal-dialog.js';
@@ -64,6 +65,7 @@ export function VisualEditorDialog({
   onDelete,
   onGroupsChange,
   onPreview,
+  onRequestEditing,
   onRename,
   onRenameVisual,
   onSave,
@@ -81,6 +83,7 @@ export function VisualEditorDialog({
     input: Readonly<{ action: 'add' | 'remove'; sectionIndex?: number }>,
   ) => Promise<DisplayRequirement>;
   onPreview: (image: PreviewImage) => void;
+  onRequestEditing: () => void;
   onRename: (
     item: DisplayRequirement,
     title: string,
@@ -109,6 +112,7 @@ export function VisualEditorDialog({
   const [currentItem, setCurrentItem] = useState(item);
   const dialogRef = useModalDialog(Boolean(currentItem));
   const [error, setError] = useState<string>();
+  const [needsUnlock, setNeedsUnlock] = useState(false);
   const [title, setTitle] = useState(item?.requirement.document.title ?? '');
   const [pasteTarget, setPasteTarget] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
@@ -119,11 +123,19 @@ export function VisualEditorDialog({
     setIsSaving(value);
   }
 
+  function showSaveError(error: unknown, operation: string): void {
+    setNeedsUnlock(
+      error instanceof RequirementRequestError && error.status === 403,
+    );
+    setError(getWriteError(error, operation));
+  }
+
   function closeEditor(): void {
     if (!isSavingRef.current) onClose();
   }
   const [isTitleEditing, setIsTitleEditing] = useState(false);
   const [editingImagePath, setEditingImagePath] = useState<string>();
+  const [imageNameDraft, setImageNameDraft] = useState('');
   const [draggingPath, setDraggingPath] = useState<string>();
   const [dropTarget, setDropTarget] =
     useState<
@@ -136,6 +148,7 @@ export function VisualEditorDialog({
   useEffect(() => {
     setCurrentItem(item);
     setError(undefined);
+    setNeedsUnlock(false);
     setTitle(item?.requirement.document.title ?? '');
     setPasteTarget(0);
     setIsTitleEditing(Boolean(item && startTitleEditing));
@@ -161,11 +174,7 @@ export function VisualEditorDialog({
       setCurrentItem(await onRename(activeItem, nextTitle));
       setIsTitleEditing(false);
     } catch (error) {
-      setError(
-        error instanceof RequirementConflictError
-          ? error.message
-          : '无法保存修改，请重试。',
-      );
+      showSaveError(error, '保存需求名称');
     } finally {
       setSaving(false);
     }
@@ -205,11 +214,7 @@ export function VisualEditorDialog({
         }),
       );
     } catch (error) {
-      setError(
-        error instanceof RequirementConflictError
-          ? error.message
-          : '无法保存修改，请重试。',
-      );
+      showSaveError(error, '保存图示');
     } finally {
       setSaving(false);
     }
@@ -228,11 +233,7 @@ export function VisualEditorDialog({
         Math.min(pasteTarget, next.requirement.document.sections.length - 1),
       );
     } catch (error) {
-      setError(
-        error instanceof RequirementConflictError
-          ? error.message
-          : '无法保存修改，请重试。',
-      );
+      showSaveError(error, '修改分割线');
     } finally {
       setSaving(false);
     }
@@ -245,11 +246,7 @@ export function VisualEditorDialog({
     try {
       setCurrentItem(await onDelete(activeItem, path));
     } catch (error) {
-      setError(
-        error instanceof RequirementConflictError
-          ? error.message
-          : '无法保存修改，请重试。',
-      );
+      showSaveError(error, '删除图示');
     } finally {
       setSaving(false);
     }
@@ -269,14 +266,10 @@ export function VisualEditorDialog({
     setError(undefined);
     try {
       setCurrentItem(await onRenameVisual(activeItem, { alt: nextAlt, path }));
-    } catch (error) {
-      setError(
-        error instanceof RequirementConflictError
-          ? error.message
-          : '无法保存修改，请重试。',
-      );
-    } finally {
       setEditingImagePath(undefined);
+    } catch (error) {
+      showSaveError(error, '保存图片名称');
+    } finally {
       setSaving(false);
     }
   }
@@ -302,11 +295,7 @@ export function VisualEditorDialog({
         }),
       );
     } catch (error) {
-      setError(
-        error instanceof RequirementConflictError
-          ? error.message
-          : '无法保存修改，请重试。',
-      );
+      showSaveError(error, '移动图示');
     } finally {
       setDraggingPath(undefined);
       setDropTarget(undefined);
@@ -394,6 +383,11 @@ export function VisualEditorDialog({
           </p>
         )}
         {error && <p role="alert">{error}</p>}
+        {error && needsUnlock && (
+          <button onClick={onRequestEditing} type="button">
+            重新解锁
+          </button>
+        )}
         <div className="visual-group-list">
           {activeItem.requirement.document.sections.map((section, index) => (
             <div
@@ -460,8 +454,11 @@ export function VisualEditorDialog({
                         aria-label={`图片名称：${image.alt}`}
                         autoFocus
                         className="visual-group-image-name visual-group-image-name--editing"
-                        defaultValue={image.alt}
+                        value={imageNameDraft}
                         disabled={isSaving}
+                        onChange={(event) =>
+                          setImageNameDraft(event.target.value)
+                        }
                         onBlur={(event) =>
                           void updateImageName(image.path, event.target.value)
                         }
@@ -472,8 +469,7 @@ export function VisualEditorDialog({
                           }
                           if (event.key === 'Escape') {
                             event.preventDefault();
-                            event.currentTarget.value = image.alt;
-                            event.currentTarget.blur();
+                            setEditingImagePath(undefined);
                           }
                         }}
                         rows={2}
@@ -483,7 +479,10 @@ export function VisualEditorDialog({
                         aria-label={`编辑图片名称：${image.alt}`}
                         className="visual-group-image-name"
                         disabled={isSaving}
-                        onClick={() => setEditingImagePath(image.path)}
+                        onClick={() => {
+                          setImageNameDraft(image.alt);
+                          setEditingImagePath(image.path);
+                        }}
                         type="button"
                       >
                         {image.alt}

@@ -89,6 +89,26 @@ h1 {
   font-weight: 680;
   white-space: nowrap;
 }
+.editor-access {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 4px;
+  background: #e6f3ed;
+  padding: 4px 6px;
+  color: #276449;
+  cursor: pointer;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.editor-access--active {
+  background: transparent;
+  color: #52766a;
+  cursor: default;
+}
+.editor-access:focus-visible {
+  outline: 2px solid #27845b;
+  outline-offset: 2px;
+}
 .editor-unlock-dialog {
   position: fixed;
   inset: 0;
@@ -820,6 +840,7 @@ h2 {
   justify-content: center;
 }
 .navigator--collapsed .navigator-heading,
+.navigator--collapsed .editor-access,
 .navigator--collapsed .refresh-directory {
   display: none;
 }
@@ -1454,6 +1475,12 @@ time {
   background: #e2eee8;
   color: #1b624f;
 }
+.status-save-error {
+  margin: 8px 0 0;
+  color: #a13d1f;
+  font-size: 13px;
+  line-height: 1.5;
+}
 .status-picker button[aria-pressed="true"] {
   background: #216956;
   box-shadow: none;
@@ -1631,6 +1658,29 @@ time {
   background: transparent;
   padding: 0;
   cursor: zoom-in;
+}
+.requirement-image-error {
+  display: flex;
+  min-height: 100px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px;
+  border: 1px dashed #cbd8d3;
+  background: #f6f9f7;
+  color: #586b64;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.requirement-image-error button,
+.detail-empty button {
+  border: 1px solid #91b8a8;
+  border-radius: 4px;
+  background: #fff;
+  padding: 5px 10px;
+  color: #15543f;
+  cursor: pointer;
 }
 .requirement-image-trigger:focus-visible {
   outline: 2px solid #1b6b52;

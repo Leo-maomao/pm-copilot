@@ -34,6 +34,34 @@ export class RequirementConflictError extends Error {
   }
 }
 
+export class RequirementRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+  }
+}
+
+export class PermissionChangedError extends Error {}
+
+export function getWriteError(error: unknown, operation: string): string {
+  if (error instanceof RequirementConflictError) return error.message;
+  if (error instanceof PermissionChangedError)
+    return `${operation}未完成，编辑权限已更新，请重试。`;
+  if (error instanceof RequirementRequestError && error.status === 403)
+    return '编辑权限已失效，请重新解锁后重试。';
+  if (error instanceof RequirementRequestError && error.status === undefined)
+    return `${operation}失败，无法连接管理器。请检查连接后重试。`;
+  if (
+    error instanceof RequirementRequestError &&
+    error.status === 400 &&
+    (operation === '新增项目' || operation === '重命名项目')
+  )
+    return `${operation}失败，请检查项目名称是否重复或包含无效字符。`;
+  return `${operation}失败，请刷新后重试。`;
+}
+
 async function request(
   path: string,
   errorMessage: string,
@@ -50,9 +78,15 @@ async function request(
             headers: { 'Content-Type': 'application/json' },
             method,
           };
-  const response = await fetch(path, options);
+  let response: Response;
+  try {
+    response = await fetch(path, options);
+  } catch {
+    throw new RequirementRequestError(errorMessage);
+  }
   if (response.status === 409) throw new RequirementConflictError();
-  if (!response.ok) throw new Error(errorMessage);
+  if (!response.ok)
+    throw new RequirementRequestError(errorMessage, response.status);
   return response;
 }
 

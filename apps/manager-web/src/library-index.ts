@@ -7,12 +7,36 @@ import type {
 /** All reads and write responses pass through the same ordered snapshot gate. */
 export function useLibraryIndex() {
   const [projects, setProjects] = useState<readonly ProjectRequirements[]>([]);
-  const [canEdit, setCanEdit] = useState(false);
+  const [canEdit, updateCanEdit] = useState(false);
   const [lanOrigins, setLanOrigins] = useState<readonly string[]>([]);
   const [isIndexLoaded, setIsIndexLoaded] = useState(false);
   const appliedVersionRef = useRef(-1);
+  const permissionEpochRef = useRef(0);
+  const permissionReadRef = useRef(0);
 
-  function applyIndex(scanned: ScannedRequirements): boolean {
+  function setCanEdit(value: boolean): void {
+    permissionEpochRef.current += 1;
+    updateCanEdit(value);
+  }
+
+  function beginPermissionRead(): () => boolean {
+    const epoch = permissionEpochRef.current;
+    const read = ++permissionReadRef.current;
+    return () =>
+      epoch === permissionEpochRef.current &&
+      read === permissionReadRef.current;
+  }
+
+  function beginPermissionWrite(): () => boolean {
+    const epoch = permissionEpochRef.current;
+    return () => epoch === permissionEpochRef.current;
+  }
+
+  function applyIndex(
+    scanned: ScannedRequirements,
+    applyPermission = false,
+  ): boolean {
+    if (applyPermission) setCanEdit(scanned.canEdit);
     if (scanned.snapshotVersion < appliedVersionRef.current) return false;
     appliedVersionRef.current = scanned.snapshotVersion;
     setProjects((current) => {
@@ -52,11 +76,19 @@ export function useLibraryIndex() {
         ? current
         : projects;
     });
-    setCanEdit(scanned.canEdit);
     setLanOrigins(scanned.lanOrigins ?? []);
     setIsIndexLoaded(true);
     return true;
   }
 
-  return { projects, canEdit, lanOrigins, isIndexLoaded, applyIndex };
+  return {
+    projects,
+    canEdit,
+    setCanEdit,
+    beginPermissionRead,
+    beginPermissionWrite,
+    lanOrigins,
+    isIndexLoaded,
+    applyIndex,
+  };
 }

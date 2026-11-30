@@ -108,6 +108,46 @@ test('pastes an image into the selected untitled section exactly once', async ({
 
     expect(uploads).toHaveLength(1);
 
+    await dialog.getByRole('button', { name: /编辑图片名称/ }).click();
+    const imageName = dialog.getByRole('textbox', { name: /图片名称/ });
+    await imageName.fill('保留的图片名称');
+    await page.route('**/visuals', (route) =>
+      route.fulfill({ status: 500, body: 'write failed' }),
+    );
+    await imageName.press('Enter');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await expect(imageName).toHaveValue('保留的图片名称');
+    await page.unroute('**/visuals');
+    await imageName.press('Enter');
+    await expect(
+      dialog.getByRole('button', { name: '编辑图片名称：保留的图片名称' }),
+    ).toBeVisible();
+
+    await dialog.getByRole('button', { name: /编辑图片名称/ }).click();
+    const expiredName = dialog.getByRole('textbox', { name: /图片名称/ });
+    await expiredName.fill('解锁后保留的名称');
+    await page.route('**/visuals', (route) =>
+      route.fulfill({ status: 403, json: { error: 'Local-only write.' } }),
+    );
+    await expiredName.press('Enter');
+    await expect(dialog.getByRole('alert')).toHaveText(
+      '编辑权限已失效，请重新解锁后重试。',
+    );
+    await expect(expiredName).toHaveValue('解锁后保留的名称');
+    await page.unroute('**/visuals');
+    await dialog.getByRole('button', { name: '重新解锁' }).click();
+    const unlockDialog = page.getByRole('dialog', { name: '进入编辑状态' });
+    await unlockDialog.getByLabel('编辑口令').fill('9527');
+    await unlockDialog
+      .getByRole('button', { name: '解锁', exact: true })
+      .click();
+    await expect(unlockDialog).toHaveCount(0);
+    await expect(expiredName).toHaveValue('解锁后保留的名称');
+    await expiredName.press('Enter');
+    await expect(
+      dialog.getByRole('button', { name: '编辑图片名称：解锁后保留的名称' }),
+    ).toBeVisible();
+
     const move = dialog.getByRole('combobox', { name: /移动图示/ });
     await move.focus();
     await move.selectOption('0:0');

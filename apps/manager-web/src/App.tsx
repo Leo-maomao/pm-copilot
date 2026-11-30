@@ -25,7 +25,16 @@ import {
   X,
 } from 'lucide-react';
 import { marked } from 'marked';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { copyTextToClipboard } from './clipboard.js';
 import {
   createDraftSessionId,
@@ -54,9 +63,12 @@ import {
   deleteProject,
   deleteRequirement,
   deleteRequirementVisual,
+  getWriteError,
   type LoadedRequirement,
+  PermissionChangedError,
   type ProjectRequirements,
   RequirementConflictError,
+  RequirementRequestError,
   readImageUrl,
   refreshProjectCollection,
   renameProject,
@@ -99,19 +111,25 @@ function findDisplayRequirement(
   return { ...target, requirement };
 }
 
+const requirementSearchText = new WeakMap<LoadedRequirement, string>();
+
 function matchesRequirement(
   item: DisplayRequirement,
   normalizedQuery: string,
 ): boolean {
   if (!normalizedQuery) return false;
-  const { document } = item.requirement;
-  return [
-    document.title,
-    ...document.sections.map((section) => section.description),
-  ]
-    .join('\n')
-    .toLocaleLowerCase()
-    .includes(normalizedQuery);
+  let text = requirementSearchText.get(item.requirement);
+  if (text === undefined) {
+    const { document } = item.requirement;
+    text = [
+      document.title,
+      ...document.sections.map((section) => section.description),
+    ]
+      .join('\n')
+      .toLocaleLowerCase();
+    requirementSearchText.set(item.requirement, text);
+  }
+  return text.includes(normalizedQuery);
 }
 
 function RequirementTreeItem({
@@ -491,6 +509,52 @@ function getSectionDisplayTitle(section: RequirementSection): string {
     : title;
 }
 
+const imageRefreshContext = createContext(0);
+
+function RequirementImageView({
+  image,
+  requirement,
+  onPreview,
+}: {
+  image: RequirementImage;
+  requirement: LoadedRequirement;
+  onPreview: (image: PreviewImage) => void;
+}): React.JSX.Element {
+  const refreshVersion = useContext(imageRefreshContext);
+  const [failedVersion, setFailedVersion] = useState<number | undefined>();
+  const [attempt, setAttempt] = useState(0);
+  const src = `${readImageUrl(requirement, image.path)}&refresh=${refreshVersion}&retry=${attempt}`;
+  const failed = failedVersion === refreshVersion;
+
+  if (failed) {
+    return (
+      <div className="requirement-image-error" role="status">
+        <span>图示“{image.alt}”加载失败</span>
+        <button
+          onClick={() => {
+            setAttempt((current) => current + 1);
+            setFailedVersion(undefined);
+          }}
+          type="button"
+        >
+          重试
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      aria-label={`查看图示：${image.alt}`}
+      className="requirement-image-trigger"
+      onClick={() => onPreview({ alt: image.alt, src })}
+      type="button"
+    >
+      <img alt="" onError={() => setFailedVersion(refreshVersion)} src={src} />
+    </button>
+  );
+}
+
 function RequirementBody({
   images,
   requirement,
@@ -576,26 +640,12 @@ function RequirementBody({
       {images.length > 0 && (
         <section aria-label="图示" className="section-images">
           {images.map((image) => (
-            <button
-              aria-label={`查看图示：${image.alt}`}
-              className="requirement-image-trigger"
-              key={image.path}
-              onClick={() =>
-                onPreview({
-                  alt: image.alt,
-                  src: readImageUrl(requirement, image.path),
-                })
-              }
-              type="button"
-            >
-              <img
-                alt=""
-                onError={(event) => {
-                  event.currentTarget.closest('button')?.remove();
-                }}
-                src={readImageUrl(requirement, image.path)}
-              />
-            </button>
+            <RequirementImageView
+              image={image}
+              key={`${requirement.assetKey}:${image.path}`}
+              onPreview={onPreview}
+              requirement={requirement}
+            />
           ))}
         </section>
       )}
@@ -706,7 +756,7 @@ function EditorUnlockDialog({
   onUnlocked: () => Promise<void>;
 }): React.JSX.Element {
   const [passcode, setPasscode] = useState('');
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string>();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const dialogRef = useModalDialog(true);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -729,13 +779,19 @@ function EditorUnlockDialog({
     event.preventDefault();
     if (!passcode || isSubmitting) return;
     setIsSubmitting(true);
-    setError(false);
+    setError(undefined);
     try {
       await unlockEditor(passcode);
       await onUnlocked();
       onClose();
-    } catch {
-      setError(true);
+    } catch (error) {
+      setError(
+        error instanceof RequirementRequestError && error.status === 429
+          ? '尝试次数过多，请稍后重试。'
+          : error instanceof RequirementRequestError && error.status === 401
+            ? '口令错误，请重新输入。'
+            : '无法连接管理器，请检查连接后重试。',
+      );
       setPasscode('');
     } finally {
       setIsSubmitting(false);
@@ -794,7 +850,7 @@ function EditorUnlockDialog({
             name="password"
             onChange={(event) => {
               setPasscode(event.target.value);
-              setError(false);
+              setError(undefined);
             }}
             ref={inputRef}
             spellCheck={false}
@@ -805,7 +861,7 @@ function EditorUnlockDialog({
         <button disabled={!passcode || isSubmitting} type="submit">
           {isSubmitting ? '解锁中…' : '解锁'}
         </button>
-        {error && <p role="alert">解锁失败，请核对本机配置口令或稍后重试。</p>}
+        {error && <p role="alert">{error}</p>}
       </form>
     </dialog>
   );
@@ -884,6 +940,7 @@ function NewProjectDialog({
   const [projectName, setProjectName] = useState('');
   const [origin, setOrigin] = useState('');
   const [isCreating, setIsCreating] = useState(false);
+  const [error, setError] = useState<string>();
   const dialogRef = useModalDialog(true);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -898,9 +955,12 @@ function NewProjectDialog({
     const nextProjectName = projectName.trim();
     if (!nextProjectName || isCreating) return;
     setIsCreating(true);
+    setError(undefined);
     try {
       await onCreate(nextProjectName, origin.trim());
       onClose();
+    } catch (error) {
+      setError(getWriteError(error, '新增项目'));
     } finally {
       setIsCreating(false);
     }
@@ -959,6 +1019,7 @@ function NewProjectDialog({
           插件按 Git
           仓库名查找需求。目录名与仓库名不一致时必须填写，否则插件看不到该项目。
         </p>
+        {error && <p role="alert">{error}</p>}
         <footer>
           <button
             className="new-project-submit"
@@ -984,6 +1045,7 @@ function RenameProjectDialog({
 }): React.JSX.Element {
   const [projectName, setProjectName] = useState(project.projectName);
   const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string>();
   const dialogRef = useModalDialog(true);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -999,9 +1061,12 @@ function RenameProjectDialog({
     const nextProjectName = projectName.trim();
     if (!nextProjectName || isSaving) return;
     setIsSaving(true);
+    setError(undefined);
     try {
       await onRename(nextProjectName);
       onClose();
+    } catch (error) {
+      setError(getWriteError(error, '重命名项目'));
     } finally {
       setIsSaving(false);
     }
@@ -1048,6 +1113,7 @@ function RenameProjectDialog({
           ref={inputRef}
           value={projectName}
         />
+        {error && <p role="alert">{error}</p>}
         <footer>
           <button
             className="new-project-submit"
@@ -1072,6 +1138,7 @@ function DeleteProjectDialog({
   onDelete: () => Promise<void>;
 }): React.JSX.Element {
   const [isDeleting, setIsDeleting] = useState(false);
+  const [error, setError] = useState<string>();
   const dialogRef = useModalDialog(true);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -1082,9 +1149,12 @@ function DeleteProjectDialog({
   async function confirm(): Promise<void> {
     if (isDeleting) return;
     setIsDeleting(true);
+    setError(undefined);
     try {
       await onDelete();
       onClose();
+    } catch (error) {
+      setError(getWriteError(error, '删除项目'));
     } finally {
       setIsDeleting(false);
     }
@@ -1129,6 +1199,7 @@ function DeleteProjectDialog({
           将删除“{project.projectName}”及其 {project.requirements.length}{' '}
           条需求和图示，此操作无法恢复。
         </p>
+        {error && <p role="alert">{error}</p>}
         <footer>
           <button
             className="project-delete-cancel"
@@ -1163,6 +1234,7 @@ function DeleteRequirementDialog({
   onDelete: () => Promise<void>;
 }): React.JSX.Element {
   const [isDeleting, setIsDeleting] = useState(false);
+  const [error, setError] = useState<string>();
   const dialogRef = useModalDialog(true);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -1173,9 +1245,12 @@ function DeleteRequirementDialog({
   async function confirm(): Promise<void> {
     if (isDeleting) return;
     setIsDeleting(true);
+    setError(undefined);
     try {
       await onDelete();
       onClose();
+    } catch (error) {
+      setError(getWriteError(error, '删除需求'));
     } finally {
       setIsDeleting(false);
     }
@@ -1219,6 +1294,7 @@ function DeleteRequirementDialog({
         <p>
           将删除“{item.requirement.document.title}”及其图示，此操作无法恢复。
         </p>
+        {error && <p role="alert">{error}</p>}
         <footer>
           <button
             className="project-delete-cancel"
@@ -1263,7 +1339,11 @@ function CopyActionButton({
 
   return (
     <button
-      aria-label={ariaLabel}
+      aria-label={
+        state === 'idle'
+          ? ariaLabel
+          : `${ariaLabel}，${state === 'copied' ? '已复制' : '复制失败，请重试'}`
+      }
       className={`copy-requirement${state === 'copied' ? ' copy-requirement--copied' : ''}${state === 'error' ? ' copy-requirement--error' : ''}`}
       onClick={async () => {
         const copied = await copyTextToClipboard(text);
@@ -1275,7 +1355,7 @@ function CopyActionButton({
       type="button"
     >
       {icon}
-      <span>
+      <span aria-live="polite">
         {state === 'copied'
           ? '已复制'
           : state === 'error'
@@ -1293,6 +1373,8 @@ function RequirementCard({
   onDelete,
   onTitleSave,
   onStatusChange,
+  statusError,
+  isStatusSaving,
   onVisualEdit,
   onContentSave,
   onPreview,
@@ -1309,11 +1391,13 @@ function RequirementCard({
     title: string,
   ) => Promise<DisplayRequirement>;
   onStatusChange: (item: DisplayRequirement, status: RequirementStatus) => void;
+  statusError: string | undefined;
+  isStatusSaving: boolean;
   onVisualEdit: (item: DisplayRequirement) => void;
   onContentSave: (
     item: DisplayRequirement,
     descriptions: readonly string[],
-  ) => Promise<boolean>;
+  ) => Promise<void>;
   onPreview: (image: PreviewImage) => void;
 }): React.JSX.Element {
   const { document } = item.requirement;
@@ -1328,9 +1412,14 @@ function RequirementCard({
   const isBodyStale = bodyRequirement.revision !== item.requirement.revision;
   const [focusTopicKey, setFocusTopicKey] = useState<number>();
   const [savingTopicKey, setSavingTopicKey] = useState<number>();
+  const [topicError, setTopicError] = useState<{
+    key: number;
+    message: string;
+  }>();
   const isTitleEditing = draft.title !== undefined;
   const titleDraft = draft.title?.content ?? document.title;
   const [isTitleSaving, setIsTitleSaving] = useState(false);
+  const [titleError, setTitleError] = useState<string>();
   const titleInputRef = useRef<HTMLInputElement>(null);
   const restoreScrollFrameRef = useRef<number | undefined>(undefined);
   const hasChildSections = bodyDocument.sections.length > 1;
@@ -1383,9 +1472,13 @@ function RequirementCard({
       return;
     }
     setIsTitleSaving(true);
+    setTitleError(undefined);
     try {
       await onTitleSave(
-        { ...item, requirement: draft.title?.requirement ?? item.requirement },
+        {
+          ...item,
+          requirement: draft.title?.requirement ?? item.requirement,
+        },
         nextTitle,
       );
       const submitted = draft.title;
@@ -1397,14 +1490,15 @@ function RequirementCard({
             ? undefined
             : current.title,
       }));
-    } catch {
-      // The parent reports the write error while the editor stays open.
+    } catch (error) {
+      setTitleError(getWriteError(error, '保存需求标题'));
     } finally {
       setIsTitleSaving(false);
     }
   }
 
   function cancelTitle(): void {
+    setTitleError(undefined);
     onDraftChange((current) => ({ ...current, title: undefined }));
   }
 
@@ -1444,6 +1538,7 @@ function RequirementCard({
   function cancelTopic(sectionIndex: number, topicIndex: number): void {
     const key = getTopicKey(sectionIndex, topicIndex);
     setFocusTopicKey((current) => (current === key ? undefined : current));
+    setTopicError((current) => (current?.key === key ? undefined : current));
     onDraftChange((current) => {
       const topics = { ...current.topics };
       delete topics[key];
@@ -1465,6 +1560,7 @@ function RequirementCard({
       : undefined;
     if (!topics) return;
     setSavingTopicKey(key);
+    setTopicError(undefined);
     const nextSectionDescription = joinRequirementTopics(
       topics.map((topic, currentTopicIndex) =>
         currentTopicIndex === topicIndex
@@ -1478,12 +1574,17 @@ function RequirementCard({
           ? nextSectionDescription
           : section.description,
     );
-    const isSaved = await onContentSave(
-      { ...item, requirement: draft.requirement },
-      descriptions,
-    );
-    setSavingTopicKey(undefined);
-    if (!isSaved) return;
+    try {
+      await onContentSave(
+        { ...item, requirement: draft.requirement },
+        descriptions,
+      );
+    } catch (error) {
+      setTopicError({ key, message: getWriteError(error, '保存需求正文') });
+      return;
+    } finally {
+      setSavingTopicKey(undefined);
+    }
     setFocusTopicKey((current) => (current === key ? undefined : current));
     onDraftChange((current) => {
       if (
@@ -1504,6 +1605,11 @@ function RequirementCard({
     if (!isTopicEditing(sectionIndex, topicIndex)) return undefined;
     return (
       <div className="body-editor-actions">
+        {topicError?.key === getTopicKey(sectionIndex, topicIndex) && (
+          <span className="status-save-error" role="alert">
+            {topicError.message}
+          </span>
+        )}
         <button
           className="body-editor-cancel"
           disabled={savingTopicKey !== undefined}
@@ -1590,6 +1696,11 @@ function RequirementCard({
                   {isTitleSaving ? '保存中…' : '保存'}
                 </button>
               </div>
+              {titleError && (
+                <span className="status-save-error" role="alert">
+                  {titleError}
+                </span>
+              )}
             </div>
           ) : (
             <div className="requirement-title-heading">
@@ -1644,6 +1755,7 @@ function RequirementCard({
                 {requirementStatuses.map((status) => (
                   <button
                     aria-pressed={item.status === status.id}
+                    disabled={isStatusSaving}
                     key={status.id}
                     onClick={() => onStatusChange(item, status.id)}
                     type="button"
@@ -1695,6 +1807,11 @@ function RequirementCard({
           )}
         </div>
       </header>
+      {statusError && (
+        <p className="status-save-error" role="alert">
+          {statusError}
+        </p>
+      )}
       {isBodyStale && (
         <p role="status">
           需求已更新，当前保留编辑前正文和草稿。取消编辑后显示最新内容。
@@ -1735,12 +1852,36 @@ function RequirementCard({
   );
 }
 
+// Callbacks use stable setters, refs and draft-store methods, except for
+// canEdit, which is compared below. Update this comparison if a callback
+// starts capturing any other changing page state.
+const MemoizedRequirementCard = memo(
+  RequirementCard,
+  (previous, next) =>
+    previous.canEdit === next.canEdit &&
+    previous.draftStore === next.draftStore &&
+    previous.item.projectName === next.item.projectName &&
+    previous.item.requirement === next.item.requirement &&
+    previous.item.status === next.item.status &&
+    previous.statusError === next.statusError &&
+    previous.isStatusSaving === next.isStatusSaving &&
+    previous.shareUrl === next.shareUrl,
+);
+
 export function App(): React.JSX.Element {
   const [persistedView] = useState(readPersistedManagerView);
   // A shared link wins over the last session's position.
   const [requirementLink] = useState(readRequirementLink);
-  const { projects, canEdit, lanOrigins, isIndexLoaded, applyIndex } =
-    useLibraryIndex();
+  const {
+    projects,
+    canEdit,
+    setCanEdit,
+    beginPermissionRead,
+    beginPermissionWrite,
+    lanOrigins,
+    isIndexLoaded,
+    applyIndex,
+  } = useLibraryIndex();
   const draftStore = useRequirementDrafts();
   const { acknowledgeSave, renameProjectDrafts } = draftStore;
   const [activeProjectName, setActiveProjectName] = useState(
@@ -1749,6 +1890,13 @@ export function App(): React.JSX.Element {
   const [statusOverrides, setStatusOverrides] = useState<
     Readonly<Record<string, RequirementStatus>>
   >({});
+  const [statusErrors, setStatusErrors] = useState<
+    Readonly<Record<string, string>>
+  >({});
+  const [savingStatuses, setSavingStatuses] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  const savingStatusesRef = useRef(new Set<string>());
   const [collapsedProjects, setCollapsedProjects] = useState<
     Readonly<Record<string, boolean>>
   >(persistedView.collapsedProjects);
@@ -1763,6 +1911,7 @@ export function App(): React.JSX.Element {
     persistedView.statusFilter,
   );
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [imageRefreshVersion, setImageRefreshVersion] = useState(0);
   const [error, setError] = useState<string>();
   const [previewImage, setPreviewImage] = useState<PreviewImage>();
   const [visualEditItem, setVisualEditItem] = useState<DisplayRequirement>();
@@ -1778,6 +1927,8 @@ export function App(): React.JSX.Element {
   const [activeRequirementKey, setActiveRequirementKey] = useState<string>();
   const detailPaneRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const statusFilterRef = useRef<HTMLDivElement>(null);
+  const statusFilterButtonRef = useRef<HTMLButtonElement>(null);
   const treeGroupsRef = useRef<HTMLDivElement>(null);
   const restoredScrollRef = useRef(false);
   const isLinkHandledRef = useRef(false);
@@ -1848,11 +1999,15 @@ export function App(): React.JSX.Element {
 
   async function loadScan(refresh = false): Promise<void> {
     setIsRefreshing(true);
+    const isCurrentPermissionRead = beginPermissionRead();
     try {
       const scanned = refresh
         ? await refreshProjectCollection()
         : await scanProjectCollection();
-      if (applyIndex(scanned)) setError(undefined);
+      if (applyIndex(scanned, isCurrentPermissionRead())) {
+        setError(undefined);
+        if (refresh) setImageRefreshVersion((version) => version + 1);
+      }
     } catch {
       setError('无法读取本机需求索引。请确认管理器启动器仍在运行。');
     } finally {
@@ -1931,12 +2086,25 @@ export function App(): React.JSX.Element {
     });
   }
 
+  function reconcileWritePermission(
+    error: unknown,
+    isCurrentPermission: () => boolean,
+  ): unknown {
+    if (!(error instanceof RequirementRequestError) || error.status !== 403)
+      return error;
+    if (!isCurrentPermission()) return new PermissionChangedError();
+    setCanEdit(false);
+    return error;
+  }
+
   /** Persist section descriptions edited in the manager. */
   async function changeContent(
     item: DisplayRequirement,
     descriptions: readonly string[],
-  ): Promise<boolean> {
-    if (!canEdit) return false;
+  ): Promise<void> {
+    if (!canEdit)
+      throw new RequirementRequestError('Editing unavailable.', 403);
+    const isCurrentPermission = beginPermissionWrite();
     try {
       const scanned = await updateRequirementContent(
         item.requirement,
@@ -1974,14 +2142,9 @@ export function App(): React.JSX.Element {
       );
       if (!acknowledged) throw new RequirementConflictError();
       setError(undefined);
-      return true;
     } catch (error) {
-      setError(
-        error instanceof RequirementConflictError
-          ? error.message
-          : '无法保存需求正文。',
-      );
-      return false;
+      const writeError = reconcileWritePermission(error, isCurrentPermission);
+      throw writeError;
     }
   }
 
@@ -1989,12 +2152,29 @@ export function App(): React.JSX.Element {
     item: DisplayRequirement,
     status: RequirementStatus,
   ): Promise<void> {
-    if (!canEdit || item.status === status) return;
+    const key = getRequirementKey(
+      item.projectName,
+      item.requirement.document.id,
+    );
+    if (
+      !canEdit ||
+      item.status === status ||
+      savingStatusesRef.current.has(key)
+    )
+      return;
+    savingStatusesRef.current.add(key);
+    setSavingStatuses(new Set(savingStatusesRef.current));
+    setStatusErrors((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
     setStatusOverrides((current) => ({
       ...current,
       [getRequirementKey(item.projectName, item.requirement.document.id)]:
         status,
     }));
+    const isCurrentPermission = beginPermissionWrite();
     try {
       const scanned = await updateRequirementStatus(item.requirement, status);
       applyIndex(scanned);
@@ -2013,7 +2193,7 @@ export function App(): React.JSX.Element {
         return next;
       });
       setError(undefined);
-    } catch {
+    } catch (error) {
       setStatusOverrides((current) => {
         const next = { ...current };
         const key = getRequirementKey(
@@ -2023,7 +2203,14 @@ export function App(): React.JSX.Element {
         if (next[key] === status) delete next[key];
         return next;
       });
-      setError('无法保存需求状态。请确认正在通过本机地址访问管理器。');
+      const writeError = reconcileWritePermission(error, isCurrentPermission);
+      setStatusErrors((current) => ({
+        ...current,
+        [key]: getWriteError(writeError, '保存需求状态'),
+      }));
+    } finally {
+      savingStatusesRef.current.delete(key);
+      setSavingStatuses(new Set(savingStatusesRef.current));
     }
   }
 
@@ -2031,18 +2218,15 @@ export function App(): React.JSX.Element {
     item: DisplayRequirement,
     input: Readonly<{ data: string; filename: string; sectionIndex: number }>,
   ): Promise<DisplayRequirement> {
+    const isCurrentPermission = beginPermissionWrite();
     try {
       const scanned = await addRequirementVisual(item.requirement, input);
       applyIndex(scanned);
       setError(undefined);
       return findDisplayRequirement(scanned.projects, item);
     } catch (error) {
-      setError(
-        error instanceof RequirementConflictError
-          ? error.message
-          : '无法保存图示。请确认正在通过本机地址访问管理器。',
-      );
-      throw error;
+      const writeError = reconcileWritePermission(error, isCurrentPermission);
+      throw writeError;
     }
   }
 
@@ -2050,6 +2234,7 @@ export function App(): React.JSX.Element {
     item: DisplayRequirement,
     title: string,
   ): Promise<DisplayRequirement> {
+    const isCurrentPermission = beginPermissionWrite();
     try {
       const scanned = await updateRequirementTitle(item.requirement, title);
       applyIndex(scanned);
@@ -2062,12 +2247,8 @@ export function App(): React.JSX.Element {
       setError(undefined);
       return findDisplayRequirement(scanned.projects, item);
     } catch (error) {
-      setError(
-        error instanceof RequirementConflictError
-          ? error.message
-          : '无法保存需求标题。请确认正在通过本机地址访问管理器。',
-      );
-      throw error;
+      const writeError = reconcileWritePermission(error, isCurrentPermission);
+      throw writeError;
     }
   }
 
@@ -2075,18 +2256,31 @@ export function App(): React.JSX.Element {
     item: DisplayRequirement,
     input: Readonly<{ alt: string; path: string }>,
   ): Promise<DisplayRequirement> {
-    const scanned = await updateRequirementVisualName(item.requirement, input);
-    applyIndex(scanned);
-    return findDisplayRequirement(scanned.projects, item);
+    const isCurrentPermission = beginPermissionWrite();
+    try {
+      const scanned = await updateRequirementVisualName(
+        item.requirement,
+        input,
+      );
+      applyIndex(scanned);
+      return findDisplayRequirement(scanned.projects, item);
+    } catch (error) {
+      throw reconcileWritePermission(error, isCurrentPermission);
+    }
   }
 
   async function changeVisualGroups(
     item: DisplayRequirement,
     input: Readonly<{ action: 'add' | 'remove'; sectionIndex?: number }>,
   ): Promise<DisplayRequirement> {
-    const scanned = await updateVisualGroups(item.requirement, input);
-    applyIndex(scanned);
-    return findDisplayRequirement(scanned.projects, item);
+    const isCurrentPermission = beginPermissionWrite();
+    try {
+      const scanned = await updateVisualGroups(item.requirement, input);
+      applyIndex(scanned);
+      return findDisplayRequirement(scanned.projects, item);
+    } catch (error) {
+      throw reconcileWritePermission(error, isCurrentPermission);
+    }
   }
 
   async function moveVisual(
@@ -2098,21 +2292,32 @@ export function App(): React.JSX.Element {
       targetSectionIndex: number;
     }>,
   ): Promise<DisplayRequirement> {
-    const scanned = await updateVisualOrder(item.requirement, input);
-    applyIndex(scanned);
-    return findDisplayRequirement(scanned.projects, item);
+    const isCurrentPermission = beginPermissionWrite();
+    try {
+      const scanned = await updateVisualOrder(item.requirement, input);
+      applyIndex(scanned);
+      return findDisplayRequirement(scanned.projects, item);
+    } catch (error) {
+      throw reconcileWritePermission(error, isCurrentPermission);
+    }
   }
 
   async function deleteVisual(
     item: DisplayRequirement,
     path: string,
   ): Promise<DisplayRequirement> {
-    const scanned = await deleteRequirementVisual(item.requirement, path);
-    applyIndex(scanned);
-    return findDisplayRequirement(scanned.projects, item);
+    const isCurrentPermission = beginPermissionWrite();
+    try {
+      const scanned = await deleteRequirementVisual(item.requirement, path);
+      applyIndex(scanned);
+      return findDisplayRequirement(scanned.projects, item);
+    } catch (error) {
+      throw reconcileWritePermission(error, isCurrentPermission);
+    }
   }
 
   async function createNewRequirement(projectName: string): Promise<void> {
+    const isCurrentPermission = beginPermissionWrite();
     try {
       const scanned = await createRequirement({
         projectName,
@@ -2135,9 +2340,10 @@ export function App(): React.JSX.Element {
       requestAnimationFrame(() => navigateToRequirement(item));
       setIsVisualTitleEditing(true);
       setVisualEditItem(item);
-    } catch {
-      setError('无法新建需求。请确认正在通过本机地址访问管理器。');
-      throw new Error('Requirement creation failed.');
+    } catch (error) {
+      const writeError = reconcileWritePermission(error, isCurrentPermission);
+      setError(getWriteError(writeError, '新建需求'));
+      throw writeError;
     }
   }
 
@@ -2145,19 +2351,21 @@ export function App(): React.JSX.Element {
     projectName: string,
     origin: string,
   ): Promise<void> {
+    const isCurrentPermission = beginPermissionWrite();
     try {
       const scanned = await createProject(projectName, origin || undefined);
       applyIndex(scanned);
       setError(undefined);
-    } catch {
-      setError('无法新增项目。请确认项目名称未重复。');
-      throw new Error('Project creation failed.');
+    } catch (error) {
+      const writeError = reconcileWritePermission(error, isCurrentPermission);
+      throw writeError;
     }
   }
 
   async function renameExistingProject(nextProjectName: string): Promise<void> {
     const project = renameProjectTarget;
     if (!project) return;
+    const isCurrentPermission = beginPermissionWrite();
     try {
       const scanned = await renameProject(project.projectName, nextProjectName);
       renameProjectDrafts(project.projectName, nextProjectName);
@@ -2171,15 +2379,16 @@ export function App(): React.JSX.Element {
         return next;
       });
       setError(undefined);
-    } catch {
-      setError('无法重命名项目。请确认项目名称未重复。');
-      throw new Error('Project rename failed.');
+    } catch (error) {
+      const writeError = reconcileWritePermission(error, isCurrentPermission);
+      throw writeError;
     }
   }
 
   async function deleteExistingProject(): Promise<void> {
     const project = deleteProjectTarget;
     if (!project) return;
+    const isCurrentPermission = beginPermissionWrite();
     try {
       const scanned = await deleteProject(project.projectName);
       applyIndex(scanned);
@@ -2190,15 +2399,16 @@ export function App(): React.JSX.Element {
         return next;
       });
       setError(undefined);
-    } catch {
-      setError('无法删除项目。请确认正在通过本机地址访问管理器。');
-      throw new Error('Project deletion failed.');
+    } catch (error) {
+      const writeError = reconcileWritePermission(error, isCurrentPermission);
+      throw writeError;
     }
   }
 
   async function deleteExistingRequirement(): Promise<void> {
     const item = deleteRequirementTarget;
     if (!item) return;
+    const isCurrentPermission = beginPermissionWrite();
     try {
       const scanned = await deleteRequirement(item.requirement);
       applyIndex(scanned);
@@ -2212,9 +2422,9 @@ export function App(): React.JSX.Element {
           : current,
       );
       setError(undefined);
-    } catch {
-      setError('无法删除需求。请确认正在通过本机地址访问管理器。');
-      throw new Error('Requirement deletion failed.');
+    } catch (error) {
+      const writeError = reconcileWritePermission(error, isCurrentPermission);
+      throw writeError;
     }
   }
 
@@ -2233,7 +2443,25 @@ export function App(): React.JSX.Element {
   function changeStatusFilter(status: RequirementStatus | 'all'): void {
     setStatusFilter(status);
     setIsStatusFilterOpen(false);
+    statusFilterButtonRef.current?.focus();
   }
+
+  useEffect(() => {
+    if (!isStatusFilterOpen) return;
+    function closeOnOutsideClick(event: PointerEvent): void {
+      if (!statusFilterRef.current?.contains(event.target as Node)) {
+        setIsStatusFilterOpen(false);
+      }
+    }
+    statusFilterRef.current
+      ?.querySelector<HTMLButtonElement>(
+        '[role="menuitemradio"][aria-checked="true"]',
+      )
+      ?.focus();
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    return () =>
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+  }, [isStatusFilterOpen]);
 
   function selectSearchResult(item: DisplayRequirement): void {
     if (statusFilter !== 'all' && item.status !== statusFilter) {
@@ -2452,299 +2680,410 @@ export function App(): React.JSX.Element {
   }, []);
 
   return (
-    <main
-      className={`manager-shell ${isNavigatorCollapsed ? 'manager-shell--navigator-collapsed' : ''}`}
-    >
-      <aside
-        className={`navigator ${isNavigatorCollapsed ? 'navigator--collapsed' : ''}`}
-        aria-label="需求目录"
+    <imageRefreshContext.Provider value={imageRefreshVersion}>
+      <main
+        className={`manager-shell ${isNavigatorCollapsed ? 'manager-shell--navigator-collapsed' : ''}`}
       >
-        <header className="navigator-header">
-          <div className="navigator-title">
-            <button
-              aria-label="进入编辑状态"
-              className="navigator-heading"
-              onClick={() => setIsEditorUnlockOpen(true)}
-              type="button"
-            >
-              需求管理器
-            </button>
-            <div className="navigator-actions">
+        <aside
+          className={`navigator ${isNavigatorCollapsed ? 'navigator--collapsed' : ''}`}
+          aria-label="需求目录"
+        >
+          <header className="navigator-header">
+            <div className="navigator-title">
               <button
-                className="refresh-directory"
-                aria-label="刷新扫描"
-                disabled={isRefreshing}
-                onClick={() => void loadScan(true)}
-                title="刷新扫描"
+                aria-label="进入编辑状态"
+                className="navigator-heading"
+                onClick={() => setIsEditorUnlockOpen(true)}
                 type="button"
               >
-                <RefreshCw aria-hidden="true" size={17} />
+                需求管理器
               </button>
-            </div>
-            <button
-              aria-expanded={!isNavigatorCollapsed}
-              aria-label={isNavigatorCollapsed ? '展开目录' : '收起目录'}
-              className="toggle-navigator"
-              onClick={() => setIsNavigatorCollapsed((collapsed) => !collapsed)}
-              title={isNavigatorCollapsed ? '展开目录' : '收起目录'}
-              type="button"
-            >
-              {isNavigatorCollapsed ? (
-                <PanelLeftOpen aria-hidden="true" size={17} />
-              ) : (
-                <PanelLeftClose aria-hidden="true" size={17} />
-              )}
-            </button>
-          </div>
-        </header>
-        {error && (
-          <p className="navigator-error" role="alert">
-            {error}
-          </p>
-        )}
-        {projects.length > 0 || canEdit ? (
-          <div
-            className="tree-groups"
-            onScroll={(event) =>
-              saveScrollPosition({
-                treeScrollTop: event.currentTarget.scrollTop,
-              })
-            }
-            ref={treeGroupsRef}
-          >
-            <RequirementTree
-              canCreate={canEdit}
-              collapsedProjects={collapsedProjects}
-              activeProjectName={currentProjectName}
-              activeRequirementKey={activeRequirementKey}
-              onCreate={(projectName) => void createNewRequirement(projectName)}
-              onCreateProject={() => setIsNewProjectOpen(true)}
-              onDeleteProject={setDeleteProjectTarget}
-              onNavigate={navigateToRequirement}
-              onRenameProject={setRenameProjectTarget}
-              onRequestEditing={() => setIsEditorUnlockOpen(true)}
-              onSelectProject={selectProject}
-              onToggleProject={toggleProject}
-              displayProjects={displayProjects}
-              scrollContainerRef={treeGroupsRef}
-            />
-          </div>
-        ) : (
-          <p className="navigator-empty">暂无已归档的需求。</p>
-        )}
-      </aside>
-      <section
-        aria-label="需求展示区"
-        className="detail-pane"
-        onScroll={handleDetailScroll}
-        ref={detailPaneRef}
-      >
-        <header className="detail-toolbar">
-          <div className="toolbar-search">
-            <Search aria-hidden="true" size={17} />
-            <input
-              aria-label="搜索需求"
-              aria-autocomplete="list"
-              aria-controls="requirement-search-results"
-              aria-expanded={Boolean(isSearchOpen && query.trim())}
-              aria-activedescendant={
-                isSearchOpen &&
-                activeSearchIndex >= 0 &&
-                activeSearchIndex < searchResults.length
-                  ? `requirement-search-result-${activeSearchIndex}`
-                  : undefined
-              }
-              role="combobox"
-              onBlur={() => {
-                window.setTimeout(() => setIsSearchOpen(false), 120);
-              }}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setActiveSearchIndex(-1);
-                setIsSearchOpen(true);
-              }}
-              onFocus={() => setIsSearchOpen(true)}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing) return;
-                if (event.key === 'Escape') {
-                  setIsSearchOpen(false);
-                  setActiveSearchIndex(-1);
-                  event.currentTarget.blur();
-                } else if (
-                  (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
-                  query.trim() &&
-                  searchResults.length
-                ) {
-                  event.preventDefault();
-                  setIsSearchOpen(true);
-                  const nextIndex =
-                    event.key === 'ArrowDown'
-                      ? Math.min(
-                          activeSearchIndex + 1,
-                          searchResults.length - 1,
-                        )
-                      : activeSearchIndex <= 0
-                        ? searchResults.length - 1
-                        : activeSearchIndex - 1;
-                  setActiveSearchIndex(nextIndex);
-                  requestAnimationFrame(() =>
-                    document
-                      .getElementById(`requirement-search-result-${nextIndex}`)
-                      ?.scrollIntoView({ block: 'nearest' }),
-                  );
-                } else if (
-                  event.key === 'Enter' &&
-                  isSearchOpen &&
-                  activeSearchIndex >= 0
-                ) {
-                  const result = searchResults[activeSearchIndex];
-                  if (result) {
-                    event.preventDefault();
-                    selectSearchResult(result);
-                  }
-                }
-              }}
-              placeholder="搜索需求"
-              ref={searchInputRef}
-              type="search"
-              value={query}
-            />
-            {isSearchOpen && query.trim() && (
-              <div className="toolbar-search-results">
-                <RequirementSearchResults
-                  activeIndex={activeSearchIndex}
-                  onSelect={selectSearchResult}
-                  results={searchResults}
-                />
-              </div>
-            )}
-          </div>
-          <div className="status-filter-dropdown">
-            <button
-              aria-expanded={isStatusFilterOpen}
-              aria-haspopup="menu"
-              aria-label="筛选状态"
-              className={`open-status-filter ${statusFilter !== 'all' ? 'open-status-filter--active' : ''}`}
-              onClick={() => setIsStatusFilterOpen((open) => !open)}
-              title="筛选状态"
-              type="button"
-            >
-              <ListFilter aria-hidden="true" size={17} />
-              <span>
-                {statusFilter === 'all' ? '全部' : getStatusLabel(statusFilter)}
-              </span>
-            </button>
-            {isStatusFilterOpen && (
-              <div
-                aria-label="按状态筛选需求"
-                className="status-filter-menu"
-                role="menu"
-              >
+              {isIndexLoaded &&
+                (canEdit ? (
+                  <span className="editor-access editor-access--active">
+                    编辑中
+                  </span>
+                ) : (
+                  <button
+                    className="editor-access"
+                    onClick={() => setIsEditorUnlockOpen(true)}
+                    type="button"
+                  >
+                    只读 · 解锁
+                  </button>
+                ))}
+              <div className="navigator-actions">
                 <button
-                  aria-checked={statusFilter === 'all'}
-                  onClick={() => changeStatusFilter('all')}
-                  role="menuitemradio"
+                  className="refresh-directory"
+                  aria-label="刷新扫描"
+                  disabled={isRefreshing}
+                  onClick={() => void loadScan(true)}
+                  title="刷新扫描"
                   type="button"
                 >
-                  全部
+                  <RefreshCw aria-hidden="true" size={17} />
                 </button>
-                {requirementStatuses.map((status) => (
+              </div>
+              <button
+                aria-expanded={!isNavigatorCollapsed}
+                aria-label={isNavigatorCollapsed ? '展开目录' : '收起目录'}
+                className="toggle-navigator"
+                onClick={() =>
+                  setIsNavigatorCollapsed((collapsed) => !collapsed)
+                }
+                title={isNavigatorCollapsed ? '展开目录' : '收起目录'}
+                type="button"
+              >
+                {isNavigatorCollapsed ? (
+                  <PanelLeftOpen aria-hidden="true" size={17} />
+                ) : (
+                  <PanelLeftClose aria-hidden="true" size={17} />
+                )}
+              </button>
+            </div>
+          </header>
+          {error && (
+            <p className="navigator-error" role="alert">
+              {error}
+            </p>
+          )}
+          {projects.length > 0 || canEdit ? (
+            <div
+              className="tree-groups"
+              onScroll={(event) =>
+                saveScrollPosition({
+                  treeScrollTop: event.currentTarget.scrollTop,
+                })
+              }
+              ref={treeGroupsRef}
+            >
+              <RequirementTree
+                canCreate={canEdit}
+                collapsedProjects={collapsedProjects}
+                activeProjectName={currentProjectName}
+                activeRequirementKey={activeRequirementKey}
+                onCreate={(projectName) => {
+                  void createNewRequirement(projectName).catch(() => {});
+                }}
+                onCreateProject={() => setIsNewProjectOpen(true)}
+                onDeleteProject={setDeleteProjectTarget}
+                onNavigate={navigateToRequirement}
+                onRenameProject={setRenameProjectTarget}
+                onRequestEditing={() => setIsEditorUnlockOpen(true)}
+                onSelectProject={selectProject}
+                onToggleProject={toggleProject}
+                displayProjects={displayProjects}
+                scrollContainerRef={treeGroupsRef}
+              />
+            </div>
+          ) : (
+            <p className="navigator-empty">暂无已归档的需求。</p>
+          )}
+        </aside>
+        <section
+          aria-label="需求展示区"
+          className="detail-pane"
+          onScroll={handleDetailScroll}
+          ref={detailPaneRef}
+        >
+          <header className="detail-toolbar">
+            <div className="toolbar-search">
+              <Search aria-hidden="true" size={17} />
+              <input
+                aria-label="搜索需求"
+                aria-autocomplete="list"
+                aria-controls="requirement-search-results"
+                aria-expanded={Boolean(isSearchOpen && query.trim())}
+                aria-activedescendant={
+                  isSearchOpen &&
+                  activeSearchIndex >= 0 &&
+                  activeSearchIndex < searchResults.length
+                    ? `requirement-search-result-${activeSearchIndex}`
+                    : undefined
+                }
+                role="combobox"
+                onBlur={() => {
+                  window.setTimeout(() => setIsSearchOpen(false), 120);
+                }}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setActiveSearchIndex(-1);
+                  setIsSearchOpen(true);
+                }}
+                onFocus={() => setIsSearchOpen(true)}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return;
+                  if (event.key === 'Escape') {
+                    setIsSearchOpen(false);
+                    setActiveSearchIndex(-1);
+                    event.currentTarget.blur();
+                  } else if (
+                    (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
+                    query.trim() &&
+                    searchResults.length
+                  ) {
+                    event.preventDefault();
+                    setIsSearchOpen(true);
+                    const nextIndex =
+                      event.key === 'ArrowDown'
+                        ? Math.min(
+                            activeSearchIndex + 1,
+                            searchResults.length - 1,
+                          )
+                        : activeSearchIndex <= 0
+                          ? searchResults.length - 1
+                          : activeSearchIndex - 1;
+                    setActiveSearchIndex(nextIndex);
+                    requestAnimationFrame(() =>
+                      document
+                        .getElementById(
+                          `requirement-search-result-${nextIndex}`,
+                        )
+                        ?.scrollIntoView({ block: 'nearest' }),
+                    );
+                  } else if (
+                    event.key === 'Enter' &&
+                    isSearchOpen &&
+                    activeSearchIndex >= 0
+                  ) {
+                    const result = searchResults[activeSearchIndex];
+                    if (result) {
+                      event.preventDefault();
+                      selectSearchResult(result);
+                    }
+                  }
+                }}
+                placeholder="搜索需求"
+                ref={searchInputRef}
+                type="search"
+                value={query}
+              />
+              {isSearchOpen && query.trim() && (
+                <div className="toolbar-search-results">
+                  <RequirementSearchResults
+                    activeIndex={activeSearchIndex}
+                    onSelect={selectSearchResult}
+                    results={searchResults}
+                  />
+                </div>
+              )}
+            </div>
+            {/* The dropdown handles keyboard events from its button and menu items. */}
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: keyboard events are delegated from interactive children */}
+            <div
+              className="status-filter-dropdown"
+              onKeyDown={(event) => {
+                if (!isStatusFilterOpen) return;
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  setIsStatusFilterOpen(false);
+                  statusFilterButtonRef.current?.focus();
+                } else if (
+                  event.key === 'ArrowDown' ||
+                  event.key === 'ArrowUp' ||
+                  event.key === 'Home' ||
+                  event.key === 'End'
+                ) {
+                  event.preventDefault();
+                  const items = Array.from(
+                    statusFilterRef.current?.querySelectorAll<HTMLButtonElement>(
+                      '[role="menuitemradio"]',
+                    ) ?? [],
+                  );
+                  const current = items.indexOf(
+                    document.activeElement as HTMLButtonElement,
+                  );
+                  const next =
+                    event.key === 'Home'
+                      ? 0
+                      : event.key === 'End'
+                        ? items.length - 1
+                        : event.key === 'ArrowDown'
+                          ? (current + 1) % items.length
+                          : current <= 0
+                            ? items.length - 1
+                            : current - 1;
+                  items[next]?.focus();
+                }
+              }}
+              ref={statusFilterRef}
+            >
+              <button
+                aria-expanded={isStatusFilterOpen}
+                aria-haspopup="menu"
+                aria-label="筛选状态"
+                className={`open-status-filter ${statusFilter !== 'all' ? 'open-status-filter--active' : ''}`}
+                onClick={() => setIsStatusFilterOpen((open) => !open)}
+                title="筛选状态"
+                ref={statusFilterButtonRef}
+                type="button"
+              >
+                <ListFilter aria-hidden="true" size={17} />
+                <span>
+                  {statusFilter === 'all'
+                    ? '全部'
+                    : getStatusLabel(statusFilter)}
+                </span>
+              </button>
+              {isStatusFilterOpen && (
+                <div
+                  aria-label="按状态筛选需求"
+                  className="status-filter-menu"
+                  role="menu"
+                >
                   <button
-                    aria-checked={statusFilter === status.id}
-                    key={status.id}
-                    onClick={() => changeStatusFilter(status.id)}
+                    aria-checked={statusFilter === 'all'}
+                    onClick={() => changeStatusFilter('all')}
                     role="menuitemradio"
                     type="button"
                   >
-                    {status.label}
+                    全部
                   </button>
+                  {requirementStatuses.map((status) => (
+                    <button
+                      aria-checked={statusFilter === status.id}
+                      key={status.id}
+                      onClick={() => changeStatusFilter(status.id)}
+                      role="menuitemradio"
+                      type="button"
+                    >
+                      {status.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </header>
+          <div className="requirement-list">
+            {filteredRequirements.length > 0 ? (
+              <div className="requirement-results">
+                {filteredRequirements.map((item) => (
+                  <MemoizedRequirementCard
+                    canEdit={canEdit}
+                    draftStore={draftStore}
+                    item={item}
+                    isStatusSaving={savingStatuses.has(
+                      getRequirementKey(
+                        item.projectName,
+                        item.requirement.document.id,
+                      ),
+                    )}
+                    key={getRequirementKey(
+                      item.projectName,
+                      item.requirement.document.id,
+                    )}
+                    onStatusChange={changeStatus}
+                    statusError={
+                      statusErrors[
+                        getRequirementKey(
+                          item.projectName,
+                          item.requirement.document.id,
+                        )
+                      ]
+                    }
+                    onTitleSave={renameRequirement}
+                    onContentSave={changeContent}
+                    onDelete={setDeleteRequirementTarget}
+                    onVisualEdit={openVisualEditor}
+                    onPreview={setPreviewImage}
+                    shareUrl={`${shareOrigin}${getRequirementPath(item.projectName, item.requirement.document.id)}`}
+                  />
                 ))}
               </div>
+            ) : !isIndexLoaded ? (
+              <section className="detail-empty" aria-live="polite">
+                {error ? (
+                  <>
+                    <h2>需求加载失败</h2>
+                    <p>请确认管理器仍在运行后重新扫描。</p>
+                    <button onClick={() => void loadScan()} type="button">
+                      重新加载
+                    </button>
+                  </>
+                ) : (
+                  <h2>正在加载需求…</h2>
+                )}
+              </section>
+            ) : (
+              <section className="detail-empty" aria-live="polite">
+                {displayProjects.length === 0 ? (
+                  <>
+                    <h2>需求库为空</h2>
+                    <p>添加项目和需求后会显示在这里。</p>
+                  </>
+                ) : currentProjectRequirements.length === 0 ? (
+                  <>
+                    <h2>项目暂无需求</h2>
+                    <p>添加需求后会显示在这里。</p>
+                  </>
+                ) : (
+                  <>
+                    <h2>当前状态下没有需求</h2>
+                    <p>选择其他状态或查看全部需求。</p>
+                  </>
+                )}
+              </section>
             )}
           </div>
-        </header>
-        <div className="requirement-list">
-          {filteredRequirements.length > 0 ? (
-            <div className="requirement-results">
-              {filteredRequirements.map((item) => (
-                <RequirementCard
-                  canEdit={canEdit}
-                  draftStore={draftStore}
-                  item={item}
-                  key={getRequirementKey(
-                    item.projectName,
-                    item.requirement.document.id,
-                  )}
-                  onStatusChange={changeStatus}
-                  onTitleSave={renameRequirement}
-                  onContentSave={changeContent}
-                  onDelete={setDeleteRequirementTarget}
-                  onVisualEdit={openVisualEditor}
-                  onPreview={setPreviewImage}
-                  shareUrl={`${shareOrigin}${getRequirementPath(item.projectName, item.requirement.document.id)}`}
-                />
-              ))}
-            </div>
-          ) : (
-            <section className="detail-empty" aria-live="polite">
-              <h2>未找到需求</h2>
-              <p>调整关键词或状态筛选后重试。</p>
-            </section>
-          )}
-        </div>
-      </section>
-      <ImagePreview
-        image={previewImage}
-        onClose={() => setPreviewImage(undefined)}
-      />
-      <VisualEditorDialog
-        item={visualEditItem}
-        onClose={() => {
-          setIsVisualTitleEditing(false);
-          setVisualEditItem(undefined);
-        }}
-        onDelete={deleteVisual}
-        onGroupsChange={changeVisualGroups}
-        onPreview={setPreviewImage}
-        onRename={renameRequirement}
-        onRenameVisual={renameVisual}
-        onSave={saveVisual}
-        onVisualMove={moveVisual}
-        startTitleEditing={isVisualTitleEditing}
-      />
-      {isEditorUnlockOpen && (
-        <EditorUnlockDialog
-          onClose={() => setIsEditorUnlockOpen(false)}
-          onUnlocked={() => loadScan()}
+        </section>
+        <ImagePreview
+          image={previewImage}
+          onClose={() => setPreviewImage(undefined)}
         />
-      )}
-      {isNewProjectOpen && (
-        <NewProjectDialog
-          onClose={() => setIsNewProjectOpen(false)}
-          onCreate={createNewProject}
+        <VisualEditorDialog
+          item={visualEditItem}
+          onClose={() => {
+            setIsVisualTitleEditing(false);
+            setVisualEditItem(undefined);
+          }}
+          onDelete={deleteVisual}
+          onGroupsChange={changeVisualGroups}
+          onPreview={setPreviewImage}
+          onRequestEditing={() => setIsEditorUnlockOpen(true)}
+          onRename={renameRequirement}
+          onRenameVisual={renameVisual}
+          onSave={saveVisual}
+          onVisualMove={moveVisual}
+          startTitleEditing={isVisualTitleEditing}
         />
-      )}
-      {renameProjectTarget && (
-        <RenameProjectDialog
-          onClose={() => setRenameProjectTarget(undefined)}
-          onRename={renameExistingProject}
-          project={renameProjectTarget}
-        />
-      )}
-      {deleteProjectTarget && (
-        <DeleteProjectDialog
-          onClose={() => setDeleteProjectTarget(undefined)}
-          onDelete={deleteExistingProject}
-          project={deleteProjectTarget}
-        />
-      )}
-      {deleteRequirementTarget && (
-        <DeleteRequirementDialog
-          item={deleteRequirementTarget}
-          onClose={() => setDeleteRequirementTarget(undefined)}
-          onDelete={deleteExistingRequirement}
-        />
-      )}
-    </main>
+        {isEditorUnlockOpen && (
+          <EditorUnlockDialog
+            onClose={() => setIsEditorUnlockOpen(false)}
+            onUnlocked={async () => {
+              setCanEdit(true);
+              await loadScan();
+              setStatusErrors({});
+            }}
+          />
+        )}
+        {isNewProjectOpen && (
+          <NewProjectDialog
+            onClose={() => setIsNewProjectOpen(false)}
+            onCreate={createNewProject}
+          />
+        )}
+        {renameProjectTarget && (
+          <RenameProjectDialog
+            onClose={() => setRenameProjectTarget(undefined)}
+            onRename={renameExistingProject}
+            project={renameProjectTarget}
+          />
+        )}
+        {deleteProjectTarget && (
+          <DeleteProjectDialog
+            onClose={() => setDeleteProjectTarget(undefined)}
+            onDelete={deleteExistingProject}
+            project={deleteProjectTarget}
+          />
+        )}
+        {deleteRequirementTarget && (
+          <DeleteRequirementDialog
+            item={deleteRequirementTarget}
+            onClose={() => setDeleteRequirementTarget(undefined)}
+            onDelete={deleteExistingRequirement}
+          />
+        )}
+      </main>
+    </imageRefreshContext.Provider>
   );
 }
