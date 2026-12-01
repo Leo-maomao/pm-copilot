@@ -12,16 +12,18 @@ import {
   CircleAlert,
   Copy,
   Ellipsis,
-  FilePenLine,
+  FilePlus2,
+  Filter,
+  FolderPlus,
   ImagePlus,
-  Link as LinkIcon,
-  ListFilter,
+  Link2,
+  LockKeyhole,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
-  Plus,
   RefreshCw,
   Search,
+  SquarePen,
   Trash2,
   X,
 } from 'lucide-react';
@@ -37,6 +39,7 @@ import {
   useState,
 } from 'react';
 import { copyTextToClipboard } from './clipboard.js';
+import { controlIconProps } from './control-icons.js';
 import {
   createDraftSessionId,
   type RequirementDraftStore,
@@ -305,7 +308,7 @@ function RequirementTree({
           onClick={onCreateProject}
           type="button"
         >
-          <Plus aria-hidden="true" size={15} />
+          <FolderPlus {...controlIconProps} />
           <span>新增项目</span>
         </button>
       )}
@@ -323,7 +326,7 @@ function RequirementTree({
             >
               {/* biome-ignore lint/a11y/noStaticElementInteractions: summary is the native keyboard-accessible toggle control. */}
               <summary onClick={() => onSelectProject(project.projectName)}>
-                <ChevronDown aria-hidden="true" size={15} />
+                <ChevronDown {...controlIconProps} size={14} />
                 <span>{project.projectName}</span>
                 <small>{projectItems.length}</small>
               </summary>
@@ -408,7 +411,11 @@ function RequirementTree({
                 title={canCreate ? '更多操作' : '进入编辑状态'}
                 type="button"
               >
-                <Ellipsis aria-hidden="true" size={18} />
+                {canCreate ? (
+                  <Ellipsis {...controlIconProps} size={18} />
+                ) : (
+                  <LockKeyhole {...controlIconProps} size={14} />
+                )}
               </button>
               {canCreate && (
                 <div
@@ -434,7 +441,7 @@ function RequirementTree({
                     title="新建需求"
                     type="button"
                   >
-                    <Plus aria-hidden="true" size={15} />
+                    <FilePlus2 {...controlIconProps} size={14} />
                     <span>新建需求</span>
                   </button>
                   <button
@@ -448,7 +455,7 @@ function RequirementTree({
                     title="重命名项目"
                     type="button"
                   >
-                    <Pencil aria-hidden="true" size={14} />
+                    <Pencil {...controlIconProps} size={14} />
                     <span>重命名</span>
                   </button>
                   <button
@@ -463,7 +470,7 @@ function RequirementTree({
                     title="删除项目"
                     type="button"
                   >
-                    <Trash2 aria-hidden="true" size={14} />
+                    <Trash2 {...controlIconProps} size={14} />
                     <span>删除项目</span>
                   </button>
                 </div>
@@ -687,7 +694,7 @@ function RequirementBody({
                       }
                       type="button"
                     >
-                      <Pencil aria-hidden="true" size={14} />
+                      <SquarePen {...controlIconProps} size={14} />
                       <span>编辑</span>
                     </button>
                   ))}
@@ -699,34 +706,41 @@ function RequirementBody({
             const draft = topicDraft(index);
             const showTopicHeader =
               topics.length > 1 || (!isChild && topic.label !== '');
+            const inlineTopicAction =
+              showTopicHeader && !topic.label && !isEditing && onEditTopic;
             return (
               <section
-                className="requirement-topic"
+                className={`requirement-topic${inlineTopicAction ? ' requirement-topic--inline-actions' : ''}`}
                 data-search-topic={index}
                 key={`${topic.label}-${topic.content}`}
                 tabIndex={-1}
               >
-                {showTopicHeader && (
-                  <header className="requirement-topic-header">
-                    <h3>{topic.label}</h3>
-                    {isEditing
-                      ? topicActions(index)
-                      : onEditTopic && (
-                          <button
-                            aria-label={`编辑${topic.label}`}
-                            className="edit-topic-body"
-                            onClick={(event) =>
-                              onEditTopic(index, event.currentTarget)
-                            }
-                            title={`编辑${topic.label}`}
-                            type="button"
-                          >
-                            <Pencil aria-hidden="true" size={14} />
-                            <span>编辑</span>
-                          </button>
-                        )}
-                  </header>
-                )}
+                {showTopicHeader &&
+                  (topic.label || isEditing || onEditTopic) && (
+                    <header className="requirement-topic-header">
+                      {topic.label && <h3>{topic.label}</h3>}
+                      {isEditing
+                        ? topicActions(index)
+                        : onEditTopic && (
+                            <button
+                              aria-label={
+                                topic.label ? `编辑${topic.label}` : '编辑正文'
+                              }
+                              className="edit-topic-body"
+                              onClick={(event) =>
+                                onEditTopic(index, event.currentTarget)
+                              }
+                              title={
+                                topic.label ? `编辑${topic.label}` : '编辑正文'
+                              }
+                              type="button"
+                            >
+                              <SquarePen {...controlIconProps} size={14} />
+                              <span>编辑</span>
+                            </button>
+                          )}
+                    </header>
+                  )}
                 {isEditing ? (
                   <div className="requirement-body-editor-shell">
                     <textarea
@@ -948,7 +962,7 @@ function NewProjectDialog({
             onClick={onClose}
             type="button"
           >
-            <X aria-hidden="true" size={18} />
+            <X {...controlIconProps} size={18} />
           </button>
         </header>
         <input
@@ -1054,7 +1068,7 @@ function RenameProjectDialog({
             onClick={onClose}
             type="button"
           >
-            <X aria-hidden="true" size={18} />
+            <X {...controlIconProps} size={18} />
           </button>
         </header>
         <input
@@ -1133,7 +1147,7 @@ function DeleteProjectDialog({
       <section className="new-project-surface project-delete-surface">
         <header>
           <h2 className="project-delete-title">
-            <Trash2 aria-hidden="true" size={17} />
+            <Trash2 {...controlIconProps} size={18} />
             <span>删除项目</span>
           </h2>
           <button
@@ -1143,7 +1157,7 @@ function DeleteProjectDialog({
             ref={closeButtonRef}
             type="button"
           >
-            <X aria-hidden="true" size={18} />
+            <X {...controlIconProps} size={18} />
           </button>
         </header>
         <p>
@@ -1166,7 +1180,7 @@ function DeleteProjectDialog({
             onClick={() => void confirm()}
             type="button"
           >
-            <Trash2 aria-hidden="true" size={14} />
+            <Trash2 {...controlIconProps} size={14} />
             删除项目
           </button>
         </footer>
@@ -1229,7 +1243,7 @@ function DeleteRequirementDialog({
       <section className="new-project-surface project-delete-surface">
         <header>
           <h2 className="project-delete-title">
-            <Trash2 aria-hidden="true" size={17} />
+            <Trash2 {...controlIconProps} size={18} />
             <span>删除需求</span>
           </h2>
           <button
@@ -1239,7 +1253,7 @@ function DeleteRequirementDialog({
             ref={closeButtonRef}
             type="button"
           >
-            <X aria-hidden="true" size={18} />
+            <X {...controlIconProps} size={18} />
           </button>
         </header>
         <p>
@@ -1262,7 +1276,7 @@ function DeleteRequirementDialog({
             onClick={() => void confirm()}
             type="button"
           >
-            <Trash2 aria-hidden="true" size={14} />
+            <Trash2 {...controlIconProps} size={14} />
             删除需求
           </button>
         </footer>
@@ -1313,9 +1327,9 @@ function CopyActionButton({
       type="button"
     >
       {state === 'copied' ? (
-        <Check aria-hidden="true" size={16} />
+        <Check {...controlIconProps} />
       ) : state === 'error' ? (
-        <CircleAlert aria-hidden="true" size={16} />
+        <CircleAlert {...controlIconProps} />
       ) : (
         icon
       )}
@@ -1663,7 +1677,7 @@ function RequirementCard({
                 title="编辑需求标题"
                 type="button"
               >
-                <Pencil aria-hidden="true" size={14} />
+                <Pencil {...controlIconProps} size={14} />
               </button>
             )}
           </div>
@@ -1727,14 +1741,14 @@ function RequirementCard({
         <div className="requirement-edit-controls">
           <CopyActionButton
             ariaLabel={`${document.title} 复制 Markdown`}
-            icon={<Copy aria-hidden="true" size={16} />}
+            icon={<Copy {...controlIconProps} />}
             idleLabel="复制 Markdown"
             getText={() => createRequirementClipboardMarkdown(document)}
             title="复制 Markdown"
           />
           <CopyActionButton
             ariaLabel={`${document.title} 复制链接`}
-            icon={<LinkIcon aria-hidden="true" size={16} />}
+            icon={<Link2 {...controlIconProps} />}
             idleLabel="复制链接"
             getText={() => shareUrl}
             title={shareUrl}
@@ -1769,7 +1783,7 @@ function RequirementCard({
                     title="编辑正文"
                     type="button"
                   >
-                    <FilePenLine aria-hidden="true" size={16} />
+                    <SquarePen {...controlIconProps} />
                   </button>
                 )}
               <button
@@ -1779,7 +1793,7 @@ function RequirementCard({
                 title="添加图示"
                 type="button"
               >
-                <ImagePlus aria-hidden="true" size={16} />
+                <ImagePlus {...controlIconProps} />
               </button>
               <button
                 aria-label={`${document.title} 删除需求`}
@@ -1788,7 +1802,7 @@ function RequirementCard({
                 title="删除需求"
                 type="button"
               >
-                <Trash2 aria-hidden="true" size={16} />
+                <Trash2 {...controlIconProps} />
               </button>
             </>
           ) : (
@@ -2799,7 +2813,7 @@ export function App(): React.JSX.Element {
                   title="刷新扫描"
                   type="button"
                 >
-                  <RefreshCw aria-hidden="true" size={17} />
+                  <RefreshCw {...controlIconProps} />
                 </button>
               </div>
               <button
@@ -2813,9 +2827,9 @@ export function App(): React.JSX.Element {
                 type="button"
               >
                 {isNavigatorCollapsed ? (
-                  <PanelLeftOpen aria-hidden="true" size={17} />
+                  <PanelLeftOpen {...controlIconProps} />
                 ) : (
-                  <PanelLeftClose aria-hidden="true" size={17} />
+                  <PanelLeftClose {...controlIconProps} />
                 )}
               </button>
             </div>
@@ -2862,7 +2876,7 @@ export function App(): React.JSX.Element {
           <div className="detail-toolbar-frame">
             <header className="detail-toolbar">
               <div className="toolbar-search">
-                <Search aria-hidden="true" size={17} />
+                <Search {...controlIconProps} />
                 <input
                   aria-label="搜索需求"
                   aria-autocomplete="list"
@@ -3011,7 +3025,7 @@ export function App(): React.JSX.Element {
                   title="筛选状态"
                   type="button"
                 >
-                  <ListFilter aria-hidden="true" size={17} />
+                  <Filter {...controlIconProps} />
                   <span>{statusFilterLabel}</span>
                 </button>
                 <span hidden id="status-filter-value">

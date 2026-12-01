@@ -1,5 +1,14 @@
-import { ImagePlus, Maximize2, Pencil, Trash2, X } from 'lucide-react';
+import {
+  ImagePlus,
+  Maximize2,
+  Minus,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { controlIconProps } from './control-icons.js';
 import type { DisplayRequirement, PreviewImage } from './manager-types.js';
 import {
   getWriteError,
@@ -369,7 +378,7 @@ export function VisualEditorDialog({
               type="button"
             >
               <span>{activeItem.requirement.document.title}</span>
-              <Pencil aria-hidden="true" size={15} />
+              <Pencil {...controlIconProps} size={14} />
             </button>
           )}
           <button
@@ -379,7 +388,7 @@ export function VisualEditorDialog({
             onClick={closeEditor}
             type="button"
           >
-            <X aria-hidden="true" size={18} />
+            <X {...controlIconProps} size={18} />
           </button>
         </header>
         {isSaving && (
@@ -596,7 +605,7 @@ export function VisualEditorDialog({
                       title="全屏查看图示"
                       type="button"
                     >
-                      <Maximize2 aria-hidden="true" size={14} />
+                      <Maximize2 {...controlIconProps} size={14} />
                     </button>
                     <button
                       aria-label="删除图示"
@@ -606,7 +615,7 @@ export function VisualEditorDialog({
                       title="删除图示"
                       type="button"
                     >
-                      <Trash2 aria-hidden="true" size={14} />
+                      <Trash2 {...controlIconProps} size={14} />
                     </button>
                   </fieldset>
                 ))}
@@ -640,7 +649,7 @@ export function VisualEditorDialog({
                     title="选择图片，也可粘贴到此图示层"
                     type="button"
                   >
-                    <ImagePlus aria-hidden="true" size={24} />
+                    <ImagePlus {...controlIconProps} size={24} />
                     <span>添加图片</span>
                   </button>
                 </div>
@@ -659,7 +668,7 @@ export function VisualEditorDialog({
                     title="在此插入分割线"
                     type="button"
                   >
-                    +
+                    <Plus {...controlIconProps} size={14} />
                   </button>
                   <button
                     aria-label="移除分割线"
@@ -673,7 +682,7 @@ export function VisualEditorDialog({
                     title="移除分割线"
                     type="button"
                   >
-                    −
+                    <Minus {...controlIconProps} size={14} />
                   </button>
                 </div>
               )}
@@ -687,7 +696,7 @@ export function VisualEditorDialog({
               title="添加分割线"
               type="button"
             >
-              +
+              <Plus {...controlIconProps} size={14} />
             </button>
           </div>
         </div>
