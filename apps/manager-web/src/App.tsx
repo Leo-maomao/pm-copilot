@@ -7,9 +7,12 @@ import {
 } from '@pm-copilot/core';
 import DOMPurify from 'dompurify';
 import {
+  Check,
   ChevronDown,
+  CircleAlert,
   Copy,
   Ellipsis,
+  FilePenLine,
   ImagePlus,
   Link as LinkIcon,
   ListFilter,
@@ -55,6 +58,7 @@ import {
   persistManagerView,
   readPersistedManagerView,
   readRequirementLink,
+  scrollWithin,
 } from './reading-navigation.js';
 import { type SearchResult, searchRequirements } from './requirement-search.js';
 import {
@@ -1271,13 +1275,13 @@ function CopyActionButton({
   ariaLabel,
   icon,
   idleLabel,
-  text,
+  getText,
   title,
 }: {
   ariaLabel: string;
   icon: React.ReactNode;
   idleLabel: string;
-  text: string;
+  getText: () => string;
   /** Tooltip, kept on the state that explains what will be copied. */
   title: string;
 }): React.JSX.Element {
@@ -1293,16 +1297,28 @@ function CopyActionButton({
       }
       className={`copy-requirement${state === 'copied' ? ' copy-requirement--copied' : ''}${state === 'error' ? ' copy-requirement--error' : ''}`}
       onClick={async () => {
-        const copied = await copyTextToClipboard(text);
+        const copied = await copyTextToClipboard(getText());
         setState(copied ? 'copied' : 'error');
         if (resetTimer.current) window.clearTimeout(resetTimer.current);
         resetTimer.current = window.setTimeout(() => setState('idle'), 2200);
       }}
-      title={title}
+      title={
+        state === 'copied'
+          ? '已复制'
+          : state === 'error'
+            ? '复制失败，请重试'
+            : title
+      }
       type="button"
     >
-      {icon}
-      <span aria-live="polite">
+      {state === 'copied' ? (
+        <Check aria-hidden="true" size={16} />
+      ) : state === 'error' ? (
+        <CircleAlert aria-hidden="true" size={16} />
+      ) : (
+        icon
+      )}
+      <span aria-live="polite" className="copy-requirement-label">
         {state === 'copied'
           ? '已复制'
           : state === 'error'
@@ -1698,14 +1714,14 @@ function RequirementCard({
             ariaLabel={`${document.title} 复制 Markdown`}
             icon={<Copy aria-hidden="true" size={16} />}
             idleLabel="复制 Markdown"
-            text={createRequirementClipboardMarkdown(document)}
+            getText={() => createRequirementClipboardMarkdown(document)}
             title="复制 Markdown"
           />
           <CopyActionButton
             ariaLabel={`${document.title} 复制链接`}
             icon={<LinkIcon aria-hidden="true" size={16} />}
             idleLabel="复制链接"
-            text={shareUrl}
+            getText={() => shareUrl}
             title={shareUrl}
           />
           {canEdit ? (
@@ -1738,7 +1754,7 @@ function RequirementCard({
                     title="编辑正文"
                     type="button"
                   >
-                    <Pencil aria-hidden="true" size={16} />
+                    <FilePenLine aria-hidden="true" size={16} />
                   </button>
                 )}
               <button
@@ -2066,17 +2082,16 @@ export function App(): React.JSX.Element {
       getRequirementKey(item.projectName, item.requirement.document.id),
     );
     requestAnimationFrame(() => {
-      document
-        .getElementById(
+      scrollWithin(
+        detailPaneRef.current,
+        document.getElementById(
           getRequirementCardId(item.projectName, item.requirement.document.id),
-        )
-        ?.scrollIntoView({
-          behavior: window.matchMedia('(prefers-reduced-motion: reduce)')
-            .matches
-            ? 'instant'
-            : 'smooth',
-          block: 'start',
-        });
+        ),
+        'start',
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'instant'
+          : 'smooth',
+      );
     });
   }
 
@@ -2507,7 +2522,7 @@ export function App(): React.JSX.Element {
     }
     skipNextHighlightRef.current = true;
     target.focus({ preventScroll: true });
-    target.scrollIntoView({ block: 'start' });
+    scrollWithin(detailPaneRef.current, target, 'start');
     setPendingSearchJump(undefined);
   }, [pendingSearchJump]);
 
@@ -2657,21 +2672,24 @@ export function App(): React.JSX.Element {
     // Deliberately not cancelled by a re-run: the link is resolved once and the
     // jump must survive an unrelated re-render landing in the same frame.
     requestAnimationFrame(() => {
-      document
-        .getElementById(
+      scrollWithin(
+        detailPaneRef.current,
+        document.getElementById(
           getRequirementCardId(
             target.projectName,
             target.requirement.document.id,
           ),
-        )
-        ?.scrollIntoView({ block: 'start' });
+        ),
+        'start',
+      );
       const activeProject = treeGroupsRef.current?.querySelector(
         '.tree-project--active',
       );
       const directoryTarget =
-        activeProject?.querySelector('details[open] [aria-current="true"]') ??
-        activeProject?.querySelector('summary');
-      directoryTarget?.scrollIntoView({ block: 'nearest' });
+        activeProject?.querySelector<HTMLElement>(
+          'details[open] [aria-current="true"]',
+        ) ?? activeProject?.querySelector('summary');
+      scrollWithin(treeGroupsRef.current, directoryTarget, 'nearest');
     });
   }, [displayRequirements, isIndexLoaded, requirementLink]);
 
@@ -2877,13 +2895,20 @@ export function App(): React.JSX.Element {
                             ? searchResults.length - 1
                             : activeSearchIndex - 1;
                       setActiveSearchIndex(nextIndex);
-                      requestAnimationFrame(() =>
-                        document
-                          .getElementById(
-                            `requirement-search-result-${nextIndex}`,
-                          )
-                          ?.scrollIntoView({ block: 'nearest' }),
-                      );
+                      requestAnimationFrame(() => {
+                        const option = document.getElementById(
+                          `requirement-search-result-${nextIndex}`,
+                        );
+                        if (option) {
+                          scrollWithin(
+                            option.closest<HTMLElement>(
+                              '.requirement-search-results',
+                            ),
+                            option,
+                            'nearest',
+                          );
+                        }
+                      });
                     } else if (event.key === 'Enter' && isSearchOpen) {
                       const result =
                         searchResults[activeSearchIndex] ?? searchResults[0];

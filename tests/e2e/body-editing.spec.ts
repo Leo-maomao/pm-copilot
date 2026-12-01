@@ -122,7 +122,7 @@ test('opens a long body editor at the end without moving detail', async ({
     const longDescription = Array.from(
       { length: 40 },
       (_, index) => `第 ${index + 1} 行正文，用于验证编辑位置。`,
-    ).join('\n');
+    ).join('\n\n');
     const updated = await page.request.put(
       `/api/requirements/${encodeURIComponent(assetKey)}`,
       {

@@ -1,5 +1,59 @@
 import { expect, test } from '@playwright/test';
 
+test('returns to the first requirement without scrolling the app shell', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1244, height: 629 });
+  await page.goto('/');
+  await page.getByRole('button', { name: '只读 · 解锁' }).click();
+  await page.getByLabel('编辑口令', { exact: true }).fill('9527');
+  await expect(page.getByRole('dialog', { name: '进入编辑状态' })).toHaveCount(
+    0,
+  );
+  await page.getByRole('button', { name: '收起目录' }).click();
+
+  await page.route('**/api/index', async (route) => {
+    const response = await route.fetch();
+    const index = await response.json();
+    const project = index.projects[0];
+    const baseline = project.requirements[0];
+    project.requirements = Array.from({ length: 24 }, (_, i) => {
+      const id = `scroll-card-${i}`;
+      return {
+        ...baseline,
+        assetKey: `demo-project:${id}`,
+        document: {
+          ...baseline.document,
+          id,
+          title: `滚动测试 ${i}`,
+          updatedAtTimestamp: 24 - i,
+        },
+      };
+    });
+    await route.fulfill({ response, json: index });
+  });
+
+  await page.goto('/r/demo-project/scroll-card-12');
+  const pane = page.locator('.detail-pane');
+  const search = page.getByRole('combobox', { name: '搜索需求' });
+  await expect
+    .poll(() => pane.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0);
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+
+  await pane.hover();
+  await page.mouse.wheel(0, -5000);
+  await expect
+    .poll(() => pane.evaluate((element) => element.scrollTop))
+    .toBe(0);
+  await expect(
+    page.getByRole('heading', { name: '滚动测试 0' }),
+  ).toBeInViewport();
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+});
+
 test('keeps the tools visible and wide content contained in a desktop reading pane', async ({
   page,
 }) => {

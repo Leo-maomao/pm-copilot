@@ -191,6 +191,37 @@ export function getShareOrigin(lanOrigins: readonly string[]): string {
   return isLoopback ? (lanOrigins[0] ?? origin) : origin;
 }
 
+/** Move the intended pane without asking the browser to scroll the entire
+ * ancestor chain (which can move the toolbar out of the viewport). */
+export function scrollWithin(
+  pane: HTMLElement | null,
+  target: HTMLElement | null | undefined,
+  block: 'start' | 'nearest',
+  behavior: ScrollBehavior = 'instant',
+): void {
+  if (!pane || !target || !pane.contains(target)) return;
+  const paneTop = pane.getBoundingClientRect().top + pane.clientTop;
+  const targetRect = target.getBoundingClientRect();
+  const style = getComputedStyle(target);
+  const top =
+    targetRect.top - paneTop - Number.parseFloat(style.scrollMarginTop);
+  let delta = top;
+  if (block === 'nearest') {
+    const bottom =
+      targetRect.bottom - paneTop + Number.parseFloat(style.scrollMarginBottom);
+    const startsAbove = top < 0;
+    if (
+      (!startsAbove && bottom <= pane.clientHeight) ||
+      (startsAbove && bottom > pane.clientHeight)
+    ) {
+      return;
+    }
+    const fits = bottom - top <= pane.clientHeight;
+    delta = startsAbove === fits ? top : bottom - pane.clientHeight;
+  }
+  pane.scrollTo({ top: pane.scrollTop + delta, behavior });
+}
+
 /**
  * Where the highlight line sits below the detail pane's top edge. It has to
  * clear `.requirement-card`'s 32px scroll-margin-top, or a card a tree click

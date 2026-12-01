@@ -144,13 +144,20 @@ test('respects reduced motion when jumping from the directory', async ({
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.addInitScript(() => {
-    const scrollIntoView = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function (options) {
-      if (this.classList.contains('requirement-card')) {
+    const scrollTo = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = function (
+      options?: ScrollToOptions | number,
+      y?: number,
+    ) {
+      if (this.classList.contains('detail-pane')) {
         document.documentElement.dataset.treeScrollBehavior =
           typeof options === 'object' ? options.behavior : '';
       }
-      scrollIntoView.call(this, options);
+      Reflect.apply(
+        scrollTo,
+        this,
+        typeof options === 'number' ? [options, y] : [options],
+      );
     };
   });
   await page.goto('/');

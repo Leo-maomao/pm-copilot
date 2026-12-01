@@ -418,6 +418,7 @@ h2 {
   gap: 6px;
 }
 .copy-requirement {
+  position: relative;
   display: inline-flex;
   height: 30px;
   align-items: center;
@@ -1338,6 +1339,8 @@ details:not([open]) > summary svg {
   background: #eff3f1;
 }
 .detail-pane {
+  /* Keep positioned content (including visually hidden labels) inside the reader. */
+  position: relative;
   min-width: 0;
   overflow-y: auto;
   overflow-x: hidden;
@@ -1532,6 +1535,7 @@ details:not([open]) > summary svg {
   font-variant-numeric: tabular-nums;
 }
 .status-picker {
+  position: relative;
   display: flex;
   flex: 0 0 auto;
   flex-wrap: wrap;
@@ -1610,6 +1614,82 @@ details:not([open]) > summary svg {
 .requirement-content--sections {
   gap: 18px;
 }
+
+@media (min-width: 861px) {
+  .requirement-results {
+    gap: 12px;
+  }
+  .requirement-card {
+    padding: 14px clamp(18px, 2.4vw, 32px) 16px;
+  }
+  .requirement-card-header {
+    border-bottom: 0;
+    padding-bottom: 0;
+    column-gap: 10px;
+    row-gap: 8px;
+  }
+  .requirement-card-header > .requirement-title-heading {
+    flex: 1 1 7rem;
+  }
+  .requirement-card-header h2 {
+    font-size: 19px;
+    text-wrap: pretty;
+  }
+  .requirement-card-header > time {
+    margin-right: 0;
+    white-space: nowrap;
+  }
+  .requirement-edit-controls {
+    max-width: 100%;
+    margin-inline-start: auto;
+    gap: 4px;
+  }
+  .requirement-card-header
+    :is(
+      .copy-requirement,
+      .edit-requirement-title,
+      .edit-body,
+      .add-visual,
+      .delete-requirement
+    ) {
+    width: 28px;
+    height: 28px;
+    justify-content: center;
+    border-color: transparent;
+    background-color: transparent;
+    padding: 0;
+  }
+  .requirement-card-header
+    :is(.copy-requirement, .edit-requirement-title, .edit-body, .add-visual):is(
+      :hover,
+      :focus-visible
+    ),
+  .requirement-card-header .copy-requirement--copied {
+    background-color: #e8f6ee;
+  }
+  .requirement-card-header .delete-requirement:is(:hover, :focus-visible),
+  .requirement-card-header .copy-requirement--error {
+    background-color: #fff3f3;
+  }
+  .copy-requirement-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .status-picker {
+    padding: 2px;
+  }
+  .status-picker button {
+    padding-inline: 6px;
+  }
+  .requirement-content {
+    margin-top: 9px;
+  }
+}
+
 .requirement-body {
   min-width: 0;
   scroll-margin-top: 64px;
