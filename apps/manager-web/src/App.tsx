@@ -1390,6 +1390,8 @@ function RequirementCard({
   const [isTitleSaving, setIsTitleSaving] = useState(false);
   const [titleError, setTitleError] = useState<string>();
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const titleEditButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreTitleFocusRef = useRef(false);
   const restoreScrollFrameRef = useRef<number | undefined>(undefined);
   const hasChildSections = bodyDocument.sections.length > 1;
   const cardId = getRequirementCardId(item.projectName, document.id);
@@ -1399,12 +1401,13 @@ function RequirementCard({
   );
 
   useEffect(() => {
-    if (isTitleEditing && titleInputRef.current) {
-      titleInputRef.current.focus({ preventScroll: true });
-      titleInputRef.current.setSelectionRange(
-        titleInputRef.current.value.length,
-        titleInputRef.current.value.length,
-      );
+    if (isTitleEditing) {
+      const input = titleInputRef.current;
+      input?.focus({ preventScroll: true });
+      input?.setSelectionRange(input.value.length, input.value.length);
+    } else if (restoreTitleFocusRef.current) {
+      restoreTitleFocusRef.current = false;
+      titleEditButtonRef.current?.focus({ preventScroll: true });
     }
   }, [isTitleEditing]);
 
@@ -1435,7 +1438,7 @@ function RequirementCard({
 
   async function saveTitle(): Promise<void> {
     const submitted = draft.title;
-    if (!submitted) return;
+    if (!submitted || isTitleSaving || isDraftStale) return;
     const nextTitle = titleDraft.trim();
     if (!nextTitle) return;
     if (nextTitle === document.title) {
@@ -1453,6 +1456,7 @@ function RequirementCard({
         nextTitle,
         submitted.sessionId,
       );
+      restoreTitleFocusRef.current = true;
       draftStore.updateDraft(
         item.requirement.assetKey,
         (current) => ({
@@ -1473,6 +1477,8 @@ function RequirementCard({
   }
 
   function cancelTitle(): void {
+    if (isTitleSaving) return;
+    restoreTitleFocusRef.current = true;
     setTitleError(undefined);
     onDraftChange((current) => ({ ...current, title: undefined }));
   }
@@ -1630,62 +1636,16 @@ function RequirementCard({
       tabIndex={-1}
     >
       <header className="requirement-card-header">
-        {isTitleEditing ? (
-          <div className="requirement-title-editor">
-            <input
-              aria-label="需求标题"
-              className="requirement-title-input"
-              disabled={isTitleSaving}
-              onChange={(event) => {
-                const content = event.target.value;
-                onDraftChange((current) => ({
-                  ...current,
-                  title: {
-                    sessionId:
-                      current.title?.sessionId ?? createDraftSessionId(),
-                    content,
-                    requirement: current.title?.requirement ?? item.requirement,
-                  },
-                }));
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  void saveTitle();
-                }
-                if (event.key === 'Escape') cancelTitle();
-              }}
-              ref={titleInputRef}
-              value={titleDraft}
-            />
-            <div className="requirement-title-actions">
-              <button
-                className="body-editor-cancel"
-                disabled={isTitleSaving}
-                onClick={cancelTitle}
-                type="button"
-              >
-                取消
-              </button>
-              <button
-                className="body-editor-save"
-                disabled={isTitleSaving || !titleDraft.trim() || isDraftStale}
-                onClick={() => void saveTitle()}
-                type="button"
-              >
-                {isTitleSaving ? '保存中…' : '保存'}
-              </button>
-            </div>
-            {titleError && (
-              <span className="status-save-error" role="alert">
-                {titleError}
-              </span>
-            )}
-          </div>
-        ) : (
+        <div className="requirement-card-title" data-editing={isTitleEditing}>
           <div className="requirement-title-heading">
             <h2>{document.title}</h2>
-            {canEdit && (
+            {canEdit && isTitleEditing && (
+              <span
+                aria-hidden="true"
+                className="requirement-title-edit-space"
+              />
+            )}
+            {canEdit && !isTitleEditing && (
               <button
                 aria-label={`${document.title} 编辑需求标题`}
                 className="edit-requirement-title"
@@ -1699,6 +1659,7 @@ function RequirementCard({
                     },
                   }))
                 }
+                ref={titleEditButtonRef}
                 title="编辑需求标题"
                 type="button"
               >
@@ -1706,7 +1667,60 @@ function RequirementCard({
               </button>
             )}
           </div>
-        )}
+          {isTitleEditing && (
+            <div className="requirement-title-editor">
+              <input
+                aria-label="需求标题"
+                className="requirement-title-input"
+                disabled={isTitleSaving}
+                onChange={(event) => {
+                  const content = event.target.value;
+                  onDraftChange((current) => ({
+                    ...current,
+                    title: {
+                      sessionId:
+                        current.title?.sessionId ?? createDraftSessionId(),
+                      content,
+                      requirement:
+                        current.title?.requirement ?? item.requirement,
+                    },
+                  }));
+                }}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229)
+                    return;
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    void saveTitle();
+                  }
+                  if (event.key === 'Escape') cancelTitle();
+                }}
+                ref={titleInputRef}
+                value={titleDraft}
+              />
+              <div className="requirement-title-actions">
+                <button
+                  aria-label="取消"
+                  disabled={isTitleSaving}
+                  onClick={cancelTitle}
+                  title="取消 (Esc)"
+                  type="button"
+                >
+                  <X aria-hidden="true" size={16} />
+                </button>
+                <button
+                  aria-label={isTitleSaving ? '保存中…' : '保存'}
+                  disabled={isTitleSaving || !titleDraft.trim() || isDraftStale}
+                  onClick={() => void saveTitle()}
+                  title="保存 (Enter)"
+                  type="button"
+                >
+                  <Check aria-hidden="true" size={16} />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
         <time dateTime={document.updatedAt}>
           {new Date(document.updatedAt).toLocaleDateString('zh-CN')}
         </time>
@@ -1786,6 +1800,11 @@ function RequirementCard({
           )}
         </div>
       </header>
+      {isTitleEditing && titleError && (
+        <p className="status-save-error" role="alert">
+          {titleError}
+        </p>
+      )}
       {statusError && (
         <p className="status-save-error" role="alert">
           {statusError}

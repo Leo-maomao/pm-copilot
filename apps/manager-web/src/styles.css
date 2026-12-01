@@ -1458,9 +1458,14 @@ details:not([open]) > summary svg {
   border-bottom: 1px solid #dce6e0;
   padding-bottom: 16px;
 }
-.requirement-card-header
-  > :is(.requirement-title-heading, .requirement-title-editor) {
+.requirement-card-title {
+  position: relative;
   flex: 1 0 100%;
+  min-width: 0;
+  color: #18383b;
+  font-size: clamp(21px, 2vw, 28px);
+  font-weight: 700;
+  line-height: 1.35;
 }
 .requirement-card-header > time {
   margin-right: auto;
@@ -1473,17 +1478,17 @@ details:not([open]) > summary svg {
 }
 .requirement-card-header h2 {
   margin: 0;
-  color: #18383b;
-  font-size: clamp(21px, 2vw, 28px);
-  font-weight: 700;
-  line-height: 1.35;
+  font: inherit;
   overflow-wrap: anywhere;
 }
-.edit-requirement-title {
-  display: grid;
+.edit-requirement-title,
+.requirement-title-edit-space {
   width: 28px;
   height: 28px;
   flex: 0 0 auto;
+}
+.edit-requirement-title {
+  display: grid;
   place-items: center;
   border: 1px solid #d5e1dc;
   border-radius: 4px;
@@ -1498,36 +1503,58 @@ details:not([open]) > summary svg {
   color: #15543f;
 }
 .requirement-title-editor {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  flex: 1 1 auto;
+  position: absolute;
+  inset: 0;
+  display: flex;
   min-width: 0;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 4px;
 }
-.requirement-title-editor [role="alert"] {
-  grid-column: 1 / -1;
+.requirement-card-title[data-editing="true"] .requirement-title-heading {
+  /* Keep the reading title's footprint, including wrapped lines. */
+  visibility: hidden;
 }
 .requirement-title-input {
-  width: min(100%, 560px);
-  min-width: 0;
-  flex: 1 1 180px;
-  height: 34px;
-  border: 1px solid #71a08f;
+  flex: 0 1 auto;
+  width: auto;
+  min-width: min(64px, 35%);
+  height: max(28px, 1lh);
+  border: 0;
   border-radius: 4px;
-  outline: none;
+  outline: 1px solid #71a08f;
   background: #fbfdfc;
-  box-shadow: 0 0 0 3px rgb(76 139 113 / 12%);
-  padding: 0 9px;
-  color: #18383b;
-  font-size: 20px;
-  font-weight: 700;
+  padding: 0 3px 0 0;
+  color: inherit;
+  font: inherit;
+  field-sizing: content;
+}
+.requirement-title-input:focus-visible {
+  outline: 2px solid #71a08f;
 }
 .requirement-title-actions {
   display: flex;
   flex: 0 0 auto;
-  justify-content: flex-end;
-  gap: 8px;
+  gap: 2px;
+}
+.requirement-title-actions button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 0;
+  color: #42635a;
+  cursor: pointer;
+}
+.requirement-title-actions button:not(:disabled):is(:hover, :focus-visible) {
+  background: #edf4f1;
+  color: #15543f;
+}
+.requirement-title-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .requirement-card-header time {
   color: #586b66;
@@ -1628,11 +1655,11 @@ details:not([open]) > summary svg {
     column-gap: 10px;
     row-gap: 8px;
   }
-  .requirement-card-header > .requirement-title-heading {
+  .requirement-card-title {
     flex: 1 1 7rem;
+    font-size: 19px;
   }
   .requirement-card-header h2 {
-    font-size: 19px;
     text-wrap: pretty;
   }
   .requirement-card-header > time {
