@@ -108,6 +108,63 @@ test('keeps search selection on the listbox option', async ({ page }) => {
   await expect(page.getByRole('listbox', { name: '搜索结果' })).toHaveCount(0);
 });
 
+test('dismisses search suggestions without losing the query or focus', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto('/');
+  await expect(page.locator('.requirement-card').first()).toBeVisible();
+  const search = page.getByRole('combobox', { name: '搜索需求' });
+  const results = page.getByRole('listbox', { name: '搜索结果' });
+  await search.fill('演示需求');
+  await search.press('ArrowDown');
+  await expect(results.getByRole('option', { selected: true })).toBeVisible();
+
+  await search.press('Escape');
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('演示需求');
+  await expect(search).not.toHaveAttribute('aria-activedescendant');
+  await expect(results).toHaveCount(0);
+
+  await search.press('ArrowDown');
+  await expect(results.getByRole('option', { selected: true })).toBeVisible();
+  await search.press('Tab');
+  await expect(results).toHaveCount(0);
+  await search.focus();
+  // Cover the previous delayed blur, which could dismiss the reopened list.
+  await page.clock.runFor(150);
+  await expect(results.getByRole('option')).toBeVisible();
+  await results.getByRole('option').click();
+  await expect(search).toHaveValue('');
+  await expect(results).toHaveCount(0);
+});
+
+test('respects reduced motion when jumping from the directory', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    const scrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (options) {
+      if (this.classList.contains('requirement-card')) {
+        document.documentElement.dataset.treeScrollBehavior =
+          typeof options === 'object' ? options.behavior : '';
+      }
+      scrollIntoView.call(this, options);
+    };
+  });
+  await page.goto('/');
+  const entry = page.locator('.tree-item').filter({ hasText: '演示需求' });
+  await entry.click();
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-tree-scroll-behavior', 'smooth');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await entry.click();
+  await expect(root).toHaveAttribute('data-tree-scroll-behavior', 'instant');
+  await expect(entry).toHaveAttribute('aria-current', 'true');
+});
+
 test('ranks search by title, heading and body and jumps to the matched topic', async ({
   page,
 }) => {

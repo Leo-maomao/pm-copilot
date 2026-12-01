@@ -160,7 +160,7 @@ test('retains and saves body and title drafts after renaming their project', asy
     );
     await otherCard.getByTitle('编辑正文').click();
     await otherCard.getByLabel('需求正文').fill('另一项目的未保存正文。');
-    await page.getByRole('button', { name: /^改名中的草稿 / }).click();
+    await page.getByRole('link', { name: /^改名中的草稿 / }).click();
     const originalCard = page.locator(
       `[data-requirement-key="${originalName}:${created.id}"]`,
     );
@@ -211,7 +211,7 @@ test('retains and saves body and title drafts after renaming their project', asy
     ).requirements[0].document;
     expect(saved.title).toBe('项目改名后保存的标题');
     expect(saved.sections[0].description).toContain('项目改名后保存的正文。');
-    await page.getByRole('button', { name: /^另一项目草稿 / }).click();
+    await page.getByRole('link', { name: /^另一项目草稿 / }).click();
     await expect(otherCard.getByLabel('需求正文')).toHaveValue(
       '另一项目的未保存正文。',
     );

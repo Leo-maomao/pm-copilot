@@ -5,6 +5,7 @@ import {
   getSectionDisplayTitle,
   readSectionTopics,
 } from './requirement-topics.js';
+import { findSearchMatch, normalizeSearchQuery } from './search-match.js';
 
 export type SearchAnchor = Readonly<{
   sectionIndex: number;
@@ -65,9 +66,10 @@ function readSearchIndex(requirement: LoadedRequirement): SearchIndex {
 }
 
 function contextLine({ text, normalized }: IndexedText, query: string): string {
-  const matchAt = normalized.indexOf(query);
-  const start = Math.max(0, matchAt - 18);
-  const end = Math.max(start + 72, matchAt + query.length);
+  const match = findSearchMatch(text, query, normalized);
+  if (!match) return text;
+  const start = Math.max(0, match.start - 18);
+  const end = Math.max(start + 72, match.end);
   return `${start ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`;
 }
 
@@ -75,7 +77,7 @@ export function searchRequirements(
   items: readonly DisplayRequirement[],
   query: string,
 ): readonly SearchResult[] {
-  const normalized = query.trim().toLowerCase();
+  const normalized = normalizeSearchQuery(query);
   if (!normalized) return [];
   const titles: SearchResult[] = [];
   const headings: SearchResult[] = [];

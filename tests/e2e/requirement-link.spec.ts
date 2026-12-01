@@ -146,7 +146,10 @@ test('opens a directory target hidden by the status filter', async ({
   await page.getByRole('button', { name: '筛选状态', exact: true }).click();
   await page.getByRole('menuitemradio', { name: '已排期' }).click();
   await expect(page.locator('.requirement-card')).toHaveCount(0);
-  await page.locator('.tree-item').filter({ hasText: '演示需求' }).click();
+  await page
+    .getByRole('navigation', { name: '需求目录' })
+    .getByRole('link', { name: '演示需求' })
+    .press('Enter');
   await expect(
     page.getByRole('button', { name: '筛选状态', exact: true }),
   ).toHaveText('全部');
@@ -155,6 +158,53 @@ test('opens a directory target hidden by the status filter', async ({
   await expect
     .poll(() => new URL(page.url()).pathname)
     .toBe('/r/demo-project/demo-requirement');
+});
+
+test('directory links preserve native new-tab and context-menu actions', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.addEventListener('contextmenu', (event) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest('.tree-item')
+      ) {
+        document.documentElement.dataset.linkContextMenu =
+          event.defaultPrevented ? 'prevented' : 'native';
+      }
+    });
+  });
+  await page.goto('/');
+  const filter = page.getByRole('button', { name: '筛选状态', exact: true });
+  await filter.click();
+  await page.getByRole('menuitemradio', { name: '已排期' }).click();
+  const entry = page
+    .getByRole('navigation', { name: '需求目录' })
+    .getByRole('link', { name: '演示需求' });
+  const path = '/r/demo-project/demo-requirement';
+  await expect(entry).toHaveAttribute('href', path);
+
+  for (const clickOptions of [
+    { modifiers: ['ControlOrMeta'] },
+    { button: 'middle' },
+  ] satisfies NonNullable<Parameters<typeof entry.click>[0]>[]) {
+    const [opened] = await Promise.all([
+      page.context().waitForEvent('page'),
+      entry.click(clickOptions),
+    ]);
+    await expect(opened).toHaveURL(new URL(path, page.url()).href);
+    await expectSelected(opened, '演示需求');
+    await opened.close();
+    await expect(filter).toHaveText('已排期');
+    await expect(page.locator('.requirement-card')).toHaveCount(0);
+  }
+
+  await entry.click({ button: 'right' });
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-link-context-menu',
+    'native',
+  );
+  await expect(filter).toHaveText('已排期');
 });
 
 test('resolves a shared target after the initial index request fails', async ({

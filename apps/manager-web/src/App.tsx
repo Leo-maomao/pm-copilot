@@ -22,7 +22,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { marked } from 'marked';
+import { marked, Renderer } from 'marked';
 import {
   createContext,
   memo,
@@ -88,6 +88,7 @@ import {
   readSectionTopics,
   splitRequirementTopics,
 } from './requirement-topics.js';
+import { findSearchMatch, normalizeSearchQuery } from './search-match.js';
 import { useModalDialog } from './use-modal-dialog.js';
 import { ImagePreview, VisualEditorDialog } from './visual-editor.js';
 
@@ -128,11 +129,24 @@ function RequirementTreeItem({
   onNavigate: (item: DisplayRequirement) => void;
 }): React.JSX.Element {
   return (
-    <button
+    <a
       aria-current={isActive ? 'true' : undefined}
       className={`tree-item ${isActive ? 'tree-item--active' : ''}`}
-      onClick={() => onNavigate(item)}
-      type="button"
+      href={getRequirementPath(item.projectName, item.requirement.document.id)}
+      onClick={(event) => {
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey
+        ) {
+          return;
+        }
+        event.preventDefault();
+        onNavigate(item);
+      }}
     >
       <span className="tree-item-title">{item.requirement.document.title}</span>
       <span className={`tree-status tree-status--${item.status}`}>
@@ -143,7 +157,7 @@ function RequirementTreeItem({
           'zh-CN',
         )}
       </small>
-    </button>
+    </a>
   );
 }
 
@@ -462,6 +476,12 @@ const renderedTopicsCache = new WeakMap<
   Readonly<{ sectionLabel: string; html: readonly string[] }>
 >();
 
+class RequirementMarkdownRenderer extends Renderer {
+  override table(token: Parameters<Renderer['table']>[0]): string {
+    return `<div class="markdown-table-scroll">${super.table(token)}</div>`;
+  }
+}
+
 function joinRequirementTopics(topics: readonly RequirementTopic[]): string {
   return topics
     .map((topic) => topic.content.trim())
@@ -609,6 +629,7 @@ function RequirementBody({
       return DOMPurify.sanitize(
         marked.parse(content || '待补充需求内容。', {
           async: false,
+          renderer: new RequirementMarkdownRenderer(),
         }),
       );
     });
@@ -735,15 +756,35 @@ function RequirementBody({
   );
 }
 
+function renderSearchMatch(
+  text: string,
+  normalizedQuery: string,
+): React.ReactNode {
+  const match = findSearchMatch(text, normalizedQuery);
+  if (!match) return text;
+  return (
+    <>
+      {text.slice(0, match.start)}
+      <mark className="search-result-match">
+        {text.slice(match.start, match.end)}
+      </mark>
+      {text.slice(match.end)}
+    </>
+  );
+}
+
 function RequirementSearchResults({
   activeIndex,
   onSelect,
+  query,
   results,
 }: {
   activeIndex: number;
   onSelect: (result: SearchResult) => void;
+  query: string;
   results: readonly SearchResult[];
 }): React.JSX.Element {
+  const normalizedQuery = normalizeSearchQuery(query);
   return (
     <div
       aria-label="搜索结果"
@@ -770,12 +811,18 @@ function RequirementSearchResults({
           >
             <span className="search-result-heading">
               <span className="search-result-title">
-                {result.item.requirement.document.title}
+                {renderSearchMatch(
+                  result.item.requirement.document.title,
+                  normalizedQuery,
+                )}
               </span>
               <span
                 className={`search-result-status search-result-status--${result.item.status}`}
               >
-                {getStatusLabel(result.item.status)}
+                {renderSearchMatch(
+                  getStatusLabel(result.item.status),
+                  normalizedQuery,
+                )}
               </span>
               <time dateTime={result.item.requirement.document.updatedAt}>
                 {new Date(
@@ -784,10 +831,12 @@ function RequirementSearchResults({
               </time>
             </span>
             <small className="search-result-project">
-              {result.item.projectName}
+              {renderSearchMatch(result.item.projectName, normalizedQuery)}
             </small>
             {result.context && (
-              <small className="search-result-context">{result.context}</small>
+              <small className="search-result-context">
+                {renderSearchMatch(result.context, normalizedQuery)}
+              </small>
             )}
           </button>
         ))
@@ -1564,89 +1613,86 @@ function RequirementCard({
       tabIndex={-1}
     >
       <header className="requirement-card-header">
-        <div className="requirement-title-meta">
-          {isTitleEditing ? (
-            <div className="requirement-title-editor">
-              <input
-                aria-label="需求标题"
-                className="requirement-title-input"
+        {isTitleEditing ? (
+          <div className="requirement-title-editor">
+            <input
+              aria-label="需求标题"
+              className="requirement-title-input"
+              disabled={isTitleSaving}
+              onChange={(event) => {
+                const content = event.target.value;
+                onDraftChange((current) => ({
+                  ...current,
+                  title: {
+                    sessionId:
+                      current.title?.sessionId ?? createDraftSessionId(),
+                    content,
+                    requirement: current.title?.requirement ?? item.requirement,
+                  },
+                }));
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  void saveTitle();
+                }
+                if (event.key === 'Escape') cancelTitle();
+              }}
+              ref={titleInputRef}
+              value={titleDraft}
+            />
+            <div className="requirement-title-actions">
+              <button
+                className="body-editor-cancel"
                 disabled={isTitleSaving}
-                onChange={(event) => {
-                  const content = event.target.value;
+                onClick={cancelTitle}
+                type="button"
+              >
+                取消
+              </button>
+              <button
+                className="body-editor-save"
+                disabled={isTitleSaving || !titleDraft.trim() || isDraftStale}
+                onClick={() => void saveTitle()}
+                type="button"
+              >
+                {isTitleSaving ? '保存中…' : '保存'}
+              </button>
+            </div>
+            {titleError && (
+              <span className="status-save-error" role="alert">
+                {titleError}
+              </span>
+            )}
+          </div>
+        ) : (
+          <div className="requirement-title-heading">
+            <h2>{document.title}</h2>
+            {canEdit && (
+              <button
+                aria-label={`${document.title} 编辑需求标题`}
+                className="edit-requirement-title"
+                onClick={() =>
                   onDraftChange((current) => ({
                     ...current,
                     title: {
-                      sessionId:
-                        current.title?.sessionId ?? createDraftSessionId(),
-                      content,
-                      requirement:
-                        current.title?.requirement ?? item.requirement,
+                      sessionId: createDraftSessionId(),
+                      content: document.title,
+                      requirement: item.requirement,
                     },
-                  }));
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    void saveTitle();
-                  }
-                  if (event.key === 'Escape') cancelTitle();
-                }}
-                ref={titleInputRef}
-                value={titleDraft}
-              />
-              <div className="requirement-title-actions">
-                <button
-                  className="body-editor-cancel"
-                  disabled={isTitleSaving}
-                  onClick={cancelTitle}
-                  type="button"
-                >
-                  取消
-                </button>
-                <button
-                  className="body-editor-save"
-                  disabled={isTitleSaving || !titleDraft.trim() || isDraftStale}
-                  onClick={() => void saveTitle()}
-                  type="button"
-                >
-                  {isTitleSaving ? '保存中…' : '保存'}
-                </button>
-              </div>
-              {titleError && (
-                <span className="status-save-error" role="alert">
-                  {titleError}
-                </span>
-              )}
-            </div>
-          ) : (
-            <div className="requirement-title-heading">
-              <h2>{document.title}</h2>
-              {canEdit && (
-                <button
-                  aria-label={`${document.title} 编辑需求标题`}
-                  className="edit-requirement-title"
-                  onClick={() =>
-                    onDraftChange((current) => ({
-                      ...current,
-                      title: {
-                        sessionId: createDraftSessionId(),
-                        content: document.title,
-                        requirement: item.requirement,
-                      },
-                    }))
-                  }
-                  title="编辑需求标题"
-                  type="button"
-                >
-                  <Pencil aria-hidden="true" size={14} />
-                </button>
-              )}
-            </div>
-          )}
-          <time dateTime={document.updatedAt}>
-            {new Date(document.updatedAt).toLocaleDateString('zh-CN')}
-          </time>
-        </div>
+                  }))
+                }
+                title="编辑需求标题"
+                type="button"
+              >
+                <Pencil aria-hidden="true" size={14} />
+              </button>
+            )}
+          </div>
+        )}
+        <time dateTime={document.updatedAt}>
+          {new Date(document.updatedAt).toLocaleDateString('zh-CN')}
+        </time>
         <div className="requirement-edit-controls">
           <CopyActionButton
             ariaLabel={`${document.title} 复制 Markdown`}
@@ -1827,6 +1873,8 @@ export function App(): React.JSX.Element {
   const [statusFilter, setStatusFilter] = useState<RequirementStatus | 'all'>(
     persistedView.statusFilter,
   );
+  const statusFilterLabel =
+    statusFilter === 'all' ? '全部' : getStatusLabel(statusFilter);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [imageRefreshVersion, setImageRefreshVersion] = useState(0);
   const [error, setError] = useState<string>();
@@ -1848,7 +1896,7 @@ export function App(): React.JSX.Element {
     ReadonlySet<string>
   >(new Set());
   const [activeRequirementKey, setActiveRequirementKey] = useState<string>();
-  const detailPaneRef = useRef<HTMLElement>(null);
+  const detailPaneRef = useRef<HTMLDivElement>(null);
   const navigatorHeadingRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const statusFilterRef = useRef<HTMLDivElement>(null);
@@ -2022,7 +2070,13 @@ export function App(): React.JSX.Element {
         .getElementById(
           getRequirementCardId(item.projectName, item.requirement.document.id),
         )
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        ?.scrollIntoView({
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)')
+            .matches
+            ? 'instant'
+            : 'smooth',
+          block: 'start',
+        });
     });
   }
 
@@ -2611,9 +2665,13 @@ export function App(): React.JSX.Element {
           ),
         )
         ?.scrollIntoView({ block: 'start' });
-      document
-        .querySelector('.tree-project--active summary')
-        ?.scrollIntoView({ block: 'nearest' });
+      const activeProject = treeGroupsRef.current?.querySelector(
+        '.tree-project--active',
+      );
+      const directoryTarget =
+        activeProject?.querySelector('details[open] [aria-current="true"]') ??
+        activeProject?.querySelector('summary');
+      directoryTarget?.scrollIntoView({ block: 'nearest' });
     });
   }, [displayRequirements, isIndexLoaded, requirementLink]);
 
@@ -2762,251 +2820,274 @@ export function App(): React.JSX.Element {
             <p className="navigator-empty">暂无已归档的需求。</p>
           )}
         </aside>
-        <section
-          aria-label="需求展示区"
-          className="detail-pane"
-          onScroll={handleDetailScroll}
-          ref={detailPaneRef}
-        >
-          <header className="detail-toolbar">
-            <div className="toolbar-search">
-              <Search aria-hidden="true" size={17} />
-              <input
-                aria-label="搜索需求"
-                aria-autocomplete="list"
-                aria-controls="requirement-search-results"
-                aria-expanded={Boolean(isSearchOpen && query.trim())}
-                aria-activedescendant={
-                  isSearchOpen &&
-                  activeSearchIndex >= 0 &&
-                  activeSearchIndex < searchResults.length
-                    ? `requirement-search-result-${activeSearchIndex}`
-                    : undefined
-                }
-                role="combobox"
-                onBlur={() => {
-                  window.setTimeout(() => setIsSearchOpen(false), 120);
-                }}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setActiveSearchIndex(-1);
-                  setIsSearchOpen(true);
-                }}
-                onFocus={() => setIsSearchOpen(true)}
-                onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing || event.keyCode === 229)
-                    return;
-                  if (event.key === 'Escape') {
+        <section aria-label="需求展示区" className="detail-workspace">
+          <div className="detail-toolbar-frame">
+            <header className="detail-toolbar">
+              <div className="toolbar-search">
+                <Search aria-hidden="true" size={17} />
+                <input
+                  aria-label="搜索需求"
+                  aria-autocomplete="list"
+                  aria-controls={
+                    isSearchOpen && query.trim()
+                      ? 'requirement-search-results'
+                      : undefined
+                  }
+                  aria-expanded={Boolean(isSearchOpen && query.trim())}
+                  aria-activedescendant={
+                    isSearchOpen &&
+                    activeSearchIndex >= 0 &&
+                    activeSearchIndex < searchResults.length
+                      ? `requirement-search-result-${activeSearchIndex}`
+                      : undefined
+                  }
+                  role="combobox"
+                  onBlur={() => {
                     setIsSearchOpen(false);
                     setActiveSearchIndex(-1);
-                    event.currentTarget.blur();
-                  } else if (
-                    (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
-                    query.trim() &&
-                    searchResults.length
-                  ) {
-                    event.preventDefault();
+                  }}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setActiveSearchIndex(-1);
                     setIsSearchOpen(true);
-                    const nextIndex =
-                      event.key === 'ArrowDown'
-                        ? Math.min(
-                            activeSearchIndex + 1,
-                            searchResults.length - 1,
-                          )
-                        : activeSearchIndex <= 0
-                          ? searchResults.length - 1
-                          : activeSearchIndex - 1;
-                    setActiveSearchIndex(nextIndex);
-                    requestAnimationFrame(() =>
-                      document
-                        .getElementById(
-                          `requirement-search-result-${nextIndex}`,
-                        )
-                        ?.scrollIntoView({ block: 'nearest' }),
-                    );
-                  } else if (event.key === 'Enter' && isSearchOpen) {
-                    const result =
-                      searchResults[activeSearchIndex] ?? searchResults[0];
-                    if (result) {
+                  }}
+                  onFocus={() => setIsSearchOpen(true)}
+                  onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing || event.keyCode === 229)
+                      return;
+                    if (event.key === 'Escape') {
+                      if (!isSearchOpen || !query.trim()) return;
                       event.preventDefault();
-                      selectSearchResult(result);
+                      setIsSearchOpen(false);
+                      setActiveSearchIndex(-1);
+                    } else if (
+                      (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
+                      query.trim() &&
+                      searchResults.length
+                    ) {
+                      event.preventDefault();
+                      setIsSearchOpen(true);
+                      const nextIndex =
+                        event.key === 'ArrowDown'
+                          ? Math.min(
+                              activeSearchIndex + 1,
+                              searchResults.length - 1,
+                            )
+                          : activeSearchIndex <= 0
+                            ? searchResults.length - 1
+                            : activeSearchIndex - 1;
+                      setActiveSearchIndex(nextIndex);
+                      requestAnimationFrame(() =>
+                        document
+                          .getElementById(
+                            `requirement-search-result-${nextIndex}`,
+                          )
+                          ?.scrollIntoView({ block: 'nearest' }),
+                      );
+                    } else if (event.key === 'Enter' && isSearchOpen) {
+                      const result =
+                        searchResults[activeSearchIndex] ?? searchResults[0];
+                      if (result) {
+                        event.preventDefault();
+                        selectSearchResult(result);
+                      }
                     }
+                  }}
+                  placeholder="搜索需求、区块、项目或状态"
+                  ref={searchInputRef}
+                  type="search"
+                  value={query}
+                />
+                {isSearchOpen && query.trim() && (
+                  <div className="toolbar-search-results">
+                    <RequirementSearchResults
+                      activeIndex={activeSearchIndex}
+                      onSelect={selectSearchResult}
+                      query={query}
+                      results={searchResults}
+                    />
+                  </div>
+                )}
+              </div>
+              {/* The dropdown handles keyboard events from its button and menu items. */}
+              {/* biome-ignore lint/a11y/noStaticElementInteractions: keyboard events are delegated from interactive children */}
+              <div
+                className="status-filter-dropdown"
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) {
+                    setIsStatusFilterOpen(false);
                   }
                 }}
-                placeholder="搜索需求、区块、项目或状态"
-                ref={searchInputRef}
-                type="search"
-                value={query}
-              />
-              {isSearchOpen && query.trim() && (
-                <div className="toolbar-search-results">
-                  <RequirementSearchResults
-                    activeIndex={activeSearchIndex}
-                    onSelect={selectSearchResult}
-                    results={searchResults}
-                  />
-                </div>
-              )}
-            </div>
-            {/* The dropdown handles keyboard events from its button and menu items. */}
-            {/* biome-ignore lint/a11y/noStaticElementInteractions: keyboard events are delegated from interactive children */}
-            <div
-              className="status-filter-dropdown"
-              onKeyDown={(event) => {
-                if (!isStatusFilterOpen) return;
-                if (event.key === 'Escape') {
-                  event.preventDefault();
-                  setIsStatusFilterOpen(false);
-                  statusFilterButtonRef.current?.focus();
-                } else if (
-                  event.key === 'ArrowDown' ||
-                  event.key === 'ArrowUp' ||
-                  event.key === 'Home' ||
-                  event.key === 'End'
-                ) {
-                  event.preventDefault();
-                  const items = Array.from(
-                    statusFilterRef.current?.querySelectorAll<HTMLButtonElement>(
-                      '[role="menuitemradio"]',
-                    ) ?? [],
-                  );
-                  const current = items.indexOf(
-                    document.activeElement as HTMLButtonElement,
-                  );
-                  const next =
-                    event.key === 'Home'
-                      ? 0
-                      : event.key === 'End'
-                        ? items.length - 1
-                        : event.key === 'ArrowDown'
-                          ? (current + 1) % items.length
-                          : current <= 0
-                            ? items.length - 1
-                            : current - 1;
-                  items[next]?.focus();
-                }
-              }}
-              ref={statusFilterRef}
-            >
-              <button
-                aria-expanded={isStatusFilterOpen}
-                aria-haspopup="menu"
-                aria-label="筛选状态"
-                className={`open-status-filter ${statusFilter !== 'all' ? 'open-status-filter--active' : ''}`}
-                onClick={() => setIsStatusFilterOpen((open) => !open)}
-                title="筛选状态"
-                ref={statusFilterButtonRef}
-                type="button"
+                onKeyDown={(event) => {
+                  if (!isStatusFilterOpen) return;
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    setIsStatusFilterOpen(false);
+                    statusFilterButtonRef.current?.focus();
+                  } else if (
+                    event.key === 'ArrowDown' ||
+                    event.key === 'ArrowUp' ||
+                    event.key === 'Home' ||
+                    event.key === 'End'
+                  ) {
+                    event.preventDefault();
+                    const items = Array.from(
+                      statusFilterRef.current?.querySelectorAll<HTMLButtonElement>(
+                        '[role="menuitemradio"]',
+                      ) ?? [],
+                    );
+                    const current = items.indexOf(
+                      document.activeElement as HTMLButtonElement,
+                    );
+                    const next =
+                      event.key === 'Home'
+                        ? 0
+                        : event.key === 'End'
+                          ? items.length - 1
+                          : event.key === 'ArrowDown'
+                            ? (current + 1) % items.length
+                            : current <= 0
+                              ? items.length - 1
+                              : current - 1;
+                    items[next]?.focus();
+                  }
+                }}
+                ref={statusFilterRef}
               >
-                <ListFilter aria-hidden="true" size={17} />
-                <span>
-                  {statusFilter === 'all'
-                    ? '全部'
-                    : getStatusLabel(statusFilter)}
-                </span>
-              </button>
-              {isStatusFilterOpen && (
-                <div
-                  aria-label="按状态筛选需求"
-                  className="status-filter-menu"
-                  role="menu"
+                <button
+                  aria-describedby="status-filter-value"
+                  aria-expanded={isStatusFilterOpen}
+                  aria-haspopup="menu"
+                  aria-label="筛选状态"
+                  className={`open-status-filter ${statusFilter !== 'all' ? 'open-status-filter--active' : ''}`}
+                  onClick={() => setIsStatusFilterOpen((open) => !open)}
+                  ref={statusFilterButtonRef}
+                  tabIndex={isStatusFilterOpen ? -1 : undefined}
+                  title="筛选状态"
+                  type="button"
                 >
-                  <button
-                    aria-checked={statusFilter === 'all'}
-                    onClick={() => changeStatusFilter('all')}
-                    role="menuitemradio"
-                    type="button"
+                  <ListFilter aria-hidden="true" size={17} />
+                  <span>{statusFilterLabel}</span>
+                </button>
+                <span hidden id="status-filter-value">
+                  {`当前筛选：${statusFilterLabel}`}
+                </span>
+                {isStatusFilterOpen && (
+                  <div
+                    aria-label="按状态筛选需求"
+                    className="status-filter-menu"
+                    role="menu"
                   >
-                    全部
-                  </button>
-                  {requirementStatuses.map((status) => (
                     <button
-                      aria-checked={statusFilter === status.id}
-                      key={status.id}
-                      onClick={() => changeStatusFilter(status.id)}
+                      aria-checked={statusFilter === 'all'}
+                      onClick={() => changeStatusFilter('all')}
                       role="menuitemradio"
+                      tabIndex={-1}
                       type="button"
                     >
-                      {status.label}
+                      全部
                     </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </header>
-          <div className="requirement-list">
-            {filteredRequirements.length > 0 ? (
-              <div className="requirement-results">
-                {filteredRequirements.map((item) => (
-                  <MemoizedRequirementCard
-                    canEdit={canEdit}
-                    draftStore={draftStore}
-                    item={item}
-                    isRestoredDraftStale={staleRestoredDraftKeys.has(
-                      item.requirement.assetKey,
-                    )}
-                    isStatusSaving={savingStatuses.has(
-                      getRequirementKey(
-                        item.projectName,
-                        item.requirement.document.id,
-                      ),
-                    )}
-                    key={getRequirementKey(
-                      item.projectName,
-                      item.requirement.document.id,
-                    )}
-                    onStatusChange={changeStatus}
-                    statusError={
-                      statusErrors[
+                    {requirementStatuses.map((status) => (
+                      <button
+                        aria-checked={statusFilter === status.id}
+                        key={status.id}
+                        onClick={() => changeStatusFilter(status.id)}
+                        role="menuitemradio"
+                        tabIndex={-1}
+                        type="button"
+                      >
+                        {status.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </header>
+          </div>
+          <div
+            className="detail-pane"
+            onScroll={handleDetailScroll}
+            ref={detailPaneRef}
+          >
+            <div className="requirement-list">
+              {filteredRequirements.length > 0 ? (
+                <div className="requirement-results">
+                  {filteredRequirements.map((item) => (
+                    <MemoizedRequirementCard
+                      canEdit={canEdit}
+                      draftStore={draftStore}
+                      item={item}
+                      isRestoredDraftStale={staleRestoredDraftKeys.has(
+                        item.requirement.assetKey,
+                      )}
+                      isStatusSaving={savingStatuses.has(
                         getRequirementKey(
                           item.projectName,
                           item.requirement.document.id,
-                        )
-                      ]
-                    }
-                    onTitleSave={renameRequirement}
-                    onContentSave={changeContent}
-                    onDelete={setDeleteRequirementTarget}
-                    onVisualEdit={openVisualEditor}
-                    onPreview={setPreviewImage}
-                    shareUrl={`${shareOrigin}${getRequirementPath(item.projectName, item.requirement.document.id)}`}
-                  />
-                ))}
-              </div>
-            ) : !isIndexLoaded ? (
-              <section className="detail-empty" aria-live="polite">
-                {error ? (
-                  <>
-                    <h2>需求加载失败</h2>
-                    <p>请确认管理器仍在运行后重新扫描。</p>
-                    <button onClick={() => void loadScan()} type="button">
-                      重新加载
-                    </button>
-                  </>
-                ) : (
-                  <h2>正在加载需求…</h2>
-                )}
-              </section>
-            ) : (
-              <section className="detail-empty" aria-live="polite">
-                {displayProjects.length === 0 ? (
-                  <>
-                    <h2>需求库为空</h2>
-                    <p>添加项目和需求后会显示在这里。</p>
-                  </>
-                ) : currentProjectRequirements.length === 0 ? (
-                  <>
-                    <h2>项目暂无需求</h2>
-                    <p>添加需求后会显示在这里。</p>
-                  </>
-                ) : (
-                  <>
-                    <h2>当前状态下没有需求</h2>
-                    <p>选择其他状态或查看全部需求。</p>
-                  </>
-                )}
-              </section>
-            )}
+                        ),
+                      )}
+                      key={getRequirementKey(
+                        item.projectName,
+                        item.requirement.document.id,
+                      )}
+                      onStatusChange={changeStatus}
+                      statusError={
+                        statusErrors[
+                          getRequirementKey(
+                            item.projectName,
+                            item.requirement.document.id,
+                          )
+                        ]
+                      }
+                      onTitleSave={renameRequirement}
+                      onContentSave={changeContent}
+                      onDelete={setDeleteRequirementTarget}
+                      onVisualEdit={openVisualEditor}
+                      onPreview={setPreviewImage}
+                      shareUrl={`${shareOrigin}${getRequirementPath(item.projectName, item.requirement.document.id)}`}
+                    />
+                  ))}
+                </div>
+              ) : !isIndexLoaded ? (
+                <section className="detail-empty" aria-live="polite">
+                  {error ? (
+                    <>
+                      <h2>需求加载失败</h2>
+                      <p>请确认管理器仍在运行后重新扫描。</p>
+                      <button onClick={() => void loadScan()} type="button">
+                        重新加载
+                      </button>
+                    </>
+                  ) : (
+                    <h2>正在加载需求…</h2>
+                  )}
+                </section>
+              ) : (
+                <section className="detail-empty" aria-live="polite">
+                  {displayProjects.length === 0 ? (
+                    <>
+                      <h2>需求库为空</h2>
+                      <p>添加项目和需求后会显示在这里。</p>
+                    </>
+                  ) : currentProjectRequirements.length === 0 ? (
+                    <>
+                      <h2>项目暂无需求</h2>
+                      <p>添加需求后会显示在这里。</p>
+                    </>
+                  ) : (
+                    <>
+                      <h2>当前状态下没有需求</h2>
+                      <button
+                        onClick={() => changeStatusFilter('all')}
+                        type="button"
+                      >
+                        查看全部
+                      </button>
+                    </>
+                  )}
+                </section>
+              )}
+            </div>
           </div>
         </section>
         <ImagePreview
