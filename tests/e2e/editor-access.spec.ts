@@ -238,6 +238,7 @@ test('closes the unlock dialog before the refreshed index finishes loading', asy
   await expect(page.getByRole('button', { name: '只读 · 解锁' })).toHaveCount(
     0,
   );
+  await expect(page.locator('.navigator-heading')).toBeFocused();
   release?.();
 });
 
@@ -252,6 +253,9 @@ test('distinguishes an incorrect passcode from a temporary lockout', async ({
   });
   await input.fill('wrong');
   await expect(page.getByRole('alert')).toHaveText('口令错误，请重新输入。');
+  const dialog = page.getByRole('dialog', { name: '进入编辑状态' });
+  await expect(dialog).toHaveClass(/editor-unlock-dialog--invalid/);
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
   await expect(input).toHaveValue('wrong');
   await expect(input).toBeFocused();
   await page.unroute('**/api/edit-session');
@@ -263,6 +267,8 @@ test('distinguishes an incorrect passcode from a temporary lockout', async ({
   await expect(page.getByRole('alert')).toHaveText(
     '尝试次数过多，请稍后重试。',
   );
+  await expect(dialog).not.toHaveClass(/editor-unlock-dialog--invalid/);
+  await expect(input).not.toHaveAttribute('aria-invalid', 'true');
 });
 
 test('verifies the passcode once after typing pauses', async ({ page }) => {
@@ -280,6 +286,91 @@ test('verifies the passcode once after typing pauses', async ({ page }) => {
   await page.clock.fastForward(900);
   await expect(page.getByRole('alert')).toHaveText('口令错误，请重新输入。');
   expect(attempts).toBe(1);
+});
+
+test('verifies a full paste immediately and keeps feedback from moving the cells', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto('/');
+  await page.getByRole('button', { name: '只读 · 解锁' }).click();
+  const input = page.getByLabel('编辑口令');
+  const cells = page.locator('.editor-unlock-cells');
+  const initialBounds = await cells.boundingBox();
+  let attempts = 0;
+  await page.route('**/api/edit-session', async (route) => {
+    attempts += 1;
+    expect(route.request().postDataJSON()).toEqual({ passcode: 'sample' });
+    await route.fulfill({ status: 503, json: {} });
+  });
+  await page.clock.pauseAt(new Date(Date.now() + 100));
+  await input.evaluate((element) => {
+    const transfer = new DataTransfer();
+    transfer.setData('text/plain', 'sample');
+    element.dispatchEvent(
+      new ClipboardEvent('paste', {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: transfer,
+      }),
+    );
+  });
+  await expect(page.getByRole('alert')).toHaveText(
+    '管理器暂时无法保存登录状态，请稍后重试。',
+  );
+  expect(await cells.boundingBox()).toEqual(initialBounds);
+  await page.clock.fastForward(1800);
+  expect(attempts).toBe(1);
+});
+
+test('does not submit an in-progress input method composition', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto('/');
+  await page.getByRole('button', { name: '只读 · 解锁' }).click();
+  const input = page.getByLabel('编辑口令');
+  let attempts = 0;
+  await page.route('**/api/edit-session', async (route) => {
+    attempts += 1;
+    await route.fulfill({ status: 401, json: {} });
+  });
+  await input.dispatchEvent('compositionstart');
+  await page.keyboard.insertText('测试');
+  await page.clock.fastForward(1800);
+  expect(attempts).toBe(0);
+  await input.dispatchEvent('compositionend');
+  await page.clock.fastForward(900);
+  await expect(page.getByRole('alert')).toHaveText('口令错误，请重新输入。');
+  expect(attempts).toBe(1);
+});
+
+test('an earlier unlock response never closes a reopened dialog', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '只读 · 解锁' }).click();
+  let release: (() => void) | undefined;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/edit-session', async (route) => {
+    const response = await route.fetch();
+    await pending;
+    await route.fulfill({ response });
+  });
+  const request = page.waitForRequest('**/api/edit-session');
+  const input = page.getByLabel('编辑口令');
+  await input.fill('9527');
+  await input.press('Enter');
+  await request;
+  await input.press('Escape');
+  await expect(input).toHaveCount(0);
+  await page.locator('.navigator-heading').click();
+  await expect(input).toHaveValue('');
+  release?.();
+  await expect(page.getByRole('button', { name: '新增项目' })).toHaveCount(1);
+  await expect(input).toBeFocused();
 });
 
 test('shows editing access and reports an expired session beside the status', async ({

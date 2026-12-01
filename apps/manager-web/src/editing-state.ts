@@ -18,6 +18,30 @@ export const emptyRequirementDraft: RequirementDraft = { topics: {} };
 let nextDraftSessionId = 0;
 const draftStorageKey = 'pm-copilot:requirement-drafts:v1';
 
+function sameAuthoredSections(
+  actual: RequirementDocument['sections'],
+  expected: RequirementDocument['sections'],
+): boolean {
+  return (
+    actual.length === expected.length &&
+    actual.every((section, index) => {
+      const other = expected[index];
+      return (
+        other !== undefined &&
+        section.title === other.title &&
+        section.description === other.description &&
+        section.images.length === other.images.length &&
+        section.images.every((image, imageIndex) => {
+          const otherImage = other.images[imageIndex];
+          return (
+            image.path === otherImage?.path && image.alt === otherImage.alt
+          );
+        })
+      );
+    })
+  );
+}
+
 function isLoadedRequirement(value: unknown): value is LoadedRequirement {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Partial<LoadedRequirement>;
@@ -174,8 +198,10 @@ function createDraftStore() {
         baselines.some(
           (requirement) =>
             latest.revision !== requirement.revision ||
-            JSON.stringify(latest.document) !==
-              JSON.stringify(requirement.document),
+            !sameAuthoredSections(
+              latest.document.sections,
+              requirement.document.sections,
+            ),
         )
       )
         staleAssetKeys.add(assetKey);
@@ -239,7 +265,7 @@ function createDraftStore() {
       actual.title !== expected.title ||
       actual.status !== expected.status ||
       actual.createdAt !== expected.createdAt ||
-      JSON.stringify(actual.sections) !== JSON.stringify(expected.sections)
+      !sameAuthoredSections(actual.sections, expected.sections)
     )
       return false;
     updateDraft(

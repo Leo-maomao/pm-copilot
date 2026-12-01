@@ -85,11 +85,19 @@ async function benchmark(count) {
     browser = await chromium.launch({ channel: 'chrome', headless: true });
     const page = await browser.newPage();
     const consoleErrors = [];
+    let initialImageRequests = 0;
+    page.on('request', (request) => {
+      if (request.url().startsWith(`${origin}/api/assets/`)) {
+        initialImageRequests += 1;
+      }
+    });
     page.on('pageerror', (error) => consoleErrors.push(error.message));
     const started = performance.now();
     await page.goto(origin);
     await page.locator('.requirement-card').last().waitFor();
     const firstOpenMs = Math.round(performance.now() - started);
+    await page.waitForLoadState('networkidle');
+    const firstOpenImageRequests = initialImageRequests;
     const filter = [];
     for (let sample = 0; sample < sampleCount; sample += 1) {
       await page.getByRole('button', { name: '筛选状态', exact: true }).click();
@@ -114,7 +122,6 @@ async function benchmark(count) {
     if (consoleErrors.length) throw new Error(consoleErrors.join('\n'));
     await page.locator('.navigator-heading').click();
     await page.getByLabel('编辑口令', { exact: true }).fill(passcode);
-    await page.getByRole('button', { name: '解锁', exact: true }).click();
     await page.getByRole('button', { name: '新增项目', exact: true }).waitFor();
     const card = page.locator('.requirement-card').first();
     await card.locator('.edit-section-body, .edit-topic-body').first().click();
@@ -154,6 +161,7 @@ async function benchmark(count) {
       referencedImagesPerRequirement: 2,
       samples: sampleCount,
       firstOpenMs,
+      firstOpenImageRequests,
       refreshP95Ms: percentile95(refresh),
       filterP95Ms: percentile95(filter),
       inputP95Ms: percentile95(input),

@@ -36,19 +36,27 @@ import {
   resolveLibraryRoot,
   withLibraryLock,
 } from '../../../packages/library/src/index.mjs';
+import { readImageDimensions } from './image-dimensions.js';
 
 type LoadedRequirement = Readonly<{
   assetDirectory: string;
   assetKey: string;
   revision: string;
+  observedVersion: number;
   document: RequirementDocument;
 }>;
 type ProjectRequirements = Readonly<{
   projectName: string;
   requirements: readonly LoadedRequirement[];
 }>;
+type CommittedRequirement = Readonly<{
+  version: number;
+  requirement?: Pick<LoadedRequirement, 'assetKey' | 'revision' | 'document'>;
+}>;
 
 const managerPort = 57391;
+const requirementReceiptMediaType =
+  'application/vnd.pm-copilot.requirement-receipt+json';
 const port =
   process.env.NODE_ENV === 'test'
     ? Number.parseInt(process.env.PM_COPILOT_PORT ?? String(managerPort), 10)
@@ -88,9 +96,17 @@ const contentTypes: Readonly<Record<string, string>> = {
   '.apng': 'image/apng',
 };
 let snapshotVersion = Date.now() * 1000;
+let indexVersion = snapshotVersion;
 let projects: readonly ProjectRequirements[] = [];
 let assets = new Map<string, string>();
 let targets = new Map<string, string>();
+
+function nextIndexVersion(): number {
+  // Preserve the existing boot-time ordering on ordinary server restarts
+  // without allowing a long-running process to outrun the wall clock.
+  indexVersion = Math.max(indexVersion + 1, Date.now() * 1000);
+  return indexVersion;
+}
 const editorSessions = new Set<string>();
 const editorSessionsFilename = join(
   libraryRoot,
@@ -190,10 +206,11 @@ function json(
   response: import('node:http').ServerResponse,
   value: unknown,
   statusCode = 200,
+  contentType = 'application/json',
 ): void {
   response.writeHead(statusCode, {
     'Cache-Control': 'no-store',
-    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Type': `${contentType}; charset=utf-8`,
   });
   response.end(JSON.stringify(value));
 }
@@ -522,6 +539,9 @@ function refreshIndex(): Promise<void> {
 }
 
 async function scanLibrary(): Promise<void> {
+  // A write can finish while files are being scanned. In that case its receipt
+  // is newer than this scan even if the scan is published last.
+  const version = nextIndexVersion();
   const nextProjects: ProjectRequirements[] = [];
   const nextAssets = new Map<string, string>();
   const nextTargets = new Map<string, string>();
@@ -535,7 +555,7 @@ async function scanLibrary(): Promise<void> {
     projects = nextProjects;
     assets = nextAssets;
     targets = nextTargets;
-    snapshotVersion += 1;
+    snapshotVersion = version;
     return;
   }
   for (const project of projectEntries.filter(
@@ -549,6 +569,9 @@ async function scanLibrary(): Promise<void> {
       for (const entry of entries.filter((item) => item.isDirectory())) {
         const directory = requirementDirectory(project.name, entry.name);
         try {
+          // Comparisons with commits must use when this particular read
+          // started, not when an unrelated later record finished scanning.
+          const observedVersion = indexVersion;
           const markdown = await readFile(
             join(directory, 'requirement.md'),
             'utf8',
@@ -560,20 +583,13 @@ async function scanLibrary(): Promise<void> {
           ) {
             continue;
           }
-          const document: RequirementDocument = {
-            ...parsedDocument,
-            sections: await Promise.all(
-              parsedDocument.sections.map(async (section) => ({
-                ...section,
-                images: await filterExistingImages(directory, section.images),
-              })),
-            ),
-          };
+          const document = await projectRequirement(directory, parsedDocument);
           const key = assetKey(project.name, document.id);
           records.push({
             assetDirectory: directory,
             assetKey: key,
             revision: contentRevision(markdown),
+            observedVersion,
             document,
           });
           nextAssets.set(key, directory);
@@ -599,7 +615,22 @@ async function scanLibrary(): Promise<void> {
   );
   assets = nextAssets;
   targets = nextTargets;
-  snapshotVersion += 1;
+  snapshotVersion = version;
+}
+
+async function projectRequirement(
+  directory: string,
+  document: RequirementDocument,
+): Promise<RequirementDocument> {
+  return {
+    ...document,
+    sections: await Promise.all(
+      document.sections.map(async (section) => ({
+        ...section,
+        images: await filterExistingImages(directory, section.images),
+      })),
+    ),
+  };
 }
 
 async function filterExistingImages(
@@ -612,7 +643,9 @@ async function filterExistingImages(
       if (!inside(directory, target)) return undefined;
       try {
         const info = await stat(target);
-        return info.isFile() ? image : undefined;
+        if (!info.isFile()) return undefined;
+        const size = await readImageDimensions(directory, target, info);
+        return size ? { ...image, ...size } : image;
       } catch {
         return undefined;
       }
@@ -680,9 +713,10 @@ function indexPayload(request: import('node:http').IncomingMessage): object {
     projects: projects.map((project) => ({
       projectName: project.projectName,
       requirements: project.requirements.map(
-        ({ assetKey: key, revision, document }) => ({
+        ({ assetKey: key, revision, observedVersion, document }) => ({
           assetKey: key,
           revision,
+          observedVersion,
           document,
         }),
       ),
@@ -704,28 +738,52 @@ async function updateRequirement(
     document: RequirementDocument,
     filename: string,
   ) => Promise<void>,
-): Promise<RequirementDocument> {
-  return withLibraryLock(libraryRoot, async () => {
-    const filename = targets.get(key);
-    if (!filename) throw new Error('Requirement not found.');
-    const markdown = await readFile(filename, 'utf8');
-    if (revision !== undefined && typeof revision !== 'string') {
-      throw new Error('Invalid requirement revision.');
-    }
-    assertRevision(markdown, revision);
-    const current = parseRequirementMarkdown(markdown);
-    const next = await mutate(current, filename);
-    await writeAtomic(filename, updateRequirementMarkdown(markdown, next));
-    if (afterCommit) {
-      try {
-        await afterCommit(next, filename);
-      } catch {
-        // The reference is committed. A leftover file must not turn a completed
-        // save into a reported failure or invite retrying a stale document.
+  prepareReceipt = false,
+): Promise<CommittedRequirement> {
+  let committed: CommittedRequirement | undefined;
+  try {
+    return await withLibraryLock(libraryRoot, async () => {
+      const filename = targets.get(key);
+      if (!filename) throw new Error('Requirement not found.');
+      const markdown = await readFile(filename, 'utf8');
+      if (revision !== undefined && typeof revision !== 'string') {
+        throw new Error('Invalid requirement revision.');
       }
-    }
-    return next;
-  });
+      assertRevision(markdown, revision);
+      const current = parseRequirementMarkdown(markdown);
+      const next = await mutate(current, filename);
+      const updated = updateRequirementMarkdown(markdown, next);
+      const requirement = prepareReceipt
+        ? {
+            assetKey: key,
+            revision: contentRevision(updated),
+            document: await projectRequirement(
+              resolve(filename, '..'),
+              parseRequirementMarkdown(updated),
+            ),
+          }
+        : undefined;
+      await writeAtomic(filename, updated);
+      const receipt: CommittedRequirement = {
+        version: nextIndexVersion(),
+        ...(requirement ? { requirement } : {}),
+      };
+      committed = receipt;
+      if (afterCommit) {
+        try {
+          await afterCommit(next, filename);
+        } catch {
+          // The reference is committed. A leftover file must not turn a completed
+          // save into a reported failure or invite retrying a stale document.
+        }
+      }
+      return receipt;
+    });
+  } catch (error) {
+    // Lock cleanup is after the atomic replacement. It cannot unwrite it.
+    if (committed) return committed;
+    throw error;
+  }
 }
 
 function writeFailure(
@@ -1089,7 +1147,10 @@ async function handleRequest(
     );
     try {
       const body = await readBody(request);
-      await updateRequirement(
+      const wantsReceipt = request.headers.accept
+        ?.split(',')
+        .some((type) => type.trim() === requirementReceiptMediaType);
+      const committed = await updateRequirement(
         key,
         (current) => ({
           ...current,
@@ -1104,7 +1165,12 @@ async function handleRequest(
               }),
         }),
         body.revision,
+        undefined,
+        wantsReceipt,
       );
+      response.setHeader('Vary', 'Accept');
+      if (committed.requirement)
+        return void json(response, committed, 200, requirementReceiptMediaType);
       await refreshIndex();
       return void json(response, indexPayload(request));
     } catch (caught) {

@@ -1,9 +1,7 @@
 import {
   createRequirementClipboardMarkdown,
-  maskMarkdownCodeFences,
   normalizeRequirementDescription,
   type RequirementImage,
-  type RequirementSection,
   type RequirementStatus,
   requirementStatuses,
 } from '@pm-copilot/core';
@@ -42,7 +40,7 @@ import {
   useRequirementDraft,
   useRequirementDrafts,
 } from './editing-state.js';
-import { EditorMatrixRain } from './editor-matrix-rain.js';
+import { EditorUnlockDialog } from './editor-unlock-dialog.js';
 import { useLibraryIndex } from './library-index.js';
 import type { DisplayRequirement, PreviewImage } from './manager-types.js';
 import {
@@ -58,6 +56,7 @@ import {
   readPersistedManagerView,
   readRequirementLink,
 } from './reading-navigation.js';
+import { type SearchResult, searchRequirements } from './requirement-search.js';
 import {
   addRequirementVisual,
   createProject,
@@ -71,11 +70,11 @@ import {
   type ProjectRequirements,
   RequirementConflictError,
   RequirementRequestError,
+  type RequirementSaveResult,
   readImageUrl,
   refreshProjectCollection,
   renameProject,
   scanProjectCollection,
-  unlockEditor,
   updateRequirementContent,
   updateRequirementStatus,
   updateRequirementTitle,
@@ -83,6 +82,12 @@ import {
   updateVisualGroups,
   updateVisualOrder,
 } from './requirement-source.js';
+import {
+  getSectionDisplayTitle,
+  type RequirementTopic,
+  readSectionTopics,
+  splitRequirementTopics,
+} from './requirement-topics.js';
 import { useModalDialog } from './use-modal-dialog.js';
 import { ImagePreview, VisualEditorDialog } from './visual-editor.js';
 
@@ -111,29 +116,6 @@ function findDisplayRequirement(
     );
   if (!requirement) throw new Error('Updated requirement was not returned.');
   return { ...target, requirement };
-}
-
-const requirementSearchText = new WeakMap<LoadedRequirement, string>();
-
-function matchesRequirement(
-  item: DisplayRequirement,
-  normalizedQuery: string,
-): boolean {
-  if (!normalizedQuery) return false;
-  let text = requirementSearchText.get(item.requirement);
-  if (text === undefined) {
-    const { document } = item.requirement;
-    text = [
-      document.title,
-      ...document.sections.map((section) => section.description),
-    ]
-      .join('\n')
-      .toLocaleLowerCase();
-    requirementSearchText.set(item.requirement, text);
-  }
-  return [text, item.projectName, getStatusLabel(item.status)].some((value) =>
-    value.toLocaleLowerCase().includes(normalizedQuery),
-  );
 }
 
 function RequirementTreeItem({
@@ -475,57 +457,10 @@ function RequirementTree({
   );
 }
 
-type RequirementTopic = Readonly<{
-  content: string;
-  label: string;
-}>;
-
-const sectionTopicsCache = new WeakMap<
-  RequirementSection,
-  readonly RequirementTopic[]
->();
 const renderedTopicsCache = new WeakMap<
   readonly RequirementTopic[],
   Readonly<{ sectionLabel: string; html: readonly string[] }>
 >();
-
-function readSectionTopics(
-  section: RequirementSection,
-): readonly RequirementTopic[] {
-  const cached = sectionTopicsCache.get(section);
-  if (cached) return cached;
-  const topics = splitRequirementTopics(section.description);
-  sectionTopicsCache.set(section, topics);
-  return topics;
-}
-
-function splitRequirementTopics(
-  description: string,
-): readonly RequirementTopic[] {
-  const lines = normalizeRequirementDescription(description).split('\n');
-  const groups: string[][] = [];
-  let current: string[] = [];
-  const proseLines = maskMarkdownCodeFences(lines.join('\n')).split('\n');
-  for (const [lineIndex, line] of lines.entries()) {
-    if (/^###\s+/u.test(proseLines[lineIndex] ?? '') && current.length > 0) {
-      groups.push(current);
-      current = [];
-    }
-    current.push(line);
-  }
-  if (current.length > 0 || groups.length === 0) groups.push(current);
-  return groups.map((group) => {
-    const content = group.join('\n').trim();
-    const firstContentLine = group.find((line) => line.trim().length > 0);
-    const heading = firstContentLine
-      ? /^###\s+(.+)$/u.exec(firstContentLine)
-      : undefined;
-    return {
-      content,
-      label: heading?.[1]?.trim() ?? '',
-    };
-  });
-}
 
 function joinRequirementTopics(topics: readonly RequirementTopic[]): string {
   return topics
@@ -545,13 +480,6 @@ function stripTopicHeading(content: string, labels: readonly string[]): string {
     return content.trim();
   }
   return content.slice(heading[0].length).trim();
-}
-
-function getSectionDisplayTitle(section: RequirementSection): string {
-  const title = section.title.trim();
-  return section.images.length === 0 && /^图示 [1-9]\d*$/u.test(title)
-    ? ''
-    : title;
 }
 
 const imageRefreshContext = createContext(0);
@@ -595,7 +523,15 @@ function RequirementImageView({
       onClick={() => onPreview({ alt: image.alt, src })}
       type="button"
     >
-      <img alt="" onError={() => setFailedVersion(refreshVersion)} src={src} />
+      <img
+        alt=""
+        decoding="async"
+        height={image.height}
+        loading="lazy"
+        onError={() => setFailedVersion(refreshVersion)}
+        src={src}
+        width={image.width}
+      />
     </button>
   );
 }
@@ -603,6 +539,7 @@ function RequirementImageView({
 function RequirementBody({
   images,
   requirement,
+  sectionIndex,
   topics,
   isChild,
   topicActions,
@@ -616,6 +553,7 @@ function RequirementBody({
 }: {
   images: readonly RequirementImage[];
   requirement: LoadedRequirement;
+  sectionIndex: number;
   topics: readonly RequirementTopic[];
   isChild: boolean;
   topicActions: (topicIndex: number) => React.ReactNode;
@@ -696,6 +634,8 @@ function RequirementBody({
       )}
       <div
         className={`requirement-body-text${showUntitledSectionActions ? ' requirement-body-text--inline-actions' : ''}`}
+        data-search-section={sectionIndex}
+        tabIndex={-1}
       >
         {showSectionHeader && (
           <header
@@ -736,7 +676,9 @@ function RequirementBody({
             return (
               <section
                 className="requirement-topic"
+                data-search-topic={index}
                 key={`${topic.label}-${topic.content}`}
+                tabIndex={-1}
               >
                 {showTopicHeader && (
                   <header className="requirement-topic-header">
@@ -793,166 +735,14 @@ function RequirementBody({
   );
 }
 
-function EditorUnlockDialog({
-  onClose,
-  onUnlocked,
-}: {
-  onClose: () => void;
-  onUnlocked: () => Promise<void>;
-}): React.JSX.Element {
-  const [passcode, setPasscode] = useState('');
-  const [error, setError] = useState<string>();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const dialogRef = useModalDialog(true);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const cellsRef = useRef<HTMLDivElement>(null);
-  const verificationTimer = useRef<number | undefined>(undefined);
-  const lastAttemptedPasscode = useRef<string | undefined>(undefined);
-
-  useEffect(() => () => window.clearTimeout(verificationTimer.current), []);
-
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    if (error && !isSubmitting) inputRef.current?.focus();
-  }, [error, isSubmitting]);
-
-  useEffect(() => {
-    const cells = cellsRef.current;
-    if (cells && passcode.length > 4) cells.scrollLeft = cells.scrollWidth;
-  }, [passcode]);
-
-  async function verify(candidate = passcode): Promise<void> {
-    if (
-      !candidate ||
-      isSubmitting ||
-      lastAttemptedPasscode.current === candidate
-    )
-      return;
-    lastAttemptedPasscode.current = candidate;
-    setIsSubmitting(true);
-    setError(undefined);
-    try {
-      await unlockEditor(candidate);
-      onClose();
-      void onUnlocked();
-    } catch (error) {
-      const status =
-        error instanceof RequirementRequestError ? error.status : undefined;
-      switch (status) {
-        case 401:
-          setError('口令错误，请重新输入。');
-          break;
-        case 429:
-          setError('尝试次数过多，请稍后重试。');
-          break;
-        case 503:
-          setError('管理器暂时无法保存登录状态，请稍后重试。');
-          break;
-        case undefined:
-          setError('无法连接管理器，请检查连接后重试。');
-          break;
-        default:
-          setError('解锁失败，请刷新页面后重试。');
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
-  return (
-    <dialog
-      ref={dialogRef}
-      aria-label="进入编辑状态"
-      className={`editor-unlock-dialog ${error ? 'editor-unlock-dialog--error' : ''}`}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          onClose();
-        }
-      }}
-    >
-      <EditorMatrixRain />
-      <form
-        className="editor-unlock-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void verify();
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') lastAttemptedPasscode.current = undefined;
-        }}
-      >
-        <label className="visually-hidden" htmlFor="editor-passcode">
-          编辑口令
-        </label>
-        <div className="editor-unlock-field">
-          <div
-            aria-hidden="true"
-            className="editor-unlock-cells"
-            ref={cellsRef}
-          >
-            {Array.from(
-              { length: Math.max(4, passcode.length) },
-              (_, index) => (
-                <span
-                  className={`editor-unlock-cell ${index === Math.min(passcode.length, Math.max(4, passcode.length) - 1) ? 'editor-unlock-cell--active' : ''}`}
-                  // biome-ignore lint/suspicious/noArrayIndexKey: slots have stable positions
-                  key={index}
-                >
-                  {index < passcode.length ? '•' : ''}
-                </span>
-              ),
-            )}
-          </div>
-          <input
-            autoComplete="current-password"
-            disabled={isSubmitting}
-            id="editor-passcode"
-            name="password"
-            onChange={(event) => {
-              const nextPasscode = event.target.value;
-              setPasscode(nextPasscode);
-              setError(undefined);
-              lastAttemptedPasscode.current = undefined;
-              window.clearTimeout(verificationTimer.current);
-              if (nextPasscode) {
-                verificationTimer.current = window.setTimeout(
-                  () => void verify(nextPasscode),
-                  900,
-                );
-              }
-            }}
-            ref={inputRef}
-            spellCheck={false}
-            type="password"
-            value={passcode}
-          />
-        </div>
-        {isSubmitting && <p role="status">正在验证身份</p>}
-        {error && <p role="alert">{error}</p>}
-      </form>
-    </dialog>
-  );
-}
-
 function RequirementSearchResults({
   activeIndex,
   onSelect,
   results,
 }: {
   activeIndex: number;
-  onSelect: (item: DisplayRequirement) => void;
-  results: readonly DisplayRequirement[];
+  onSelect: (result: SearchResult) => void;
+  results: readonly SearchResult[];
 }): React.JSX.Element {
   return (
     <div
@@ -963,37 +753,42 @@ function RequirementSearchResults({
       tabIndex={-1}
     >
       {results.length > 0 ? (
-        results.map((item, index) => (
+        results.map((result, index) => (
           <button
             type="button"
             tabIndex={-1}
             aria-selected={index === activeIndex}
             id={`requirement-search-result-${index}`}
             role="option"
-            onClick={() => onSelect(item)}
+            onClick={() => onSelect(result)}
             onMouseDown={(event) => event.preventDefault()}
             className="requirement-search-option"
             key={getRequirementKey(
-              item.projectName,
-              item.requirement.document.id,
+              result.item.projectName,
+              result.item.requirement.document.id,
             )}
           >
             <span className="search-result-heading">
               <span className="search-result-title">
-                {item.requirement.document.title}
+                {result.item.requirement.document.title}
               </span>
               <span
-                className={`search-result-status search-result-status--${item.status}`}
+                className={`search-result-status search-result-status--${result.item.status}`}
               >
-                {getStatusLabel(item.status)}
+                {getStatusLabel(result.item.status)}
               </span>
-              <time dateTime={item.requirement.document.updatedAt}>
+              <time dateTime={result.item.requirement.document.updatedAt}>
                 {new Date(
-                  item.requirement.document.updatedAt,
+                  result.item.requirement.document.updatedAt,
                 ).toLocaleDateString('zh-CN')}
               </time>
             </span>
-            <small className="search-result-project">{item.projectName}</small>
+            <small className="search-result-project">
+              {result.item.projectName}
+            </small>
+            {result.context && (
+              <small className="search-result-context">{result.context}</small>
+            )}
           </button>
         ))
       ) : (
@@ -1001,6 +796,35 @@ function RequirementSearchResults({
       )}
     </div>
   );
+}
+
+function findSearchMatchBlock(
+  topic: HTMLElement,
+  match: Readonly<{ line: string; query: string }>,
+): HTMLElement | undefined {
+  const blocks = Array.from(
+    topic.querySelectorAll<HTMLElement>(
+      '.requirement-markdown :is(p, li, pre, td, th, h1, h2, h3, h4, h5, h6)',
+    ),
+    (element) => ({
+      element,
+      text: element.textContent.trim().toLowerCase(),
+    }),
+  );
+  for (const text of [match.line, match.query]) {
+    let target: HTMLElement | undefined;
+    for (const block of blocks) {
+      // A list item can match solely via a nested item or paragraph. Continue
+      // inside the first matching branch so landing focuses the text itself.
+      if (
+        block.text.includes(text) &&
+        (!target || target.contains(block.element))
+      ) {
+        target = block.element;
+      }
+    }
+    if (target) return target;
+  }
 }
 
 function NewProjectDialog({
@@ -1734,8 +1558,10 @@ function RequirementCard({
   return (
     <article
       className="requirement-card"
+      data-content-revision={bodyRequirement.revision}
       data-requirement-key={getRequirementKey(item.projectName, document.id)}
       id={cardId}
+      tabIndex={-1}
     >
       <header className="requirement-card-header">
         <div className="requirement-title-meta">
@@ -1928,6 +1754,7 @@ function RequirementCard({
             }
             onPreview={onPreview}
             requirement={bodyRequirement}
+            sectionIndex={index}
             sectionLabel={getSectionDisplayTitle(section)}
             topicActions={(topicIndex) => topicActions(index, topicIndex)}
             topicDraft={(topicIndex) =>
@@ -1972,15 +1799,13 @@ export function App(): React.JSX.Element {
     lanOrigins,
     isIndexLoaded,
     applyIndex,
+    applyReceipt,
   } = useLibraryIndex();
   const draftStore = useRequirementDrafts();
   const { acknowledgeSave, renameProjectDrafts } = draftStore;
   const [activeProjectName, setActiveProjectName] = useState(
     requirementLink?.projectName ?? persistedView.activeProjectName,
   );
-  const [statusOverrides, setStatusOverrides] = useState<
-    Readonly<Record<string, RequirementStatus>>
-  >({});
   const [statusErrors, setStatusErrors] = useState<
     Readonly<Record<string, string>>
   >({});
@@ -1996,6 +1821,7 @@ export function App(): React.JSX.Element {
   );
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [activeSearchIndex, setActiveSearchIndex] = useState(-1);
+  const [pendingSearchJump, setPendingSearchJump] = useState<SearchResult>();
   const [isStatusFilterOpen, setIsStatusFilterOpen] = useState(false);
   const [query, setQuery] = useState(persistedView.query);
   const [statusFilter, setStatusFilter] = useState<RequirementStatus | 'all'>(
@@ -2023,6 +1849,7 @@ export function App(): React.JSX.Element {
   >(new Set());
   const [activeRequirementKey, setActiveRequirementKey] = useState<string>();
   const detailPaneRef = useRef<HTMLElement>(null);
+  const navigatorHeadingRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const statusFilterRef = useRef<HTMLDivElement>(null);
   const statusFilterButtonRef = useRef<HTMLButtonElement>(null);
@@ -2054,13 +1881,10 @@ export function App(): React.JSX.Element {
           .map((requirement) => ({
             projectName: project.projectName,
             requirement,
-            status:
-              statusOverrides[
-                getRequirementKey(project.projectName, requirement.document.id)
-              ] ?? requirement.document.status,
+            status: requirement.document.status,
           })),
       })),
-    [projects, statusOverrides],
+    [projects],
   );
 
   const displayRequirements = useMemo(
@@ -2086,12 +1910,10 @@ export function App(): React.JSX.Element {
     [currentProjectRequirements, statusFilter],
   );
 
-  const searchResults = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase();
-    return displayRequirements.filter((item) =>
-      matchesRequirement(item, normalizedQuery),
-    );
-  }, [displayRequirements, query]);
+  const searchResults = useMemo(
+    () => searchRequirements(displayRequirements, query),
+    [displayRequirements, query],
+  );
 
   const shareOrigin = useMemo(() => getShareOrigin(lanOrigins), [lanOrigins]);
 
@@ -2225,14 +2047,14 @@ export function App(): React.JSX.Element {
       throw new RequirementRequestError('Editing unavailable.', 403);
     const isCurrentPermission = beginPermissionWrite();
     try {
-      const scanned = await updateRequirementContent(
+      const result = await updateRequirementContent(
         item.requirement,
         descriptions,
       );
-      applyIndex(scanned);
+      const saved = applySaveResult(result, item).requirement;
       const acknowledged = acknowledgeSave(
         item.requirement,
-        findDisplayRequirement(scanned.projects, item).requirement,
+        saved,
         {
           ...item.requirement.document,
           sections: item.requirement.document.sections.map(
@@ -2260,12 +2082,29 @@ export function App(): React.JSX.Element {
         }),
         sessionId,
       );
-      if (!acknowledged) throw new RequirementConflictError();
+      if (!acknowledged && !('requirement' in result))
+        throw new RequirementConflictError();
       setError(undefined);
     } catch (error) {
       const writeError = reconcileWritePermission(error, isCurrentPermission);
       throw writeError;
     }
+  }
+
+  function applySaveResult(
+    result: RequirementSaveResult,
+    item: DisplayRequirement,
+  ): DisplayRequirement {
+    if ('requirement' in result) {
+      applyReceipt(result);
+      return {
+        ...item,
+        requirement: result.requirement,
+        status: result.requirement.document.status,
+      };
+    }
+    applyIndex(result);
+    return findDisplayRequirement(result.projects, item);
   }
 
   async function changeStatus(
@@ -2289,40 +2128,16 @@ export function App(): React.JSX.Element {
       delete next[key];
       return next;
     });
-    setStatusOverrides((current) => ({
-      ...current,
-      [getRequirementKey(item.projectName, item.requirement.document.id)]:
-        status,
-    }));
     const isCurrentPermission = beginPermissionWrite();
     try {
-      const scanned = await updateRequirementStatus(item.requirement, status);
-      applyIndex(scanned);
-      acknowledgeSave(
-        item.requirement,
-        findDisplayRequirement(scanned.projects, item).requirement,
-        { ...item.requirement.document, status },
-      );
-      setStatusOverrides((current) => {
-        const next = { ...current };
-        const key = getRequirementKey(
-          item.projectName,
-          item.requirement.document.id,
-        );
-        if (next[key] === status) delete next[key];
-        return next;
+      const result = await updateRequirementStatus(item.requirement, status);
+      const saved = applySaveResult(result, item).requirement;
+      acknowledgeSave(item.requirement, saved, {
+        ...item.requirement.document,
+        status,
       });
       setError(undefined);
     } catch (error) {
-      setStatusOverrides((current) => {
-        const next = { ...current };
-        const key = getRequirementKey(
-          item.projectName,
-          item.requirement.document.id,
-        );
-        if (next[key] === status) delete next[key];
-        return next;
-      });
       const writeError = reconcileWritePermission(error, isCurrentPermission);
       setStatusErrors((current) => ({
         ...current,
@@ -2357,18 +2172,19 @@ export function App(): React.JSX.Element {
   ): Promise<DisplayRequirement> {
     const isCurrentPermission = beginPermissionWrite();
     try {
-      const scanned = await updateRequirementTitle(item.requirement, title);
-      applyIndex(scanned);
+      const result = await updateRequirementTitle(item.requirement, title);
+      const saved = applySaveResult(result, item);
       const acknowledged = acknowledgeSave(
         item.requirement,
-        findDisplayRequirement(scanned.projects, item).requirement,
+        saved.requirement,
         { ...item.requirement.document, title },
         true,
         sessionId,
       );
-      if (!acknowledged) throw new RequirementConflictError();
+      if (!acknowledged && !('requirement' in result))
+        throw new RequirementConflictError();
       setError(undefined);
-      return findDisplayRequirement(scanned.projects, item);
+      return saved;
     } catch (error) {
       const writeError = reconcileWritePermission(error, isCurrentPermission);
       throw writeError;
@@ -2588,15 +2404,58 @@ export function App(): React.JSX.Element {
       document.removeEventListener('pointerdown', closeOnOutsideClick);
   }, [isStatusFilterOpen]);
 
-  function selectSearchResult(item: DisplayRequirement): void {
+  function selectSearchResult(result: SearchResult): void {
+    const { item } = result;
     if (statusFilter !== 'all' && item.status !== statusFilter) {
       setStatusFilter('all');
     }
+    selectProject(item.projectName);
     setIsSearchOpen(false);
     setActiveSearchIndex(-1);
     setQuery('');
-    requestAnimationFrame(() => navigateToRequirement(item));
+    setActiveRequirementKey(
+      getRequirementKey(item.projectName, item.requirement.document.id),
+    );
+    setPendingSearchJump(result);
   }
+
+  useLayoutEffect(() => {
+    if (!pendingSearchJump) return;
+    const { anchor, item } = pendingSearchJump;
+    const card = document.getElementById(
+      getRequirementCardId(item.projectName, item.requirement.document.id),
+    );
+    if (!card) return;
+    // A draft can keep showing an older outline. Never send a positional match
+    // to an unrelated section in that outline.
+    const section =
+      anchor && card.dataset.contentRevision === item.requirement.revision
+        ? card.querySelector<HTMLElement>(
+            `[data-search-section="${anchor.sectionIndex}"]`,
+          )
+        : null;
+    const topic =
+      anchor?.topicIndex === undefined
+        ? undefined
+        : section?.querySelector<HTMLElement>(
+            `[data-search-topic="${anchor.topicIndex}"]`,
+          );
+    const block =
+      topic && anchor?.bodyMatch
+        ? findSearchMatchBlock(topic, anchor.bodyMatch)
+        : undefined;
+    const target = block ?? topic ?? section ?? card;
+    if (block && !block.hasAttribute('tabindex')) {
+      block.tabIndex = -1;
+      block.addEventListener('blur', () => block.removeAttribute('tabindex'), {
+        once: true,
+      });
+    }
+    skipNextHighlightRef.current = true;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'start' });
+    setPendingSearchJump(undefined);
+  }, [pendingSearchJump]);
 
   useEffect(() => {
     function flushScrollPosition(): void {
@@ -2821,6 +2680,7 @@ export function App(): React.JSX.Element {
                 aria-label="进入编辑状态"
                 className="navigator-heading"
                 onClick={() => setIsEditorUnlockOpen(true)}
+                ref={navigatorHeadingRef}
                 type="button"
               >
                 需求管理器
@@ -2934,7 +2794,8 @@ export function App(): React.JSX.Element {
                 }}
                 onFocus={() => setIsSearchOpen(true)}
                 onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing) return;
+                  if (event.nativeEvent.isComposing || event.keyCode === 229)
+                    return;
                   if (event.key === 'Escape') {
                     setIsSearchOpen(false);
                     setActiveSearchIndex(-1);
@@ -2963,12 +2824,9 @@ export function App(): React.JSX.Element {
                         )
                         ?.scrollIntoView({ block: 'nearest' }),
                     );
-                  } else if (
-                    event.key === 'Enter' &&
-                    isSearchOpen &&
-                    activeSearchIndex >= 0
-                  ) {
-                    const result = searchResults[activeSearchIndex];
+                  } else if (event.key === 'Enter' && isSearchOpen) {
+                    const result =
+                      searchResults[activeSearchIndex] ?? searchResults[0];
                     if (result) {
                       event.preventDefault();
                       selectSearchResult(result);
@@ -3174,9 +3032,19 @@ export function App(): React.JSX.Element {
         {isEditorUnlockOpen && (
           <EditorUnlockDialog
             onClose={() => setIsEditorUnlockOpen(false)}
-            onUnlocked={async () => {
+            onUnlocked={() => {
               setCanEdit(true);
               setStatusErrors({});
+              requestAnimationFrame(() => {
+                if (
+                  document.activeElement === document.body &&
+                  !document.querySelector('dialog[open]')
+                ) {
+                  navigatorHeadingRef.current?.focus();
+                  if (document.activeElement === document.body)
+                    searchInputRef.current?.focus();
+                }
+              });
               void loadScan();
             }}
           />

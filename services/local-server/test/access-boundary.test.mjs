@@ -36,6 +36,13 @@ test('keeps LAN reading public and protects editing, origins and unreferenced fi
   await writeFile(join(root, 'private.txt'), 'private');
   await writeFile(join(directory, 'assets', 'figure.png'), 'figure');
   await writeFile(
+    join(directory, 'assets', 'screenshot.png'),
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aV9sAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  );
+  await writeFile(
     join(directory, 'assets', 'figure.svg+xml'),
     '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
   );
@@ -46,7 +53,7 @@ test('keeps LAN reading public and protects editing, origins and unreferenced fi
   );
   await writeFile(
     join(directory, 'requirement.md'),
-    '---\nid: sample\ntitle: Access\nstatus: defined\ncreatedAt: 2026-09-10T10:00:00Z\nupdatedAt: 2026-09-10T10:00:00Z\n---\n\nBody.\n\n![Figure](assets/figure.png)\n![SVG](assets/figure.svg+xml)\n![Escape](assets/escape.png)\n',
+    '---\nid: sample\ntitle: Access\nstatus: defined\ncreatedAt: 2026-09-10T10:00:00Z\nupdatedAt: 2026-09-10T10:00:00Z\n---\n\nBody.\n\n![Figure](assets/figure.png)\n![Screenshot](assets/screenshot.png)\n![SVG](assets/figure.svg+xml)\n![Escape](assets/escape.png)\n',
   );
   const listener = createServer().listen(0, '127.0.0.1');
   await once(listener, 'listening');
@@ -84,6 +91,16 @@ test('keeps LAN reading public and protects editing, origins and unreferenced fi
   const publicIndex = await response.json();
   assert.deepEqual(publicIndex.origins, {});
   assert.equal(publicIndex.projects[0].requirements.length, 1);
+  const publicImages =
+    publicIndex.projects[0].requirements[0].document.sections[0].images;
+  assert.deepEqual(
+    publicImages.find((image) => image.path === 'assets/screenshot.png'),
+    { alt: 'Screenshot', path: 'assets/screenshot.png', width: 1, height: 1 },
+  );
+  assert.equal(
+    publicImages.find((image) => image.path === 'assets/escape.png')?.width,
+    undefined,
+  );
   const legacy = await (
     await fetch(`${base}/api/index`, {
       headers: { Cookie: `requirement_manager_editor=${legacyToken}` },
@@ -92,6 +109,7 @@ test('keeps LAN reading public and protects editing, origins and unreferenced fi
   assert.equal(legacy.canEdit, false);
   for (const [path, status] of [
     ['assets/figure.png', 200],
+    ['assets/screenshot.png', 200],
     ['assets/unused.png', 404],
     ['assets/escape.png', 404],
     ['requirement.md', 404],
@@ -117,6 +135,7 @@ test('keeps LAN reading public and protects editing, origins and unreferenced fi
     /default-src 'none'/,
   );
   assert.equal(svg.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(svg.headers.get('cache-control'), 'no-store');
   const malformedCookie = await fetch(`${base}/api/index`, {
     headers: { Cookie: 'requirement_manager_editor=%' },
   });

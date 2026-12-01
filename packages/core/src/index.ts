@@ -11,6 +11,9 @@ export type RequirementStatusDefinition = (typeof requirementStatuses)[number];
 export type RequirementImage = Readonly<{
   alt: string;
   path: string;
+  /** Optional browser layout hints, not stored in Markdown. */
+  width?: number;
+  height?: number;
 }>;
 
 export type RequirementSection = Readonly<{

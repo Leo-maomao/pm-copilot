@@ -280,15 +280,24 @@ test('persists manager writes in the central library', async (t) => {
         `${baseUrl}/api/requirements/${encodeURIComponent(key)}`,
         {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json', Cookie: cookie },
+          headers: {
+            Accept: 'application/vnd.pm-copilot.requirement-receipt+json',
+            'Content-Type': 'application/json',
+            Cookie: cookie,
+          },
           body: JSON.stringify({ status: 'scheduled' }),
         },
       );
       assert.equal(response.status, 200);
       const statusPayload = await response.json();
-      const statusRequirement = statusPayload.projects
-        .flatMap((project) => project.requirements)
-        .find((requirement) => requirement.assetKey === key);
+      assert.match(
+        response.headers.get('content-type') ?? '',
+        /^application\/vnd\.pm-copilot\.requirement-receipt\+json\b/u,
+      );
+      assert.equal(statusPayload.projects, undefined);
+      assert.equal(statusPayload.version > payload.snapshotVersion, true);
+      const statusRequirement = statusPayload.requirement;
+      assert.equal(statusRequirement.assetKey, key);
       assert.equal(
         statusRequirement.document.updatedAt,
         payload.projects[0].requirements[0].document.updatedAt,
@@ -299,6 +308,12 @@ test('persists manager writes in the central library', async (t) => {
           assert.match(content, /^updatedAt: 2026-09-10T10:00:00.000Z$/m);
         }),
       );
+      const scanned = await (await fetch(`${baseUrl}/api/index`)).json();
+      const observed = scanned.projects
+        .flatMap((project) => project.requirements)
+        .find((requirement) => requirement.assetKey === key);
+      assert.equal(observed.revision, statusRequirement.revision);
+      assert.equal(observed.observedVersion > statusPayload.version, true);
     },
   );
   await t.test(

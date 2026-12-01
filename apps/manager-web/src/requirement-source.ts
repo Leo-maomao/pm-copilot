@@ -1,9 +1,13 @@
 import type { RequirementDocument, RequirementStatus } from '@pm-copilot/core';
 
+const requirementReceiptMediaType =
+  'application/vnd.pm-copilot.requirement-receipt+json';
+
 export type LoadedRequirement = Readonly<{
   document: RequirementDocument;
   assetKey: string;
   revision?: string;
+  observedVersion?: number;
 }>;
 
 export type ProjectRequirements = Readonly<{
@@ -20,6 +24,14 @@ export type ScannedRequirements = Readonly<{
   origins: Readonly<Record<string, string>>;
   projects: readonly ProjectRequirements[];
 }>;
+
+export type RequirementSaveReceipt = Readonly<{
+  version: number;
+  requirement: LoadedRequirement;
+}>;
+export type RequirementSaveResult =
+  | RequirementSaveReceipt
+  | ScannedRequirements;
 
 export type CreatedRequirementCollection = ScannedRequirements &
   Readonly<{
@@ -45,8 +57,12 @@ export class RequirementRequestError extends Error {
 
 export class PermissionChangedError extends Error {}
 
+class RequirementSaveUnconfirmedError extends Error {}
+
 export function getWriteError(error: unknown, operation: string): string {
   if (error instanceof RequirementConflictError) return error.message;
+  if (error instanceof RequirementSaveUnconfirmedError)
+    return `无法确认是否已${operation}，请重新扫描核对后再试。`;
   if (error instanceof PermissionChangedError)
     return `${operation}未完成，编辑权限已更新，请重试。`;
   if (error instanceof RequirementRequestError && error.status === 403)
@@ -71,6 +87,7 @@ async function request(
   errorMessage: string,
   method = 'GET',
   body?: unknown,
+  accept?: string,
 ): Promise<Response> {
   const options =
     method === 'GET'
@@ -79,7 +96,10 @@ async function request(
         ? { method }
         : {
             body: JSON.stringify(body),
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(accept ? { Accept: accept } : {}),
+            },
             method,
           };
   let response: Response;
@@ -196,15 +216,39 @@ export async function deleteRequirement(
   );
 }
 
+async function saveRequirement(
+  requirement: LoadedRequirement,
+  errorMessage: string,
+  changes: object,
+): Promise<RequirementSaveResult> {
+  try {
+    const response = await request(
+      `/api/requirements/${encodeURIComponent(requirement.assetKey)}`,
+      errorMessage,
+      'PUT',
+      { ...changes, revision: requirement.revision },
+      requirementReceiptMediaType,
+    );
+    // An older local server can still return a full snapshot during rollback.
+    return (await response.json()) as RequirementSaveResult;
+  } catch (error) {
+    if (
+      error instanceof RequirementConflictError ||
+      (error instanceof RequirementRequestError && error.status !== undefined)
+    )
+      throw error;
+    throw new RequirementSaveUnconfirmedError();
+  }
+}
+
 export async function updateRequirementStatus(
   requirement: LoadedRequirement,
   status: RequirementStatus,
-): Promise<ScannedRequirements> {
-  return requestJson(
-    `/api/requirements/${encodeURIComponent(requirement.assetKey)}`,
+): Promise<RequirementSaveResult> {
+  return saveRequirement(
+    requirement,
     'Unable to update the requirement status.',
-    'PUT',
-    { status, revision: requirement.revision },
+    { status },
   );
 }
 
@@ -212,13 +256,11 @@ export async function updateRequirementStatus(
 export async function updateRequirementContent(
   requirement: LoadedRequirement,
   descriptions: readonly string[],
-): Promise<ScannedRequirements> {
-  return requestJson(
-    `/api/requirements/${encodeURIComponent(requirement.assetKey)}`,
+): Promise<RequirementSaveResult> {
+  return saveRequirement(
+    requirement,
     'Unable to update the requirement content.',
-    'PUT',
     {
-      revision: requirement.revision,
       sections: descriptions.map((description) => ({ description })),
     },
   );
@@ -227,12 +269,11 @@ export async function updateRequirementContent(
 export async function updateRequirementTitle(
   requirement: LoadedRequirement,
   title: string,
-): Promise<ScannedRequirements> {
-  return requestJson(
-    `/api/requirements/${encodeURIComponent(requirement.assetKey)}`,
+): Promise<RequirementSaveResult> {
+  return saveRequirement(
+    requirement,
     'Unable to update the requirement title.',
-    'PUT',
-    { title, revision: requirement.revision },
+    { title },
   );
 }
 

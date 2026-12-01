@@ -578,7 +578,7 @@ test('ignores an old index response that arrives after a status write', async ({
     await expect(
       card.getByRole('button', { name: '已排期', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
-    // Wait for the write response so this assertion cannot pass on the optimistic state.
+    // The confirmed status should also already be visible on disk.
     await expect
       .poll(async () => {
         const payload = await (await page.request.get('/api/index')).json();
@@ -603,6 +603,56 @@ test('ignores an old index response that arrives after a status write', async ({
     await expect(
       card.getByRole('button', { name: '已排期', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
+  } finally {
+    release();
+    await remove(page, created.assetKey);
+  }
+});
+
+test('retains a filtered card until its status save is confirmed', async ({
+  page,
+}) => {
+  await unlock(page);
+  const created = await create(page, '筛选中的状态保存');
+  const path = `/api/requirements/${encodeURIComponent(created.assetKey)}`;
+  let release = () => {};
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    await page.goto(created.path);
+    const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
+    await filter(page, '待规划');
+    const nextStatus = card.getByRole('button', {
+      name: '已排期',
+      exact: true,
+    });
+    await page.route(
+      `**${path}`,
+      async (route) => {
+        await delayed;
+        await route.fulfill({ status: 409, json: { error: 'Conflict' } });
+      },
+      { times: 1 },
+    );
+    await nextStatus.click();
+    await expect(card).toBeVisible();
+    await expect(nextStatus).toBeDisabled();
+    await expect(nextStatus).toHaveAttribute('aria-pressed', 'false');
+    release();
+    await expect(card.getByRole('alert')).toContainText('需求已被其他窗口');
+    await expect(card).toBeVisible();
+
+    const receipt = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PUT' && response.url().endsWith(path),
+    );
+    await nextStatus.click();
+    const response = await receipt;
+    expect(response.ok()).toBeTruthy();
+    await expect(card).toHaveCount(0);
+    await filter(page, '已排期');
+    await expect(card).toBeVisible();
   } finally {
     release();
     await remove(page, created.assetKey);
@@ -656,11 +706,19 @@ test('preserves typing made while a body save response is delayed', async ({
   }
 });
 
-test('does not acknowledge external body edits returned after a status write', async ({
+test('does not overwrite a newer scanned document with a delayed status receipt', async ({
   page,
 }) => {
   await unlock(page);
   const created = await create(page, '状态响应中的外部更新');
+  let release = () => {};
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let captured!: (revision: string) => void;
+  const ready = new Promise<string>((resolve) => {
+    captured = resolve;
+  });
   try {
     await page.goto(created.path);
     const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
@@ -671,36 +729,35 @@ test('does not acknowledge external body edits returned after a status write', a
       `**${path}`,
       async (route) => {
         const response = await route.fetch();
-        const index = await response.json();
-        const requirement = index.projects
-          .flatMap(
-            (project: {
-              requirements: { assetKey: string; revision: string }[];
-            }) => project.requirements,
-          )
-          .find(
-            (requirement: { assetKey: string }) =>
-              requirement.assetKey === created.assetKey,
-          );
-        const external = await page.request.put(path, {
-          data: {
-            revision: requirement.revision,
-            sections: [{ description: '其他窗口刚保存的正文。' }],
-          },
-        });
-        expect(external.ok()).toBeTruthy();
-        await route.fulfill({ response: external });
+        const { requirement } = await response.json();
+        captured(requirement.revision);
+        await delayed;
+        await route.fulfill({ response });
       },
       { times: 1 },
     );
     await card.getByRole('button', { name: '已排期', exact: true }).click();
+    const revision = await ready;
+    const external = await page.request.put(path, {
+      data: {
+        revision,
+        sections: [{ description: '其他窗口刚保存的正文。' }],
+      },
+    });
+    expect(external.ok()).toBeTruthy();
+    await page.getByRole('button', { name: '刷新扫描', exact: true }).click();
     await expect(card.getByRole('status')).toContainText('保留编辑前');
+    release();
+    await expect(
+      card.getByRole('button', { name: '已上线', exact: true }),
+    ).toBeEnabled();
     await card.getByRole('button', { name: '保存', exact: true }).click();
     await expect(page.getByRole('alert')).toContainText('草稿已保留');
     await expect(card.getByLabel('需求正文')).toHaveValue('旧版本草稿。');
     await card.getByRole('button', { name: '取消', exact: true }).click();
     await expect(card).toContainText('其他窗口刚保存的正文。');
   } finally {
+    release();
     await remove(page, created.assetKey);
   }
 });

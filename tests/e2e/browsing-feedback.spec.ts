@@ -108,6 +108,109 @@ test('keeps search selection on the listbox option', async ({ page }) => {
   await expect(page.getByRole('listbox', { name: '搜索结果' })).toHaveCount(0);
 });
 
+test('ranks search by title, heading and body and jumps to the matched topic', async ({
+  page,
+}) => {
+  await page.route('**/api/index', async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    const original = payload.projects[0].requirements[0];
+    const padding = '用于确保定位前必须滚动的正文。\n\n'.repeat(30);
+    const requirement = (
+      id: string,
+      title: string,
+      status: string,
+      sections: { title: string; description: string; images: [] }[],
+    ) => ({
+      ...original,
+      assetKey: `search-fixture:${id}`,
+      revision: id,
+      document: { ...original.document, id, title, status, sections },
+    });
+    payload.projects.push({
+      projectName: 'search-fixture',
+      requirements: [
+        requirement('body', '仅正文命中', 'planning', [
+          { title: '', description: padding, images: [] },
+          {
+            title: '交互说明',
+            description: `### 前置流程\n${padding}### 实际步骤\n${padding}在「导出校验」失败时保留当前结果。\n\n${padding}`,
+            images: [],
+          },
+        ]),
+        requirement('heading', '仅标题段命中', 'defined', [
+          { title: '', description: padding, images: [] },
+          { title: '导出校验说明', description: '这里是区块。', images: [] },
+        ]),
+        requirement('topic', '仅主题名命中', 'defined', [
+          {
+            title: '',
+            description: '### 导出校验规则\n这里是小节。',
+            images: [],
+          },
+        ]),
+        requirement('title', '导出校验设置', 'scheduled', [
+          { title: '', description: '这里是需求标题。', images: [] },
+        ]),
+      ],
+    });
+    await route.fulfill({ response, json: payload });
+  });
+
+  await page.goto('/');
+  const filter = page.getByRole('button', { name: '筛选状态', exact: true });
+  await filter.click();
+  await page.getByRole('menuitemradio', { name: '已排期' }).click();
+
+  const search = page.getByLabel('搜索需求', { exact: true });
+  const options = page.getByRole('option');
+  await search.fill('导出校验');
+  await expect(options).toHaveCount(4);
+  await expect(options.locator('.search-result-title')).toHaveText([
+    '导出校验设置',
+    '仅标题段命中',
+    '仅主题名命中',
+    '仅正文命中',
+  ]);
+  await expect(options.first().locator('.search-result-context')).toHaveCount(
+    0,
+  );
+  await expect(options.nth(1).locator('.search-result-context')).toHaveText(
+    '导出校验说明',
+  );
+  await expect(options.nth(2).locator('.search-result-context')).toContainText(
+    '导出校验规则',
+  );
+  await expect(options.last().locator('.search-result-context')).toHaveText(
+    '在「导出校验」失败时保留当前结果。',
+  );
+
+  await search.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+  await expect(options).toHaveCount(4);
+  await search.press('Enter');
+  await expect(page).toHaveURL(/\/r\/search-fixture\/title$/u);
+  await expect(filter).toHaveText('已排期');
+
+  await search.fill('导出校验');
+  await search.press('ArrowUp');
+  await expect(search).toHaveAttribute(
+    'aria-activedescendant',
+    'requirement-search-result-3',
+  );
+  await search.press('Enter');
+  await expect(search).toHaveValue('');
+  await expect(filter).toHaveText('全部');
+  const matchedParagraph = page.getByText(
+    '在「导出校验」失败时保留当前结果。',
+    {
+      exact: true,
+    },
+  );
+  await expect(page).toHaveURL(/\/r\/search-fixture\/body$/u);
+  await expect(matchedParagraph).toBeFocused();
+  await expect(matchedParagraph).toBeInViewport();
+});
+
 test('ignores a stale failed index request after a newer refresh succeeds', async ({
   page,
 }) => {
