@@ -93,3 +93,109 @@ test('loads nearby figures only, reserves their space and reaches distant figure
     releaseFirstImage();
   }
 });
+
+test('zooms around the cursor and keeps a dragged figure within reach', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.route('**/api/index', async (route) => {
+    const response = await route.fetch();
+    const index = await response.json();
+    index.projects[0].requirements[0].document.sections[0].images = [
+      {
+        alt: '流程全图',
+        path: 'flow.svg',
+        width: 1600,
+        height: 1200,
+      },
+      {
+        alt: '流程分支',
+        path: 'branch.svg',
+        width: 1600,
+        height: 1200,
+      },
+    ];
+    await route.fulfill({ response, json: index });
+  });
+  await page.route('**/api/assets/**', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200"><rect width="1600" height="1200"/></svg>',
+    }),
+  );
+  await page.goto('/');
+  const trigger = page.getByRole('button', { name: '查看图示：流程全图' });
+  await trigger.click();
+  const preview = page.getByRole('dialog', { name: '图示预览：流程全图' });
+  const viewingArea = preview.getByRole('region', { name: '图示查看区域' });
+  const image = preview.getByRole('img', { name: '流程全图' });
+  const ratio = preview.getByRole('status');
+  const zoomIn = preview.getByRole('button', { name: '放大', exact: true });
+  const zoomOut = preview.getByRole('button', { name: '缩小', exact: true });
+  const fit = preview.getByRole('button', { name: '适应窗口', exact: true });
+
+  await expect(image).toBeVisible();
+  await expect(ratio).toHaveText('100%');
+  await expect(zoomOut).toBeDisabled();
+  const fitted = await image.boundingBox();
+  const viewport = await viewingArea.boundingBox();
+  if (!fitted || !viewport) throw new Error('Figure preview is not visible.');
+  expect(fitted.width).toBeLessThanOrEqual(viewport.width + 1);
+  expect(fitted.height).toBeLessThanOrEqual(viewport.height + 1);
+
+  const cursor = {
+    x: fitted.x + fitted.width * 0.6,
+    y: fitted.y + fitted.height * 0.55,
+  };
+  await page.mouse.move(cursor.x, cursor.y);
+  await page.mouse.wheel(0, -360);
+  await expect(ratio).not.toHaveText('100%');
+  const zoomed = await image.boundingBox();
+  if (!zoomed) throw new Error('Zoomed figure is not visible.');
+  expect(zoomed.width).toBeGreaterThan(fitted.width);
+  expect(Math.abs(zoomed.x + zoomed.width * 0.6 - cursor.x)).toBeLessThan(2);
+  expect(Math.abs(zoomed.y + zoomed.height * 0.55 - cursor.y)).toBeLessThan(2);
+
+  await page.mouse.down();
+  await page.mouse.move(cursor.x - 30, cursor.y - 30, { steps: 3 });
+  await expect
+    .poll(async () => (await image.boundingBox())?.x)
+    .toBeLessThan(zoomed.x - 10);
+  await page.mouse.move(0, 0, { steps: 5 });
+  await page.mouse.up();
+  await expect(preview).toBeVisible();
+  const panned = await image.boundingBox();
+  if (!panned) throw new Error('Panned figure is not visible.');
+  expect(panned.x + panned.width).toBeCloseTo(viewport.x + viewport.width, 0);
+  expect(panned.y + panned.height).toBeCloseTo(viewport.y + viewport.height, 0);
+
+  await page.mouse.move(cursor.x, cursor.y);
+  await page.mouse.wheel(0, 100);
+  await expect
+    .poll(async () => (await image.boundingBox())?.width)
+    .toBeLessThan(panned.width);
+  await expect(ratio).not.toHaveText('100%');
+  await fit.click();
+  await expect(ratio).toHaveText('100%');
+  await expect.poll(() => image.boundingBox()).toEqual(fitted);
+  await zoomIn.press('Enter');
+  await expect(ratio).not.toHaveText('100%');
+  await viewingArea.focus();
+  await expect(viewingArea).toBeFocused();
+  const centered = await image.boundingBox();
+  await viewingArea.press('ArrowLeft');
+  await expect.poll(() => image.boundingBox()).not.toEqual(centered);
+  await zoomOut.click();
+  await expect(ratio).toHaveText('100%');
+
+  await zoomIn.click();
+  await page.keyboard.press('Escape');
+  await expect(preview).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await page.getByRole('button', { name: '查看图示：流程分支' }).click();
+  const nextPreview = page.getByRole('dialog', { name: '图示预览：流程分支' });
+  await expect(nextPreview.getByRole('status')).toHaveText('100%');
+  await nextPreview.getByRole('button', { name: '关闭图示预览' }).click();
+  await expect(nextPreview).toHaveCount(0);
+});

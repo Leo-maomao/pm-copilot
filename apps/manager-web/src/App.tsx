@@ -44,6 +44,7 @@ import {
   useRequirementDrafts,
 } from './editing-state.js';
 import { EditorUnlockDialog } from './editor-unlock-dialog.js';
+import { ImagePreview } from './image-preview.js';
 import { useLibraryIndex } from './library-index.js';
 import type { DisplayRequirement, PreviewImage } from './manager-types.js';
 import {
@@ -94,7 +95,7 @@ import {
 } from './requirement-topics.js';
 import { findSearchMatch, normalizeSearchQuery } from './search-match.js';
 import { useModalDialog } from './use-modal-dialog.js';
-import { ImagePreview, VisualEditorDialog } from './visual-editor.js';
+import { VisualEditorDialog } from './visual-editor.js';
 
 type DisplayProject = Readonly<{
   project: ProjectRequirements;

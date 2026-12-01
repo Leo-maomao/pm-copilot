@@ -1910,7 +1910,9 @@ details:not([open]) > summary svg {
   position: fixed;
   inset: 0;
   z-index: 10;
-  display: block;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 12px;
   width: 100vw;
   height: 100vh;
   max-width: none;
@@ -1918,45 +1920,101 @@ details:not([open]) > summary svg {
   margin: 0;
   border: 0;
   background: rgb(14 22 28 / 90%);
-  overflow: hidden;
-  padding: 0;
-}
-.image-preview::backdrop {
-  background: rgb(14 22 28 / 90%);
-}
-.image-preview img {
-  position: absolute;
-  inset: 48px;
-  display: block;
-  width: calc(100% - 96px);
-  height: calc(100% - 96px);
-  object-fit: contain;
-}
-.image-preview-close {
-  position: fixed;
-  top: 20px;
-  right: 20px;
-  display: grid;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 4px;
-  background: rgb(255 255 255 / 14%);
   color: #fff;
-  cursor: pointer;
-  place-items: center;
-}
-.image-preview img {
-  max-height: calc(100dvh - 96px);
+  overflow: hidden;
+  padding: 64px clamp(12px, 4vw, 48px) 12px;
 }
 @supports (height: 100dvh) {
   .image-preview {
     height: 100dvh;
   }
 }
+.image-preview::backdrop {
+  background: rgb(14 22 28 / 90%);
+}
+.image-preview-viewport {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  overflow: clip;
+  user-select: none;
+}
+.image-preview-viewport[data-pan] img {
+  cursor: grab;
+  touch-action: none;
+}
+.image-preview-viewport[data-pan="dragging"],
+.image-preview-viewport[data-pan="dragging"] img {
+  cursor: grabbing;
+}
+.image-preview-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 14%);
+  color: inherit;
+  cursor: pointer;
+  place-items: center;
+}
+.image-preview-footer {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.image-preview-footer p {
+  margin: 0;
+  color: rgb(255 255 255 / 78%);
+  font-size: 12px;
+}
+.image-preview-controls {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 14%);
+}
+.image-preview-controls button {
+  display: grid;
+  min-width: 40px;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  place-items: center;
+}
+.image-preview-controls button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.image-preview-controls output {
+  min-width: 44px;
+  text-align: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.image-preview-controls .image-preview-fit {
+  border-left: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 0 4px 4px 0;
+  padding-inline: 12px;
+  font-size: 13px;
+}
 .image-preview-close:hover,
-.image-preview-close:focus-visible {
+.image-preview-controls button:not(:disabled):hover {
   background: rgb(255 255 255 / 24%);
+}
+.image-preview :is(button, .image-preview-viewport):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
 }
 .requirement-search-results {
   display: grid;

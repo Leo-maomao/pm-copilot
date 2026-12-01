@@ -21,57 +21,6 @@ const imageExtensions: Readonly<Record<string, string>> = {
   'image/apng': 'apng',
 };
 
-export function ImagePreview({
-  image,
-  onClose,
-}: {
-  image: PreviewImage | undefined;
-  onClose: () => void;
-}): React.JSX.Element | null {
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const isOpen = Boolean(image);
-  const dialogRef = useModalDialog(isOpen);
-
-  useEffect(() => {
-    if (isOpen) closeButtonRef.current?.focus();
-  }, [isOpen]);
-
-  if (!image) return null;
-
-  return (
-    <dialog
-      aria-label={`图示预览：${image.alt}`}
-      className="image-preview"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          onClose();
-        }
-      }}
-      ref={dialogRef}
-    >
-      <button
-        aria-label="关闭图示预览"
-        className="image-preview-close"
-        onClick={onClose}
-        ref={closeButtonRef}
-        type="button"
-      >
-        <X aria-hidden="true" size={20} />
-      </button>
-      <img alt={image.alt} src={image.src} />
-    </dialog>
-  );
-}
-
 export function VisualEditorDialog({
   item,
   onClose,

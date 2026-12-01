@@ -105,9 +105,14 @@ test('shows all unlock cells and selects an image for the chosen section on mobi
   for (const control of [
     preview,
     preview.getByRole('button', { name: '关闭图示预览' }),
+    preview.getByRole('button', { name: '缩小', exact: true }),
+    preview.getByRole('button', { name: '放大', exact: true }),
+    preview.getByRole('button', { name: '适应窗口' }),
   ]) {
     const bounds = await control.boundingBox();
     if (!bounds) throw new Error('Preview control is not visible');
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(568);
     expect(bounds.y).toBeGreaterThanOrEqual(0);
     expect(bounds.y + bounds.height).toBeLessThanOrEqual(360);
   }
