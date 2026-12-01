@@ -12,6 +12,11 @@ test('moves Matrix digits horizontally from offscreen edge to edge at varied spe
       (layer) => getComputedStyle(layer, '::after').backgroundImage,
     ),
   ).toContain('repeating-linear-gradient');
+  expect(
+    await rain.evaluate(
+      (layer) => getComputedStyle(layer, '::before').backgroundImage,
+    ),
+  ).toContain('linear-gradient');
   const { isFullscreen, paths } = await rain.evaluate((layer) => {
     const viewport = layer.getBoundingClientRect();
     const paths = Array.from(
@@ -65,6 +70,10 @@ test('moves Matrix digits horizontally from offscreen edge to edge at varied spe
               viewport.height * 0.15,
           isUpright,
           iterations,
+          peakOpacity: Math.max(
+            ...keyframes.map(({ opacity }) => Number(opacity)),
+          ),
+          size: Number.parseFloat(getComputedStyle(digit).fontSize),
           speed: (1000 * Math.abs(end.left - start.left)) / (duration - 1),
           startsImmediately,
           startY: start.top,
@@ -82,7 +91,7 @@ test('moves Matrix digits horizontally from offscreen edge to edge at varied spe
   });
 
   expect(isFullscreen).toBe(true);
-  expect(paths.length).toBeGreaterThan(1);
+  expect(paths.length).toBeGreaterThanOrEqual(150);
   for (const path of paths) {
     expect(path).toMatchObject({
       crossesViewport: true,
@@ -94,6 +103,12 @@ test('moves Matrix digits horizontally from offscreen edge to edge at varied spe
     });
   }
   const activePaths = paths.filter((path) => path !== null);
+  const sizes = activePaths.map((path) => path.size);
+  const opacities = activePaths.map((path) => path.peakOpacity);
+  expect(Math.min(...sizes)).toBeLessThan(8);
+  expect(Math.max(...sizes)).toBeGreaterThan(70);
+  expect(Math.min(...opacities)).toBeLessThan(0.25);
+  expect(Math.max(...opacities)).toBeGreaterThan(0.8);
   const speeds = activePaths.map((path) => path.speed);
   expect(Math.max(...speeds)).toBeGreaterThanOrEqual(480);
   expect(Math.max(...speeds) / Math.min(...speeds)).toBeGreaterThanOrEqual(5);
@@ -149,6 +164,9 @@ test('keeps static Matrix digits and square passcode cells with reduced motion o
   const digit = rain.locator('.editor-matrix-digit').first();
   await expect(digit).toBeVisible();
   await expect(digit).toHaveText(/^[0-9]$/);
+  await expect(rain.locator('.editor-matrix-digit:not([hidden])')).toHaveCount(
+    100,
+  );
   expect(
     await rain.evaluate(
       (layer) => getComputedStyle(layer, '::after').backgroundImage,

@@ -2,28 +2,31 @@ import { memo, useEffect, useRef } from 'react';
 
 const depths = [
   {
-    count: 38,
-    size: [9, 15],
-    speed: [55, 85],
-    opacity: [0.32, 0.62],
-    colors: ['#247948', '#2e9156', '#37895a'],
-    glow: '0 0 5px #23995745',
+    name: 'far',
+    count: 106,
+    compactCount: 62,
+    size: [6, 13],
+    speed: [55, 94],
+    opacity: [0.18, 0.65],
+    colors: ['#3da561', '#56dc84', '#65bd7d'],
   },
   {
-    count: 24,
-    size: [15, 25],
-    speed: [145, 235],
-    opacity: [0.37, 0.68],
-    colors: ['#34ac63', '#40c574', '#5ad588'],
-    glow: '0 0 8px #30d87570',
+    name: 'middle',
+    count: 48,
+    compactCount: 28,
+    size: [14, 35],
+    speed: [155, 260],
+    opacity: [0.3, 0.81],
+    colors: ['#34b966', '#53e082', '#69dc90'],
   },
   {
-    count: 10,
-    size: [25, 38],
-    speed: [480, 660],
-    opacity: [0.53, 0.87],
-    colors: ['#59ec8e', '#7ef5a8', '#a6ffbf'],
-    glow: '0 0 8px #43f887a0, 0 0 22px #27ba5465',
+    name: 'near',
+    count: 18,
+    compactCount: 10,
+    size: [42, 86],
+    speed: [480, 710],
+    opacity: [0.42, 0.96],
+    colors: ['#50eb7c', '#81ffa2', '#c2ffd0'],
   },
 ] as const;
 
@@ -39,6 +42,8 @@ function randomBetween(min: number, max: number): number {
   return min + Math.random() * (max - min);
 }
 
+const flightInset = 96;
+
 export const EditorMatrixRain = memo(function EditorMatrixRain() {
   const rainRef = useRef<HTMLDivElement>(null);
 
@@ -46,7 +51,12 @@ export const EditorMatrixRain = memo(function EditorMatrixRain() {
     const rain = rainRef.current;
     if (!rain) return;
     const nodes = Array.from(rain.querySelectorAll<HTMLSpanElement>('span'));
-    const readWidth = () => rain.clientWidth;
+    let layerWidth = rain.clientWidth;
+    const resize = new ResizeObserver(() => {
+      layerWidth = rain.clientWidth;
+    });
+    resize.observe(rain);
+    const compact = window.matchMedia('(max-width: 640px)');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const flights = new Map<HTMLSpanElement, Animation>();
 
@@ -58,7 +68,6 @@ export const EditorMatrixRain = memo(function EditorMatrixRain() {
     function launch(
       node: HTMLSpanElement,
       depth: (typeof depths)[number],
-      layerWidth: number,
       initialPhase?: number,
     ): void {
       const opacity = randomBetween(depth.opacity[0], depth.opacity[1]);
@@ -67,8 +76,8 @@ export const EditorMatrixRain = memo(function EditorMatrixRain() {
       node.style.color =
         depth.colors[Math.floor(Math.random() * depth.colors.length)] ??
         depth.colors[0];
-      node.style.fontSize = `${randomBetween(depth.size[0], depth.size[1])}px`;
-      node.style.textShadow = depth.glow;
+      const scale = compact.matches ? 0.68 : 1;
+      node.style.fontSize = `${Math.max(6, randomBetween(depth.size[0], depth.size[1]) * scale)}px`;
       if (reducedMotion.matches) {
         node.style.transform = `translate(${randomBetween(2, 96)}vw, ${randomBetween(4, 93)}dvh)`;
         node.style.opacity = String(opacity * 0.65);
@@ -76,12 +85,13 @@ export const EditorMatrixRain = memo(function EditorMatrixRain() {
       }
 
       const toRight = Math.random() < 0.68;
-      const startX = '-64px';
-      const endX = 'calc(100vw + 64px)';
+      const startX = `-${flightInset}px`;
+      const endX = `calc(100vw + ${flightInset}px)`;
       const startY = randomBetween(2, 96);
       const endY = Math.min(97, Math.max(1, startY + randomBetween(-11, 11)));
       const duration =
-        ((layerWidth + 128) / randomBetween(depth.speed[0], depth.speed[1])) *
+        ((layerWidth + flightInset * 2) /
+          randomBetween(depth.speed[0], depth.speed[1])) *
         1000;
       // The digit is already transparent when it reaches either edge; the next
       // flight can start somewhere entirely different without a visible jump.
@@ -91,8 +101,9 @@ export const EditorMatrixRain = memo(function EditorMatrixRain() {
             opacity: 0,
             transform: `translate3d(${toRight ? startX : endX}, ${startY}dvh, 0)`,
           },
-          { opacity, offset: 0.14 },
-          { opacity, offset: 0.83 },
+          { opacity, offset: 0.13 },
+          { opacity: opacity * randomBetween(0.4, 0.76), offset: 0.46 },
+          { opacity: opacity * randomBetween(0.76, 1), offset: 0.75 },
           {
             opacity: 0,
             transform: `translate3d(${toRight ? endX : startX}, ${endY}dvh, 0)`,
@@ -106,39 +117,44 @@ export const EditorMatrixRain = memo(function EditorMatrixRain() {
       flight.onfinish = () => {
         if (flights.get(node) !== flight) return;
         flight.cancel();
-        launch(node, depth, readWidth());
+        launch(node, depth);
       };
     }
 
     function resetFlights(): void {
       clearFlights();
-      const layerWidth = readWidth();
       nodes.forEach((node, index) => {
         const digit = digits[index];
         if (!digit) return;
+        const count = compact.matches
+          ? digit.depth.compactCount
+          : digit.depth.count;
+        node.hidden = digit.index >= count;
+        if (node.hidden) return;
         // Spread initial phases to fill the screen immediately without a wave of
         // characters spawning together. Later flights redraw their own paths.
-        launch(
-          node,
-          digit.depth,
-          layerWidth,
-          (digit.index + Math.random()) / digit.depth.count,
-        );
+        launch(node, digit.depth, (digit.index + Math.random()) / count);
       });
     }
 
     resetFlights();
     reducedMotion.addEventListener('change', resetFlights);
+    compact.addEventListener('change', resetFlights);
     return () => {
       reducedMotion.removeEventListener('change', resetFlights);
+      compact.removeEventListener('change', resetFlights);
+      resize.disconnect();
       clearFlights();
     };
   }, []);
 
   return (
     <div aria-hidden="true" className="editor-matrix-rain" ref={rainRef}>
-      {digits.map(({ id }) => (
-        <span className="editor-matrix-digit" key={id} />
+      {digits.map(({ id, depth }) => (
+        <span
+          className={`editor-matrix-digit editor-matrix-digit--${depth.name}`}
+          key={id}
+        />
       ))}
     </div>
   );

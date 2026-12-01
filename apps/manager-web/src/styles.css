@@ -130,32 +130,47 @@ h1 {
   z-index: -1;
   inset: 0;
   overflow: hidden;
-  background: radial-gradient(
-    ellipse at 50% 45%,
-    #0b2819,
-    #03110a 62%,
-    #010403
-  );
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 23% 22%, #113923 0%, transparent 56%),
+    radial-gradient(ellipse at 78% 80%, #0a301b 0%, transparent 57%), #010704;
   pointer-events: none;
 }
-.editor-matrix-rain::after {
-  --matrix-shadow-radius: 34%;
+.editor-matrix-rain::before {
   position: absolute;
+  z-index: 1;
   inset: 0;
   background:
     radial-gradient(
-      ellipse var(--matrix-shadow-radius) 29% at center,
-      #010905 8%,
-      #010905bd 48%,
+      ellipse at center,
+      transparent 36%,
+      #010603a6 77%,
+      #000 100%
+    ),
+    linear-gradient(
+      158deg,
+      transparent 16%,
+      #000b 46%,
+      #0006 56%,
+      transparent 79%
+    );
+  content: "";
+}
+.editor-matrix-rain::after {
+  --matrix-shadow-radius: 32%;
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse var(--matrix-shadow-radius) 33% at center,
+      #000603 14%,
+      #010905ed 40%,
+      #020c07ac 62%,
       transparent 100%
     ),
-    radial-gradient(
-      ellipse at center,
-      transparent 47%,
-      #0105036b 76%,
-      #010402dc 100%
-    ),
-    repeating-linear-gradient(to bottom, transparent 0 3px, #0004 3px 4px);
+    radial-gradient(ellipse at center, transparent 63%, #0008 88%, #000d 100%),
+    repeating-linear-gradient(to bottom, transparent 0 3px, #0005 3px 4px);
   content: "";
 }
 @media (max-width: 640px) {
@@ -174,6 +189,19 @@ h1 {
     "Liberation Mono",
     monospace;
   pointer-events: none;
+}
+.editor-matrix-digit--middle {
+  text-shadow:
+    0 0 6px #43f88792,
+    0 0 14px #11ba4b51;
+}
+.editor-matrix-digit--near {
+  z-index: 2;
+  text-shadow:
+    0 0 8px #b0ffc3a8,
+    0 0 22px #23fa70b5,
+    0 0 44px #18cf5c8a,
+    0 6px 25px #000e;
 }
 .editor-unlock-form {
   position: relative;
