@@ -1922,7 +1922,7 @@ details:not([open]) > summary svg {
   background: rgb(14 22 28 / 90%);
   color: #fff;
   overflow: hidden;
-  padding: 64px clamp(12px, 4vw, 48px) 12px;
+  padding: 64px 0 12px;
 }
 @supports (height: 100dvh) {
   .image-preview {
@@ -1939,12 +1939,11 @@ details:not([open]) > summary svg {
   overflow: clip;
   user-select: none;
 }
-.image-preview-viewport[data-pan] img {
+.image-preview-viewport[data-pan] {
   cursor: grab;
   touch-action: none;
 }
-.image-preview-viewport[data-pan="dragging"],
-.image-preview-viewport[data-pan="dragging"] img {
+.image-preview-viewport[data-pan="dragging"] {
   cursor: grabbing;
 }
 .image-preview-close {
@@ -1963,13 +1962,7 @@ details:not([open]) > summary svg {
 }
 .image-preview-footer {
   display: grid;
-  justify-items: center;
-  gap: 6px;
-}
-.image-preview-footer p {
-  margin: 0;
-  color: rgb(255 255 255 / 78%);
-  font-size: 12px;
+  justify-self: center;
 }
 .image-preview-controls {
   display: flex;

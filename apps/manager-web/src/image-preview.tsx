@@ -13,6 +13,7 @@ import { useModalDialog } from './use-modal-dialog.js';
 
 const maxZoom = 8;
 const zoomStep = 1.25;
+const minVisibleEdge = 48;
 const fitView = { scale: 1, x: 0, y: 0 };
 const panKeys: Readonly<Record<string, { x: number; y: number }>> = {
   ArrowDown: { x: 0, y: -48 },
@@ -25,9 +26,16 @@ type View = typeof fitView;
 type Size = { width: number; height: number };
 type Bounds = { viewport: Size; image: Size };
 
+function maxPan(viewportLength: number, imageLength: number): number {
+  return (
+    (viewportLength + imageLength) / 2 -
+    Math.min(minVisibleEdge, viewportLength, imageLength)
+  );
+}
+
 function constrainView(view: View, { viewport, image }: Bounds): View {
-  const maxX = Math.max(0, (image.width * view.scale - viewport.width) / 2);
-  const maxY = Math.max(0, (image.height * view.scale - viewport.height) / 2);
+  const maxX = maxPan(viewport.width, image.width * view.scale);
+  const maxY = maxPan(viewport.height, image.height * view.scale);
   return {
     scale: view.scale,
     x: Math.max(-maxX, Math.min(maxX, view.x)),
@@ -115,12 +123,6 @@ function ImagePreviewCanvas({ image }: { image: PreviewImage }) {
     };
   }, [measure]);
 
-  const canPan = Boolean(
-    bounds &&
-      (bounds.image.width * view.scale - bounds.viewport.width > 0.5 ||
-        bounds.image.height * view.scale - bounds.viewport.height > 0.5),
-  );
-
   function pan(x: number, y: number) {
     if (!bounds) return;
     setView((current) =>
@@ -129,14 +131,7 @@ function ImagePreviewCanvas({ image }: { image: PreviewImage }) {
   }
 
   function handlePointerDown(event: PointerEvent<HTMLElement>) {
-    if (
-      !canPan ||
-      !event.isPrimary ||
-      event.button !== 0 ||
-      event.target !== imageRef.current
-    ) {
-      return;
-    }
+    if (!bounds || !event.isPrimary || event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
     setDragging(true);
@@ -155,11 +150,11 @@ function ImagePreviewCanvas({ image }: { image: PreviewImage }) {
         aria-describedby={instructionsId}
         aria-label="图示查看区域"
         className="image-preview-viewport"
-        data-pan={dragging ? 'dragging' : canPan ? 'available' : undefined}
+        data-pan={dragging ? 'dragging' : bounds ? 'available' : undefined}
         onKeyDown={(event) => {
           const direction = panKeys[event.key];
           if (
-            !canPan ||
+            !bounds ||
             !direction ||
             event.altKey ||
             event.ctrlKey ||
@@ -198,6 +193,9 @@ function ImagePreviewCanvas({ image }: { image: PreviewImage }) {
           />
         )}
       </section>
+      <p hidden id={instructionsId}>
+        滚轮缩放，拖动或使用方向键移动图示。
+      </p>
       <footer className="image-preview-footer">
         <fieldset aria-label="图示缩放" className="image-preview-controls">
           <button
@@ -228,10 +226,6 @@ function ImagePreviewCanvas({ image }: { image: PreviewImage }) {
             适应窗口
           </button>
         </fieldset>
-        <p id={instructionsId}>
-          滚轮缩放，放大后拖动查看
-          <span className="visually-hidden">，也可使用方向键移动图示</span>
-        </p>
       </footer>
     </>
   );
@@ -264,12 +258,10 @@ export function ImagePreview({
         onClose();
       }}
       onClick={(event) => {
-        // A captured drag can produce a click on the viewport even if it began on the image.
+        // Only backdrop clicks outside the canvas and controls dismiss the preview.
         if (
-          event.target === pointerDownTarget.current &&
-          (event.target === event.currentTarget ||
-            (event.target instanceof HTMLElement &&
-              event.target.classList.contains('image-preview-viewport')))
+          event.target === event.currentTarget &&
+          event.target === pointerDownTarget.current
         )
           onClose();
       }}

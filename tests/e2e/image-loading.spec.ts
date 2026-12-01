@@ -94,7 +94,7 @@ test('loads nearby figures only, reserves their space and reaches distant figure
   }
 });
 
-test('zooms around the cursor and keeps a dragged figure within reach', async ({
+test('zooms around the cursor and pans from anywhere in the viewing area', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -143,6 +143,28 @@ test('zooms around the cursor and keeps a dragged figure within reach', async ({
   expect(fitted.width).toBeLessThanOrEqual(viewport.width + 1);
   expect(fitted.height).toBeLessThanOrEqual(viewport.height + 1);
 
+  await expect(viewingArea).toHaveAccessibleDescription(/滚轮.*拖动/);
+  const hint = await preview.getByText(/滚轮.*拖动/).boundingBox();
+  expect((hint?.width ?? 0) * (hint?.height ?? 0)).toBeLessThanOrEqual(1);
+
+  // Start at the left edge of the canvas, outside the fitted image.
+  const blank = { x: 12, y: viewport.y + viewport.height / 2 };
+  expect(blank.x).toBeLessThan(fitted.x);
+  await page.mouse.click(blank.x, blank.y);
+  await expect(preview).toBeVisible();
+  await page.mouse.down();
+  await page.mouse.move(blank.x + 90, blank.y + 60, { steps: 3 });
+  await page.mouse.up();
+  await expect(ratio).toHaveText('100%');
+  await expect
+    .poll(async () => (await image.boundingBox())?.x)
+    .toBeGreaterThan(fitted.x + 80);
+  await expect
+    .poll(async () => (await image.boundingBox())?.y)
+    .toBeGreaterThan(fitted.y + 50);
+  await fit.click();
+  await expect.poll(() => image.boundingBox()).toEqual(fitted);
+
   const cursor = {
     x: fitted.x + fitted.width * 0.6,
     y: fitted.y + fitted.height * 0.55,
@@ -164,10 +186,23 @@ test('zooms around the cursor and keeps a dragged figure within reach', async ({
   await page.mouse.move(0, 0, { steps: 5 });
   await page.mouse.up();
   await expect(preview).toBeVisible();
+  // The padded clamp allows moving the image past the old edge alignment.
+  await page.mouse.move(
+    viewport.x + viewport.width - 12,
+    viewport.y + viewport.height - 12,
+  );
+  await page.mouse.down();
+  await page.mouse.move(0, 0, { steps: 5 });
+  await page.mouse.up();
+  await expect(preview).toBeVisible();
   const panned = await image.boundingBox();
   if (!panned) throw new Error('Panned figure is not visible.');
-  expect(panned.x + panned.width).toBeCloseTo(viewport.x + viewport.width, 0);
-  expect(panned.y + panned.height).toBeCloseTo(viewport.y + viewport.height, 0);
+  const visibleWidth = panned.x + panned.width - viewport.x;
+  const visibleHeight = panned.y + panned.height - viewport.y;
+  expect(visibleWidth).toBeGreaterThanOrEqual(47);
+  expect(visibleHeight).toBeGreaterThanOrEqual(47);
+  expect(visibleWidth).toBeLessThan(viewport.width / 4);
+  expect(visibleHeight).toBeLessThan(viewport.height / 4);
 
   await page.mouse.move(cursor.x, cursor.y);
   await page.mouse.wheel(0, 100);
@@ -196,6 +231,9 @@ test('zooms around the cursor and keeps a dragged figure within reach', async ({
   await page.getByRole('button', { name: '查看图示：流程分支' }).click();
   const nextPreview = page.getByRole('dialog', { name: '图示预览：流程分支' });
   await expect(nextPreview.getByRole('status')).toHaveText('100%');
+  await page.mouse.click(12, 12);
+  await expect(nextPreview).toHaveCount(0);
+  await page.getByRole('button', { name: '查看图示：流程分支' }).click();
   await nextPreview.getByRole('button', { name: '关闭图示预览' }).click();
   await expect(nextPreview).toHaveCount(0);
 });
