@@ -42,6 +42,7 @@ import {
   useRequirementDraft,
   useRequirementDrafts,
 } from './editing-state.js';
+import { EditorMatrixRain } from './editor-matrix-rain.js';
 import { useLibraryIndex } from './library-index.js';
 import type { DisplayRequirement, PreviewImage } from './manager-types.js';
 import {
@@ -805,27 +806,6 @@ function EditorUnlockDialog({
   const dialogRef = useModalDialog(true);
   const inputRef = useRef<HTMLInputElement>(null);
   const cellsRef = useRef<HTMLDivElement>(null);
-  const matrixDigits = useMemo(
-    () =>
-      Array.from({ length: 90 }, (_, index) => {
-        const hue = 105 + Math.floor(Math.random() * 75);
-        return {
-          id: index,
-          glyph: String(Math.floor(Math.random() * 10)),
-          left: `${Math.random() * 100}%`,
-          top: `${Math.random() * 100}%`,
-          delay: `${-Math.random() * 18}s`,
-          duration: `${5 + Math.random() * 18}s`,
-          opacity: 0.12 + Math.random() * 0.72,
-          fontSize: `${9 + Math.random() * 27}px`,
-          fontWeight: Math.random() > 0.7 ? 700 : 400,
-          color: `hsl(${hue} ${45 + Math.random() * 50}% ${32 + Math.random() * 55}%)`,
-          glow: `hsl(${hue} 90% 55% / ${0.1 + Math.random() * 0.65})`,
-          background: `hsl(${hue} 65% ${7 + Math.random() * 25}% / ${Math.random() * 0.3})`,
-        };
-      }),
-    [],
-  );
   const verificationTimer = useRef<number | undefined>(undefined);
   const lastAttemptedPasscode = useRef<string | undefined>(undefined);
 
@@ -901,28 +881,7 @@ function EditorUnlockDialog({
         }
       }}
     >
-      <div aria-hidden="true" className="editor-matrix-rain">
-        {matrixDigits.map((digit) => (
-          <span
-            className="editor-matrix-digit"
-            key={digit.id}
-            style={{
-              left: digit.left,
-              top: digit.top,
-              opacity: digit.opacity,
-              animationDelay: digit.delay,
-              animationDuration: digit.duration,
-              fontSize: digit.fontSize,
-              fontWeight: digit.fontWeight,
-              color: digit.color,
-              textShadow: `0 0 8px ${digit.glow}`,
-              backgroundColor: digit.background,
-            }}
-          >
-            {digit.glyph}
-          </span>
-        ))}
-      </div>
+      <EditorMatrixRain />
       <form
         className="editor-unlock-form"
         onSubmit={(event) => {

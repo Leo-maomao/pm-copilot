@@ -1,5 +1,176 @@
 import { expect, test } from '@playwright/test';
 
+test('moves Matrix digits horizontally from offscreen edge to edge at varied speeds', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '只读 · 解锁' }).click();
+  const rain = page.locator('.editor-matrix-rain');
+  await expect(rain).toBeVisible();
+  expect(
+    await rain.evaluate(
+      (layer) => getComputedStyle(layer, '::after').backgroundImage,
+    ),
+  ).toContain('repeating-linear-gradient');
+  const { isFullscreen, paths } = await rain.evaluate((layer) => {
+    const viewport = layer.getBoundingClientRect();
+    const paths = Array.from(
+      layer.querySelectorAll('.editor-matrix-digit'),
+      (digit) => {
+        const [animation] = digit.getAnimations();
+        const effect = animation?.effect;
+        if (!(effect instanceof KeyframeEffect)) return null;
+        const { duration, iterations } = effect.getComputedTiming();
+        if (typeof duration !== 'number' || duration <= 1) return null;
+        const startsImmediately = animation.playState === 'running';
+        animation.pause();
+        animation.currentTime = 0;
+        const start = digit.getBoundingClientRect();
+        const startTransform = getComputedStyle(digit).transform;
+        animation.currentTime = duration / 2;
+        const middle = digit.getBoundingClientRect();
+        const middleTransform = getComputedStyle(digit).transform;
+        animation.currentTime = duration - 1;
+        const end = digit.getBoundingClientRect();
+        const endTransform = getComputedStyle(digit).transform;
+        const isUpright = [startTransform, middleTransform, endTransform].every(
+          (transform) => {
+            const matrix = new DOMMatrixReadOnly(
+              transform === 'none' ? undefined : transform,
+            );
+            return (
+              matrix.a === 1 &&
+              matrix.b === 0 &&
+              matrix.c === 0 &&
+              matrix.d === 1
+            );
+          },
+        );
+        const crossesViewport =
+          (start.right <= viewport.left + 1 &&
+            end.left >= viewport.right - 1) ||
+          (end.right <= viewport.left + 1 && start.left >= viewport.right - 1);
+        const keyframes = effect.getKeyframes();
+        return {
+          crossesViewport,
+          hidesAtEdges:
+            keyframes.length >= 2 &&
+            Number(keyframes[0]?.opacity) === 0 &&
+            Number(keyframes.at(-1)?.opacity) === 0,
+          isHorizontal:
+            middle.left > Math.min(start.left, end.left) &&
+            middle.left < Math.max(start.left, end.left) &&
+            Math.max(start.top, middle.top, end.top) -
+              Math.min(start.top, middle.top, end.top) <
+              viewport.height * 0.15,
+          isUpright,
+          iterations,
+          speed: (1000 * Math.abs(end.left - start.left)) / (duration - 1),
+          startsImmediately,
+          startY: start.top,
+        };
+      },
+    );
+    return {
+      isFullscreen:
+        viewport.left === 0 &&
+        viewport.top === 0 &&
+        viewport.width === innerWidth &&
+        viewport.height === innerHeight,
+      paths,
+    };
+  });
+
+  expect(isFullscreen).toBe(true);
+  expect(paths.length).toBeGreaterThan(1);
+  for (const path of paths) {
+    expect(path).toMatchObject({
+      crossesViewport: true,
+      hidesAtEdges: true,
+      isHorizontal: true,
+      isUpright: true,
+      iterations: 1,
+      startsImmediately: true,
+    });
+  }
+  const activePaths = paths.filter((path) => path !== null);
+  const speeds = activePaths.map((path) => path.speed);
+  expect(Math.max(...speeds)).toBeGreaterThanOrEqual(480);
+  expect(Math.max(...speeds) / Math.min(...speeds)).toBeGreaterThanOrEqual(5);
+  expect(new Set(activePaths.map((path) => path.startY)).size).toBeGreaterThan(
+    5,
+  );
+});
+
+test('draws a new Matrix route after a digit finishes crossing', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '只读 · 解锁' }).click();
+  const renewed = await page
+    .locator('.editor-matrix-rain')
+    .evaluate(async (layer) => {
+      const selector = '.editor-matrix-digit';
+      const digit = layer.querySelector(selector);
+      const first = digit?.getAnimations()[0];
+      if (!digit || !(first?.effect instanceof KeyframeEffect)) return false;
+      const route = (effect: KeyframeEffect) =>
+        effect.getKeyframes().flatMap(({ transform }) => transform ?? []);
+      const initialRoute = route(first.effect);
+      first.finish();
+
+      for (let frame = 0; frame < 60; frame += 1) {
+        await new Promise(requestAnimationFrame);
+        const replacement = layer.querySelector(selector);
+        const next = replacement?.getAnimations()[0];
+        if (
+          replacement &&
+          next !== first &&
+          next?.effect instanceof KeyframeEffect
+        ) {
+          return (
+            JSON.stringify(route(next.effect)) !== JSON.stringify(initialRoute)
+          );
+        }
+      }
+      return false;
+    });
+  expect(renewed).toBe(true);
+});
+
+test('keeps static Matrix digits and square passcode cells with reduced motion on short screens', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 360 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.getByRole('button', { name: '只读 · 解锁' }).click();
+  const rain = page.locator('.editor-matrix-rain');
+  const digit = rain.locator('.editor-matrix-digit').first();
+  await expect(digit).toBeVisible();
+  await expect(digit).toHaveText(/^[0-9]$/);
+  expect(
+    await rain.evaluate(
+      (layer) => getComputedStyle(layer, '::after').backgroundImage,
+    ),
+  ).toContain('repeating-linear-gradient');
+  expect(
+    await rain.evaluate(
+      (layer) => layer.getAnimations({ subtree: true }).length,
+    ),
+  ).toBe(0);
+  const cells = page.locator('.editor-unlock-cell');
+  await expect(cells).toHaveCount(4);
+  const ratios = await cells.evaluateAll((elements) =>
+    elements.map((element) => {
+      const { height, width } = element.getBoundingClientRect();
+      return height / width;
+    }),
+  );
+  for (const ratio of ratios) expect(ratio).toBeCloseTo(1, 2);
+  await expect(page.getByLabel('编辑口令')).toBeFocused();
+});
+
 test('ignores an older permission snapshot after unlocking', async ({
   page,
 }) => {

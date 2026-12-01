@@ -121,8 +121,7 @@ h1 {
   max-height: none;
   place-items: center;
   border: 0;
-  background: rgb(13 25 26 / 62%);
-  backdrop-filter: blur(5px);
+  background: #020704;
   padding: 0;
   isolation: isolate;
 }
@@ -131,34 +130,50 @@ h1 {
   z-index: -1;
   inset: 0;
   overflow: hidden;
-  background:
-    radial-gradient(ellipse at center, rgb(8 28 22 / 38%), transparent 68%),
-    rgb(4 12 11 / 78%);
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    #0b2819,
+    #03110a 62%,
+    #010403
+  );
   pointer-events: none;
+}
+.editor-matrix-rain::after {
+  --matrix-shadow-radius: 34%;
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse var(--matrix-shadow-radius) 29% at center,
+      #010905 8%,
+      #010905bd 48%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse at center,
+      transparent 47%,
+      #0105036b 76%,
+      #010402dc 100%
+    ),
+    repeating-linear-gradient(to bottom, transparent 0 3px, #0004 3px 4px);
+  content: "";
+}
+@media (max-width: 640px) {
+  .editor-matrix-rain::after {
+    --matrix-shadow-radius: 220px;
+  }
 }
 .editor-matrix-digit {
   position: absolute;
-  display: block;
-  min-width: 0.55em;
-  padding: 1px 2px;
-  border-radius: 2px;
-  color: rgb(93 229 155 / 32%);
+  top: 0;
+  left: 0;
+  color: #43bf71;
   font:
-    15px / 1 "SFMono-Regular",
+    500 15px / 1 "SFMono-Regular",
     Consolas,
     "Liberation Mono",
     monospace;
-  text-shadow: 0 0 9px rgb(47 210 120 / 48%);
-  text-align: center;
-  animation: editor-matrix-drift linear infinite;
-}
-@keyframes editor-matrix-drift {
-  from {
-    transform: translate3d(-10px, 16px, 0);
-  }
-  to {
-    transform: translate3d(24px, -20px, 0);
-  }
+  pointer-events: none;
 }
 .editor-unlock-form {
   position: relative;
@@ -191,7 +206,7 @@ h1 {
   place-items: center;
   border: 1px solid rgb(170 239 208 / 42%);
   border-radius: 3px;
-  background: rgb(11 29 26 / 82%);
+  background: #0b1d17;
   box-shadow: inset 0 0 18px rgb(100 240 182 / 5%);
   color: #a4f2ce;
   font:
@@ -207,7 +222,7 @@ h1 {
 }
 .editor-unlock-field:focus-within .editor-unlock-cell--active {
   border-color: #91f0c6;
-  background: rgb(20 76 57 / 78%);
+  background: #103626;
   box-shadow:
     inset 0 0 20px rgb(104 246 179 / 16%),
     0 0 24px rgb(83 235 164 / 28%);
@@ -252,18 +267,11 @@ h1 {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .editor-matrix-digit {
-    animation: none;
-    opacity: 0.35;
-  }
   .editor-unlock-dialog--error .editor-unlock-field {
     animation: none;
   }
 }
 @media (max-height: 480px) {
-  .editor-unlock-cell {
-    height: 64px;
-  }
   .editor-unlock-form {
     gap: 10px;
   }
