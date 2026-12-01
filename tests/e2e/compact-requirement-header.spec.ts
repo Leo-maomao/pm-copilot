@@ -18,7 +18,20 @@ test('keeps a short desktop requirement compact without hiding editing and copy 
   );
   const header = card.locator('.requirement-card-header');
   const statusGroup = card.getByRole('group', { name: '演示需求 的需求状态' });
-  await expect(statusGroup.getByRole('button')).toHaveCount(4);
+  await expect(statusGroup.getByRole('button')).toHaveText([
+    '待规划',
+    '需求中',
+    '已排期',
+    '已上线',
+  ]);
+  await expect(header.locator('time')).toHaveCount(0);
+  await expect(
+    page.locator('.tree-item').filter({ hasText: '演示需求' }).locator('small'),
+  ).toHaveText(
+    await page.evaluate(() =>
+      new Date('2026-09-11T00:00:00.000Z').toLocaleDateString('zh-CN'),
+    ),
+  );
   const body = card.getByText('测试正文。', { exact: true });
   const headerBounds = await header.boundingBox();
   const cardBounds = await card.boundingBox();
@@ -29,25 +42,16 @@ test('keeps a short desktop requirement compact without hiding editing and copy 
   expect(headerBounds.height).toBeLessThanOrEqual(34);
   expect(bodyBounds.y - cardBounds.y).toBeLessThanOrEqual(58);
 
-  const hierarchy = await header.evaluate((element) => {
-    const title = element.querySelector('h2');
-    const date = element.querySelector('time');
-    if (!title || !date) throw new Error('Missing requirement title or date.');
-    return {
+  const hierarchy = await header
+    .getByRole('heading', { name: '演示需求' })
+    .evaluate((title) => ({
       titleSize: Number.parseFloat(getComputedStyle(title).fontSize),
-      dateSize: Number.parseFloat(getComputedStyle(date).fontSize),
       titleCenter: title.getBoundingClientRect().top + title.offsetHeight / 2,
-      dateCenter: date.getBoundingClientRect().top + date.offsetHeight / 2,
-    };
-  });
+    }));
   const bodySize = await body.evaluate((element) =>
     Number.parseFloat(getComputedStyle(element).fontSize),
   );
-  expect(hierarchy.titleSize).toBeGreaterThanOrEqual(hierarchy.dateSize * 1.75);
   expect(hierarchy.titleSize).toBeGreaterThanOrEqual(bodySize * 1.35);
-  expect(Math.abs(hierarchy.titleCenter - hierarchy.dateCenter)).toBeLessThan(
-    2,
-  );
 
   // Icon-only controls remain separate, named targets on one optical row.
   for (const name of [
@@ -76,6 +80,68 @@ test('keeps a short desktop requirement compact without hiding editing and copy 
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
     '测试正文。',
   );
+});
+
+test('groups requirement actions and shows their custom tooltips on hover and keyboard focus', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await page.goto('/r/demo-project/demo-requirement');
+  const card = page.locator(
+    '[data-requirement-key="demo-project:demo-requirement"]',
+  );
+  const header = card.locator('.requirement-card-header');
+  const actions = header.getByRole('group', { name: '需求操作' });
+  const copyNames = ['复制 Markdown', '复制链接'];
+  const editNames = ['编辑正文', '添加图示', '删除需求'];
+  const names = [...copyNames, ...editNames];
+  const button = (name: string) =>
+    header.getByRole('button', { name: `演示需求 ${name}`, exact: true });
+  const tooltip = page.getByRole('tooltip');
+
+  await expect(actions.getByRole('button')).toHaveCount(2);
+  await expect(button('编辑需求标题')).toHaveCount(0);
+  await page.getByRole('button', { name: '只读 · 解锁' }).click();
+  await page.getByLabel('编辑口令', { exact: true }).fill('9527');
+  await expect(actions.getByRole('button')).toHaveCount(5);
+  for (const [index, name] of names.entries()) {
+    await expect(actions.getByRole('button').nth(index)).toHaveAccessibleName(
+      `演示需求 ${name}`,
+    );
+  }
+  const status = await card
+    .getByRole('group', { name: '演示需求 的需求状态' })
+    .boundingBox();
+  const toolbar = await actions.boundingBox();
+  if (!status || !toolbar) throw new Error('Missing status or toolbar.');
+  expect(status.x + status.width).toBeLessThanOrEqual(toolbar.x);
+  const copyGap = await button('复制 Markdown').boundingBox();
+  const lastCopy = await button('复制链接').boundingBox();
+  const firstEdit = await button('编辑正文').boundingBox();
+  if (!copyGap || !lastCopy || !firstEdit)
+    throw new Error('Missing action bounds.');
+  expect(firstEdit.x - (lastCopy.x + lastCopy.width)).toBeGreaterThan(
+    lastCopy.x - (copyGap.x + copyGap.width),
+  );
+
+  for (const name of ['编辑需求标题', ...names]) {
+    const action = button(name);
+    await expect(action).not.toHaveAttribute('title', /.+/);
+    await action.hover();
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toHaveText(name);
+  }
+  await header.getByRole('heading', { name: '演示需求' }).hover();
+  await expect(tooltip).toHaveCount(0);
+
+  await button('复制 Markdown').press('Tab');
+  const share = button('复制链接');
+  await expect(share).toBeFocused();
+  await expect(tooltip).toHaveText('复制链接');
+  await expect(share).toHaveAccessibleDescription('复制链接');
+  await page.keyboard.press('Escape');
+  await expect(tooltip).toHaveCount(0);
+  await expect(share).toBeFocused();
 });
 
 test('keeps a wrapped title and its actions inside the existing desktop reading pane', async ({

@@ -50,9 +50,9 @@ test('retains body and title drafts through filters, project changes and refresh
   try {
     await page.goto(created.path);
     const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
-    await card.getByTitle('编辑正文').click();
+    await card.getByRole('button', { name: / 编辑正文$/ }).click();
     await card.getByLabel('需求正文').fill('筛选和刷新后仍在的草稿。');
-    await card.getByTitle('编辑需求标题').click();
+    await card.getByRole('button', { name: / 编辑需求标题$/ }).click();
     await card.getByLabel('需求标题').fill('尚未保存的标题');
     await filter(page, '已排期');
     await expect(card).toHaveCount(0);
@@ -108,9 +108,9 @@ test('opens body and title editors when secure-context randomUUID is unavailable
   try {
     await page.goto(created.path);
     const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
-    await card.getByTitle('编辑正文').click();
+    await card.getByRole('button', { name: / 编辑正文$/ }).click();
     await card.getByLabel('需求正文').fill('局域网正文草稿。');
-    await card.getByTitle('编辑需求标题').click();
+    await card.getByRole('button', { name: / 编辑需求标题$/ }).click();
     await card.getByLabel('需求标题').fill('局域网标题草稿');
     await expect(card.getByLabel('需求正文')).toHaveValue('局域网正文草稿。');
     await expect(card.getByLabel('需求标题')).toHaveValue('局域网标题草稿');
@@ -158,15 +158,15 @@ test('retains and saves body and title drafts after renaming their project', asy
     const otherCard = page.locator(
       `[data-requirement-key="${otherProjectName}:${otherCreated.id}"]`,
     );
-    await otherCard.getByTitle('编辑正文').click();
+    await otherCard.getByRole('button', { name: / 编辑正文$/ }).click();
     await otherCard.getByLabel('需求正文').fill('另一项目的未保存正文。');
     await page.getByRole('link', { name: /^改名中的草稿 / }).click();
     const originalCard = page.locator(
       `[data-requirement-key="${originalName}:${created.id}"]`,
     );
-    await originalCard.getByTitle('编辑正文').click();
+    await originalCard.getByRole('button', { name: / 编辑正文$/ }).click();
     await originalCard.getByLabel('需求正文').fill('项目改名后保存的正文。');
-    await originalCard.getByTitle('编辑需求标题').click();
+    await originalCard.getByRole('button', { name: / 编辑需求标题$/ }).click();
     await originalCard.getByLabel('需求标题').fill('项目改名后保存的标题');
     await page
       .getByRole('button', {
@@ -260,7 +260,7 @@ test('acknowledges a delayed body save after its project is renamed', async ({
     const card = page.locator(
       `[data-requirement-key="${original}:${created.id}"]`,
     );
-    await card.getByTitle('编辑正文').click();
+    await card.getByRole('button', { name: / 编辑正文$/ }).click();
     await card.getByLabel('需求正文').fill('已提交的正文。');
     await page.route(
       `**/api/requirements/${encodeURIComponent(`${original}:${created.id}`)}`,
@@ -330,7 +330,7 @@ test('does not apply a delayed save response to a recreated same-name project', 
     const oldAssetKey = `${projectName}:${created.id}`;
     await page.goto(`/r/${projectName}/${created.id}`);
     const oldCard = page.locator(`[data-requirement-key="${oldAssetKey}"]`);
-    await oldCard.getByTitle('编辑正文').click();
+    await oldCard.getByRole('button', { name: / 编辑正文$/ }).click();
     await oldCard.getByLabel('需求正文').fill('旧项目提交的正文。');
     await page.route(
       `**/api/requirements/${encodeURIComponent(oldAssetKey)}`,
@@ -368,7 +368,7 @@ test('does not apply a delayed save response to a recreated same-name project', 
       `[data-requirement-key="${recreatedAssetKey}"]`,
     );
     await expect(newCard).toBeVisible();
-    await newCard.getByTitle('编辑正文').click();
+    await newCard.getByRole('button', { name: / 编辑正文$/ }).click();
     await newCard.getByLabel('需求正文').fill('新项目未保存的草稿。');
 
     const oldResponse = page.waitForResponse((response) =>
@@ -453,12 +453,12 @@ test('retains a stale body draft after another window inserts a section', async 
     const card = page
       .locator('.requirement-card')
       .filter({ hasText: '跨窗口冲突草稿' });
-    await card.getByTitle('编辑正文').click();
+    await card.getByRole('button', { name: / 编辑正文$/ }).click();
     await card.getByLabel('需求正文').fill('旧版本的本地草稿。');
     await other.goto(created.path);
     await other
       .locator(`[data-requirement-key="${created.assetKey}"]`)
-      .getByTitle('添加图示', { exact: true })
+      .getByRole('button', { name: / 添加图示$/ })
       .click();
     await other
       .getByRole('button', { name: '添加分割线', exact: true })
@@ -526,9 +526,9 @@ test('saves a body draft after this window updates its title and status', async 
   try {
     await page.goto(created.path);
     const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
-    await card.getByTitle('编辑正文').click();
+    await card.getByRole('button', { name: / 编辑正文$/ }).click();
     await card.getByLabel('需求正文').fill('标题和状态更新后保存正文。');
-    await card.getByTitle('编辑需求标题').click();
+    await card.getByRole('button', { name: / 编辑需求标题$/ }).click();
     await card.getByLabel('需求标题').fill('同窗口更新后的标题');
     await card.getByLabel('需求标题').press('Enter');
     await expect(card.getByRole('heading', { level: 2 })).toHaveText(
@@ -675,7 +675,7 @@ test('preserves typing made while a body save response is delayed', async ({
   try {
     await page.goto(created.path);
     const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
-    await card.getByTitle('编辑正文').click();
+    await card.getByRole('button', { name: / 编辑正文$/ }).click();
     await card.getByLabel('需求正文').fill('本次提交的内容。');
     await page.route(
       `**/api/requirements/${encodeURIComponent(created.assetKey)}`,
@@ -722,7 +722,7 @@ test('does not overwrite a newer scanned document with a delayed status receipt'
   try {
     await page.goto(created.path);
     const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
-    await card.getByTitle('编辑正文').click();
+    await card.getByRole('button', { name: / 编辑正文$/ }).click();
     await card.getByLabel('需求正文').fill('旧版本草稿。');
     const path = `/api/requirements/${encodeURIComponent(created.assetKey)}`;
     await page.route(
@@ -770,7 +770,7 @@ test('keeps the reload warning until drafts are cancelled', async ({
   try {
     await page.goto(created.path);
     const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
-    await card.getByTitle('编辑正文').click();
+    await card.getByRole('button', { name: / 编辑正文$/ }).click();
     await card.getByLabel('需求正文').fill('页面重载前提醒我。');
     const dialogPromise = page.waitForEvent('dialog');
     const navigation = page.reload({ timeout: 2_000 }).catch(() => undefined);
@@ -854,9 +854,9 @@ test('clears deleted requirement drafts only after a successful delete', async (
   try {
     await page.goto(created.path);
     const card = page.locator(`[data-requirement-key="${created.assetKey}"]`);
-    await card.getByTitle('编辑正文').click();
+    await card.getByRole('button', { name: / 编辑正文$/ }).click();
     await card.getByLabel('需求正文').fill('需要保留的草稿');
-    await card.getByTitle('删除需求').click();
+    await card.getByRole('button', { name: / 删除需求$/ }).click();
     const dialog = page.getByRole('dialog', { name: '删除需求' });
     await expect(dialog).toContainText('未保存的草稿也会清除');
     await page.route('**/api/requirements/**', async (route) => {
@@ -869,7 +869,7 @@ test('clears deleted requirement drafts only after a successful delete', async (
     await dialog.getByRole('button', { name: '取消' }).click();
     await expect(card.getByLabel('需求正文')).toHaveValue('需要保留的草稿');
     await page.unrouteAll();
-    await card.getByTitle('删除需求').click();
+    await card.getByRole('button', { name: / 删除需求$/ }).click();
     await dialog.getByRole('button', { name: '删除需求', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     deleted = true;
@@ -909,7 +909,7 @@ test('clears drafts in a deleted project after successful deletion', async ({
     const card = page.locator(
       `[data-requirement-key="${project}:${created.id}"]`,
     );
-    await card.getByTitle('编辑正文').click();
+    await card.getByRole('button', { name: / 编辑正文$/ }).click();
     await card.getByLabel('需求正文').fill('项目中的草稿');
     const treeProject = page
       .locator('.tree-project')

@@ -22,7 +22,7 @@ async function position(locator: Locator) {
   return { x: box.x, y: box.y };
 }
 
-test('edits the desktop requirement title in place without moving its date or actions', async ({
+test('edits the desktop requirement title in place without moving the other header controls', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -50,11 +50,11 @@ test('edits the desktop requirement title in place without moving its date or ac
       name: `${title} 编辑需求标题`,
     });
     const editor = header.getByRole('textbox', { name: '需求标题' });
+    const status = header.getByRole('group', { name: `${title} 的需求状态` });
     const stableControls = [
-      header.locator('time'),
+      status,
       header.getByRole('button', { name: `${title} 复制 Markdown` }),
       header.getByRole('button', { name: `${title} 复制链接` }),
-      header.getByRole('group', { name: `${title} 的需求状态` }),
       header.getByRole('button', { name: `${title} 添加图示` }),
       header.getByRole('button', { name: `${title} 删除需求` }),
     ];
@@ -72,14 +72,13 @@ test('edits the desktop requirement title in place without moving its date or ac
     expect(titleDuring.fontSize).toBe(titleBefore.fontSize);
     expect(titleDuring.fontWeight).toBe(titleBefore.fontWeight);
 
-    const date = header.locator('time');
-    const datePosition = await position(date);
+    const statusPosition = await position(status);
     const cancel = header.getByRole('button', { name: '取消', exact: true });
     const save = header.getByRole('button', { name: '保存', exact: true });
     for (const control of [editor, cancel, save]) {
       const bounds = await control.boundingBox();
       if (!bounds) throw new Error('The inline title editor is not visible.');
-      expect(bounds.x + bounds.width).toBeLessThanOrEqual(datePosition.x);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(statusPosition.x);
     }
 
     for (const [index, control] of stableControls.entries()) {

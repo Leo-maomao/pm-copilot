@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const menuEntries = ['新建需求', '重命名', '删除项目'];
 
@@ -32,6 +32,23 @@ async function expectMenuFullyVisible(page: Page): Promise<void> {
   }
 }
 
+async function menuItemPalette(item: Locator) {
+  return item.evaluate((element) => {
+    function hue(value: string): string {
+      const channels = value.match(/\d+/g)?.map(Number);
+      const [red, green, blue] = channels ?? [];
+      if (red === undefined || green === undefined || blue === undefined) {
+        throw new Error(`Expected an RGB color, received ${value}`);
+      }
+      if (red > green && red > blue) return 'red';
+      if (green > red && green > blue) return 'green';
+      return 'neutral';
+    }
+    const style = getComputedStyle(element);
+    return { background: hue(style.backgroundColor), text: hue(style.color) };
+  });
+}
+
 test('project actions follow keyboard and outside dismissal', async ({
   page,
 }) => {
@@ -55,6 +72,36 @@ test('project actions follow keyboard and outside dismissal', async ({
   await page.locator('.navigator-heading').click();
   await expect(menu).toBeHidden();
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('uses a red danger highlight only for the delete project action', async ({
+  page,
+}) => {
+  await unlockEditing(page);
+  const trigger = page.getByRole('button', { name: 'demo-project 更多操作' });
+  const menu = page.getByRole('menu').filter({
+    has: page.getByRole('menuitem', { name: '删除项目' }),
+  });
+  const rename = menu.getByRole('menuitem', { name: '重命名' });
+  const remove = menu.getByRole('menuitem', { name: '删除项目' });
+  const danger = { background: 'red', text: 'red' };
+
+  await trigger.click();
+  await rename.hover();
+  await expect
+    .poll(() => menuItemPalette(rename))
+    .toEqual({
+      background: 'green',
+      text: 'green',
+    });
+  await remove.hover();
+  await expect.poll(() => menuItemPalette(remove)).toEqual(danger);
+
+  // Start from the trigger, away from the hovered menu item.
+  await trigger.hover();
+  await trigger.press('ArrowUp');
+  await expect(remove).toBeFocused();
+  await expect.poll(() => menuItemPalette(remove)).toEqual(danger);
 });
 
 test('keeps every project action in view at the top of the tree', async ({

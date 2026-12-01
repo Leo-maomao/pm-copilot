@@ -417,9 +417,49 @@ h2 {
 }
 .requirement-edit-controls {
   display: flex;
+  max-width: 100%;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
+}
+.requirement-action-group,
+.requirement-copy-actions,
+.requirement-write-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.requirement-action-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.requirement-write-actions {
+  position: relative;
+  margin-inline-start: 3px;
+  padding-inline-start: 8px;
+}
+.requirement-write-actions::before {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 1px;
+  height: 16px;
+  background: #d5e1dc;
+  content: "";
+}
+.requirement-action-tooltip {
+  position: fixed;
+  z-index: 12;
+  max-width: calc(100vw - 16px);
+  border-radius: 4px;
+  background: #24383a;
+  box-shadow: 0 3px 8px rgb(26 45 43 / 18%);
+  padding: 4px 8px;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
 }
 .copy-requirement {
   position: relative;
@@ -1074,6 +1114,11 @@ h2 {
   background: #e2eee8;
   color: #15543f;
 }
+.tree-project-action-menu
+  .tree-project-action-menu-delete:is(:hover, :focus-visible) {
+  background: #fff3f3;
+  color: #8f3535;
+}
 .new-project-dialog {
   position: fixed;
   inset: 0;
@@ -1457,9 +1502,6 @@ details:not([open]) > summary svg {
   font-weight: 700;
   line-height: 1.35;
 }
-.requirement-card-header > time {
-  margin-right: auto;
-}
 .requirement-title-heading {
   display: flex;
   min-width: 0;
@@ -1545,11 +1587,6 @@ details:not([open]) > summary svg {
 .requirement-title-actions button:disabled {
   opacity: 0.45;
   cursor: default;
-}
-.requirement-card-header time {
-  color: #586b66;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
 }
 .status-picker {
   position: relative;
@@ -1672,16 +1709,8 @@ details:not([open]) > summary svg {
   .requirement-card-header h2 {
     text-wrap: pretty;
   }
-  .requirement-card-header > time {
-    margin-right: 0;
-    color: #62736f;
-    font-size: 11px;
-    white-space: nowrap;
-  }
   .requirement-edit-controls {
-    max-width: 100%;
     margin-inline-start: auto;
-    gap: 4px;
   }
   .requirement-card-header
     :is(
@@ -1716,14 +1745,6 @@ details:not([open]) > summary svg {
   .requirement-card-header .copy-requirement--error {
     background-color: #fff3f3;
     color: #8f3535;
-  }
-  .copy-requirement-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
   .status-picker {
     gap: 2px;
@@ -1760,6 +1781,23 @@ details:not([open]) > summary svg {
   }
 }
 
+.requirement-action-group
+  :is(.copy-requirement, .edit-body, .add-visual, .delete-requirement) {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  justify-content: center;
+  padding: 0;
+}
+.requirement-card-header .copy-requirement-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 :is(
   .requirement-card-header button,
   .body-editor-actions button,
@@ -1775,6 +1813,9 @@ details:not([open]) > summary svg {
 ):focus-visible {
   outline: 2px solid var(--control-focus);
   outline-offset: -2px;
+}
+.tree-project-action-menu .tree-project-action-menu-delete:focus-visible {
+  outline-color: #8f3535;
 }
 .status-picker button[aria-pressed="true"]:focus-visible {
   outline-color: #fff;

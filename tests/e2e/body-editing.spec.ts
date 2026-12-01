@@ -58,7 +58,7 @@ test('edits a requirement body and writes it back to requirement.md', async ({
     const scrollTopBeforeEditing = await detailPane.evaluate(
       (element) => element.scrollTop,
     );
-    await card.getByTitle('编辑正文').click();
+    await card.getByRole('button', { name: / 编辑正文$/ }).click();
     const editor = card.getByLabel('需求正文');
     await expect(editor).toBeVisible();
     await expect(editor).toBeFocused();
@@ -89,7 +89,7 @@ test('edits a requirement body and writes it back to requirement.md', async ({
     expect(stored.document.updatedAt).toBe(beforeUpdatedAt);
 
     // Reopening shows what is stored, not the raw draft.
-    await card.getByTitle('编辑正文').click();
+    await card.getByRole('button', { name: / 编辑正文$/ }).click();
     await expect(card.getByLabel('需求正文')).toHaveValue(/### 一、列表规则/);
     await card.getByRole('button', { name: '取消', exact: true }).click();
     await expect(card.getByLabel('需求正文')).toHaveCount(0);
@@ -143,7 +143,9 @@ test('opens a long body editor at the end without moving detail', async ({
       '第 1 行正文',
     );
     await expect(card.locator('.requirement-topic-header')).toHaveCount(0);
-    await expect(card.getByTitle('编辑正文')).toBeVisible();
+    await expect(
+      card.getByRole('button', { name: / 编辑正文$/ }),
+    ).toBeVisible();
 
     const detailPane = page.locator('.detail-pane');
     const scrollTopBeforeEditing = await detailPane.evaluate(
@@ -161,7 +163,9 @@ test('opens a long body editor at the end without moving detail', async ({
 
     // Dispatching avoids Playwright scrolling the off-screen trigger into view
     // before the application receives the click.
-    await card.getByTitle('编辑正文').dispatchEvent('click');
+    await card
+      .getByRole('button', { name: / 编辑正文$/ })
+      .dispatchEvent('click');
     const editor = card.getByLabel('需求正文');
     await expect(editor).toBeFocused();
     await expect(
@@ -184,7 +188,7 @@ test('opens a long body editor at the end without moving detail', async ({
 
     await card.getByRole('button', { name: '取消', exact: true }).click();
     await expect(editor).toHaveCount(0);
-    await card.getByTitle('编辑正文').click();
+    await card.getByRole('button', { name: / 编辑正文$/ }).click();
     await expect(editor).toBeFocused();
     await expect(editor).toHaveJSProperty(
       'selectionStart',
@@ -459,8 +463,8 @@ test('keeps unsaved drafts while another requirement is saved', async ({
       .locator('.requirement-card')
       .filter({ hasText: '草稿保留用例 B' });
 
-    await cardA.getByTitle('编辑正文').click();
-    await cardB.getByTitle('编辑正文').click();
+    await cardA.getByRole('button', { name: / 编辑正文$/ }).click();
+    await cardB.getByRole('button', { name: / 编辑正文$/ }).click();
     await cardA.getByLabel('需求正文').fill('A 的未保存草稿。');
     await cardB.getByLabel('需求正文').fill('B 的正文。');
     await cardB.getByRole('button', { name: '保存', exact: true }).click();
@@ -493,7 +497,7 @@ test('keeps the body read-only without an edit session', async ({ page }) => {
     .filter({ hasText: '演示需求' });
   await expect(card.locator('.requirement-markdown')).toHaveText('测试正文。');
   await expect(card.locator('.requirement-topic-header')).toHaveCount(0);
-  await expect(page.getByTitle('编辑正文')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: / 编辑正文$/ })).toHaveCount(0);
   await expect(
     page.locator('.edit-section-body, .edit-topic-body'),
   ).toHaveCount(0);

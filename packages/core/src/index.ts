@@ -1,7 +1,7 @@
 export const requirementStatuses = [
-  { id: 'scheduled', label: '已排期' },
-  { id: 'defined', label: '需求中' },
   { id: 'planning', label: '待规划' },
+  { id: 'defined', label: '需求中' },
+  { id: 'scheduled', label: '已排期' },
   { id: 'completed', label: '已上线' },
 ] as const;
 

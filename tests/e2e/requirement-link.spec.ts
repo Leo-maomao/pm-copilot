@@ -45,7 +45,8 @@ async function expectSelected(page: Page, title: string): Promise<void> {
   ).toHaveText(title);
 }
 
-test('opens the requirement a link points at', async ({ page }) => {
+test('opens the requirement a link points at', async ({ context, page }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await unlockEditing(page);
   // The linked requirement sits in the middle of a list longer than the pane,
   // so reaching it means the pane scrolled rather than started there.
@@ -75,12 +76,13 @@ test('opens the requirement a link points at', async ({ page }) => {
     // The address bar keeps the link, so it can be copied from the browser.
     expect(new URL(page.url()).pathname).toBe(target.path);
 
-    // The copy button carries the same link, on an address others can open.
-    const shareUrl = await card
-      .getByRole('button', { name: '链接用例 目标 复制链接' })
-      .getAttribute('title');
-    expect(shareUrl?.startsWith('http')).toBe(true);
-    expect(shareUrl?.endsWith(target.path)).toBe(true);
+    // The copy button writes the same link, on an address others can open.
+    await card.getByRole('button', { name: '链接用例 目标 复制链接' }).click();
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toMatch(/^https?:\/\//u);
+    const shareUrl = await page.evaluate(() => navigator.clipboard.readText());
+    expect(new URL(shareUrl).pathname).toBe(target.path);
 
     // Browsing on keeps the address bar truthful.
     await page

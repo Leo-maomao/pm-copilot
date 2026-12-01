@@ -38,6 +38,10 @@ import {
   useRef,
   useState,
 } from 'react';
+import {
+  ActionTooltipButton,
+  ActionTooltipProvider,
+} from './action-tooltip.js';
 import { copyTextToClipboard } from './clipboard.js';
 import { controlIconProps } from './control-icons.js';
 import {
@@ -1291,20 +1295,17 @@ function CopyActionButton({
   icon,
   idleLabel,
   getText,
-  title,
 }: {
   ariaLabel: string;
   icon: React.ReactNode;
   idleLabel: string;
   getText: () => string;
-  /** Tooltip, kept on the state that explains what will be copied. */
-  title: string;
 }): React.JSX.Element {
   const [state, setState] = useState<'idle' | 'copied' | 'error'>('idle');
   const resetTimer = useRef<number | undefined>(undefined);
 
   return (
-    <button
+    <ActionTooltipButton
       aria-label={
         state === 'idle'
           ? ariaLabel
@@ -1317,14 +1318,7 @@ function CopyActionButton({
         if (resetTimer.current) window.clearTimeout(resetTimer.current);
         resetTimer.current = window.setTimeout(() => setState('idle'), 2200);
       }}
-      title={
-        state === 'copied'
-          ? '已复制'
-          : state === 'error'
-            ? '复制失败，请重试'
-            : title
-      }
-      type="button"
+      tooltip={idleLabel}
     >
       {state === 'copied' ? (
         <Check {...controlIconProps} />
@@ -1340,7 +1334,7 @@ function CopyActionButton({
             ? '重试复制'
             : idleLabel}
       </span>
-    </button>
+    </ActionTooltipButton>
   );
 }
 
@@ -1660,7 +1654,7 @@ function RequirementCard({
               />
             )}
             {canEdit && !isTitleEditing && (
-              <button
+              <ActionTooltipButton
                 aria-label={`${document.title} 编辑需求标题`}
                 className="edit-requirement-title"
                 onClick={() =>
@@ -1674,11 +1668,10 @@ function RequirementCard({
                   }))
                 }
                 ref={titleEditButtonRef}
-                title="编辑需求标题"
-                type="button"
+                tooltip="编辑需求标题"
               >
                 <Pencil {...controlIconProps} size={14} />
-              </button>
+              </ActionTooltipButton>
             )}
           </div>
           {isTitleEditing && (
@@ -1735,76 +1728,24 @@ function RequirementCard({
             </div>
           )}
         </div>
-        <time dateTime={document.updatedAt}>
-          {new Date(document.updatedAt).toLocaleDateString('zh-CN')}
-        </time>
         <div className="requirement-edit-controls">
-          <CopyActionButton
-            ariaLabel={`${document.title} 复制 Markdown`}
-            icon={<Copy {...controlIconProps} />}
-            idleLabel="复制 Markdown"
-            getText={() => createRequirementClipboardMarkdown(document)}
-            title="复制 Markdown"
-          />
-          <CopyActionButton
-            ariaLabel={`${document.title} 复制链接`}
-            icon={<Link2 {...controlIconProps} />}
-            idleLabel="复制链接"
-            getText={() => shareUrl}
-            title={shareUrl}
-          />
           {canEdit ? (
-            <>
-              <fieldset className="status-picker">
-                <legend className="visually-hidden">
-                  {document.title} 的需求状态
-                </legend>
-                {requirementStatuses.map((status) => (
-                  <button
-                    aria-pressed={item.status === status.id}
-                    disabled={isStatusSaving}
-                    key={status.id}
-                    onClick={() => onStatusChange(item, status.id)}
-                    type="button"
-                  >
-                    {status.label}
-                  </button>
-                ))}
-              </fieldset>
-              {!hasChildSections &&
-                sectionTopics[0]?.length === 1 &&
-                !isTopicEditing(0, 0) && (
-                  <button
-                    aria-label={`${document.title} 编辑正文`}
-                    className="edit-body"
-                    onClick={(event) =>
-                      startEditingTopic(0, 0, event.currentTarget)
-                    }
-                    title="编辑正文"
-                    type="button"
-                  >
-                    <SquarePen {...controlIconProps} />
-                  </button>
-                )}
-              <button
-                aria-label={`${document.title} 添加图示`}
-                className="add-visual"
-                onClick={() => onVisualEdit(item)}
-                title="添加图示"
-                type="button"
-              >
-                <ImagePlus {...controlIconProps} />
-              </button>
-              <button
-                aria-label={`${document.title} 删除需求`}
-                className="delete-requirement"
-                onClick={() => onDelete(item)}
-                title="删除需求"
-                type="button"
-              >
-                <Trash2 {...controlIconProps} />
-              </button>
-            </>
+            <fieldset className="status-picker">
+              <legend className="visually-hidden">
+                {document.title} 的需求状态
+              </legend>
+              {requirementStatuses.map((status) => (
+                <button
+                  aria-pressed={item.status === status.id}
+                  disabled={isStatusSaving}
+                  key={status.id}
+                  onClick={() => onStatusChange(item, status.id)}
+                  type="button"
+                >
+                  {status.label}
+                </button>
+              ))}
+            </fieldset>
           ) : (
             <span
               className={`requirement-status requirement-status--${item.status}`}
@@ -1812,6 +1753,56 @@ function RequirementCard({
               {getStatusLabel(item.status)}
             </span>
           )}
+          <fieldset aria-label="需求操作" className="requirement-action-group">
+            <div className="requirement-copy-actions">
+              <CopyActionButton
+                ariaLabel={`${document.title} 复制 Markdown`}
+                icon={<Copy {...controlIconProps} />}
+                idleLabel="复制 Markdown"
+                getText={() => createRequirementClipboardMarkdown(document)}
+              />
+              <CopyActionButton
+                ariaLabel={`${document.title} 复制链接`}
+                icon={<Link2 {...controlIconProps} />}
+                idleLabel="复制链接"
+                getText={() => shareUrl}
+              />
+            </div>
+            {canEdit && (
+              <div className="requirement-write-actions">
+                {!hasChildSections &&
+                  sectionTopics[0]?.length === 1 &&
+                  !isTopicEditing(0, 0) && (
+                    <ActionTooltipButton
+                      aria-label={`${document.title} 编辑正文`}
+                      className="edit-body"
+                      onClick={(event) =>
+                        startEditingTopic(0, 0, event.currentTarget)
+                      }
+                      tooltip="编辑正文"
+                    >
+                      <SquarePen {...controlIconProps} />
+                    </ActionTooltipButton>
+                  )}
+                <ActionTooltipButton
+                  aria-label={`${document.title} 添加图示`}
+                  className="add-visual"
+                  onClick={() => onVisualEdit(item)}
+                  tooltip="添加图示"
+                >
+                  <ImagePlus {...controlIconProps} />
+                </ActionTooltipButton>
+                <ActionTooltipButton
+                  aria-label={`${document.title} 删除需求`}
+                  className="delete-requirement"
+                  onClick={() => onDelete(item)}
+                  tooltip="删除需求"
+                >
+                  <Trash2 {...controlIconProps} />
+                </ActionTooltipButton>
+              </div>
+            )}
+          </fieldset>
         </div>
       </header>
       {isTitleEditing && titleError && (
@@ -3071,41 +3062,43 @@ export function App(): React.JSX.Element {
             <div className="requirement-list">
               {filteredRequirements.length > 0 ? (
                 <div className="requirement-results">
-                  {filteredRequirements.map((item) => (
-                    <MemoizedRequirementCard
-                      canEdit={canEdit}
-                      draftStore={draftStore}
-                      item={item}
-                      isRestoredDraftStale={staleRestoredDraftKeys.has(
-                        item.requirement.assetKey,
-                      )}
-                      isStatusSaving={savingStatuses.has(
-                        getRequirementKey(
-                          item.projectName,
-                          item.requirement.document.id,
-                        ),
-                      )}
-                      key={getRequirementKey(
-                        item.projectName,
-                        item.requirement.document.id,
-                      )}
-                      onStatusChange={changeStatus}
-                      statusError={
-                        statusErrors[
+                  <ActionTooltipProvider>
+                    {filteredRequirements.map((item) => (
+                      <MemoizedRequirementCard
+                        canEdit={canEdit}
+                        draftStore={draftStore}
+                        item={item}
+                        isRestoredDraftStale={staleRestoredDraftKeys.has(
+                          item.requirement.assetKey,
+                        )}
+                        isStatusSaving={savingStatuses.has(
                           getRequirementKey(
                             item.projectName,
                             item.requirement.document.id,
-                          )
-                        ]
-                      }
-                      onTitleSave={renameRequirement}
-                      onContentSave={changeContent}
-                      onDelete={setDeleteRequirementTarget}
-                      onVisualEdit={openVisualEditor}
-                      onPreview={setPreviewImage}
-                      shareUrl={`${shareOrigin}${getRequirementPath(item.projectName, item.requirement.document.id)}`}
-                    />
-                  ))}
+                          ),
+                        )}
+                        key={getRequirementKey(
+                          item.projectName,
+                          item.requirement.document.id,
+                        )}
+                        onStatusChange={changeStatus}
+                        statusError={
+                          statusErrors[
+                            getRequirementKey(
+                              item.projectName,
+                              item.requirement.document.id,
+                            )
+                          ]
+                        }
+                        onTitleSave={renameRequirement}
+                        onContentSave={changeContent}
+                        onDelete={setDeleteRequirementTarget}
+                        onVisualEdit={openVisualEditor}
+                        onPreview={setPreviewImage}
+                        shareUrl={`${shareOrigin}${getRequirementPath(item.projectName, item.requirement.document.id)}`}
+                      />
+                    ))}
+                  </ActionTooltipProvider>
                 </div>
               ) : !isIndexLoaded ? (
                 <section className="detail-empty" aria-live="polite">

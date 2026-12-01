@@ -13,10 +13,17 @@ test('Tab and Shift+Tab close the status menu and leave it in reading order', as
   await expect(firstCardAction).toBeVisible();
 
   await filter.press('Enter');
+  await expect(menu.getByRole('menuitemradio')).toHaveText([
+    '全部',
+    '待规划',
+    '需求中',
+    '已排期',
+    '已上线',
+  ]);
   await expect(menu.getByRole('menuitemradio', { name: '全部' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(
-    menu.getByRole('menuitemradio', { name: '已排期' }),
+    menu.getByRole('menuitemradio', { name: '待规划' }),
   ).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(firstCardAction).toBeFocused();
