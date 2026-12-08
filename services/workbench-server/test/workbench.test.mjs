@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import {
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -101,6 +108,203 @@ test('project links are optional, validated and persist across reloads', async (
     reloaded.projects.find((p) => p.name === '旧仓库项目').repository,
     'https://github.com/example/legacy',
   );
+});
+
+test('project editing preserves its identity, documents, and legacy repository', async (t) => {
+  const { write, project, root } = await launch(t);
+  const previous = await project();
+  const links = ['https://example.com/new', 'http://localhost:3000/preview'];
+  const edited = await write(
+    '/api/projects/shop',
+    { name: '新项目名', links },
+    'PUT',
+  );
+  assert.equal(edited.status, 200);
+  const updated = (await edited.json()).projects.find((p) => p.id === 'shop');
+  assert.equal(updated.name, '新项目名');
+  assert.deepEqual(updated.links, links);
+  assert.equal(updated.repository, previous.repository);
+  assert.deepEqual(updated.documents, previous.documents);
+  assert.deepEqual(updated.conversations, previous.conversations);
+  assert.equal(
+    (await write('/api/projects/shop', { name: '空链接', links: [] }, 'PUT'))
+      .status,
+    200,
+  );
+  const reloaded = new Store(root);
+  await reloaded.init(false);
+  assert.equal(reloaded.get('shop').name, '空链接');
+  assert.deepEqual(reloaded.get('shop').links, []);
+  assert.notEqual(
+    (
+      await write(
+        '/api/projects/shop',
+        { name: '非法链接', links: ['javascript:alert(1)'] },
+        'PUT',
+      )
+    ).status,
+    200,
+  );
+  assert.equal((await project()).name, '空链接');
+});
+
+test('document deletion checks its revision, removes the Markdown and preserves conversations', async (t) => {
+  const { write, settle, root } = await launch(t);
+  const chat = '/api/projects/shop/conversations/shop-initial/messages';
+  assert.equal(
+    (await write(chat, { text: '帮我找订单退款 · 一期和退款一期业务决策' }))
+      .status,
+    200,
+  );
+  const previous = await settle('shop-initial');
+  const document = previous.documents.find((doc) => doc.id === 'refund');
+  const originalLinks = previous.conversations[0].messages.at(-1).links;
+  assert.ok(originalLinks.some((link) => link.documentId === 'refund'));
+  assert.ok(originalLinks.some((link) => link.documentId !== 'refund'));
+  const path = '/api/projects/shop/documents/refund';
+  const store = new Store(root);
+  const markdown = join(
+    store.dataRoot,
+    'projects',
+    'shop',
+    'docs',
+    'refund.md',
+  );
+  assert.equal(
+    (await write(path, { revision: 'stale' }, 'DELETE')).status,
+    409,
+  );
+  assert.equal(await readFile(markdown, 'utf8'), document.body);
+  const deleted = await write(path, { revision: document.revision }, 'DELETE');
+  assert.equal(deleted.status, 200);
+  const updated = (await deleted.json()).projects.find((p) => p.id === 'shop');
+  assert.equal(
+    updated.documents.some((doc) => doc.id === 'refund'),
+    false,
+  );
+  assert.equal(
+    updated.conversations.some((chat) => chat.documentId === 'refund'),
+    false,
+  );
+  assert.deepEqual(
+    updated.conversations.map((chat) => chat.messages.map((msg) => msg.text)),
+    previous.conversations.map((chat) => chat.messages.map((msg) => msg.text)),
+  );
+  assert.deepEqual(
+    updated.conversations[0].messages.at(-1).links,
+    originalLinks.filter((link) => link.documentId !== 'refund'),
+  );
+  await assert.rejects(readFile(markdown), { code: 'ENOENT' });
+  await store.init(false);
+  assert.deepEqual(store.get('shop').documents, updated.documents);
+  assert.equal(
+    (await write(path, { revision: document.revision }, 'DELETE')).status,
+    404,
+  );
+});
+
+test('document deletion does not traverse a symlinked document directory', async (t) => {
+  const { write, project, root } = await launch(t);
+  const document = (await project()).documents.find(
+    (doc) => doc.id === 'refund',
+  );
+  const store = new Store(root);
+  const docs = join(store.dataRoot, 'projects', 'shop', 'docs');
+  const outside = join(root, 'outside');
+  await rename(docs, outside);
+  await symlink(outside, docs, 'dir');
+  assert.notEqual(
+    (
+      await write(
+        '/api/projects/shop/documents/refund',
+        { revision: document.revision },
+        'DELETE',
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    await readFile(join(outside, 'refund.md'), 'utf8'),
+    document.body,
+  );
+  await assert.rejects(readFile(store.journal), { code: 'ENOENT' });
+});
+
+test('project deletion refuses a pending task and removes local project data', async (t) => {
+  const { get, write, root, settle } = await launch(t);
+  const path = '/api/projects/shop';
+  const message = await write(`${path}/conversations/shop-initial/messages`, {
+    text: '模拟失败演示',
+  });
+  assert.equal(message.status, 200);
+  assert.equal((await write(path, {}, 'DELETE')).status, 409);
+  await settle('shop-initial');
+  const store = new Store(root);
+  await store.asset('shop', 'test.png', Buffer.from('test attachment'));
+  const deleted = await get(path, {
+    method: 'DELETE',
+    headers: { Origin: new URL(message.url).origin },
+  });
+  assert.equal(deleted.status, 200);
+  const { projects } = await deleted.json();
+  assert.equal(
+    projects.some((p) => p.id === 'shop'),
+    false,
+  );
+  assert.ok(projects.length > 0);
+  await assert.rejects(store.asset('shop', 'test.png'), { code: 'ENOENT' });
+  assert.equal(
+    Object.hasOwn(JSON.parse(await readFile(store.deviceFile, 'utf8')), 'shop'),
+    false,
+  );
+  await store.init(true);
+  assert.equal(
+    store.projects.some((p) => p.id === 'shop'),
+    false,
+  );
+});
+
+test('deletions can replay their journal after an interrupted write', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'pm-workbench-delete-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = new Store(root);
+  await store.init(true);
+  const project = store.get('shop');
+  const documentId = 'refund';
+  const markdown = join(
+    store.dataRoot,
+    'projects',
+    'shop',
+    'docs',
+    `${documentId}.md`,
+  );
+  await writeFile(
+    store.journal,
+    JSON.stringify({
+      operation: 'delete-document',
+      documentId,
+      project: {
+        ...project,
+        documents: project.documents.filter((doc) => doc.id !== documentId),
+      },
+    }),
+  );
+  await store.init(true);
+  await assert.rejects(readFile(markdown), { code: 'ENOENT' });
+  assert.equal(
+    store.get('shop').documents.some((doc) => doc.id === documentId),
+    false,
+  );
+  await writeFile(
+    store.journal,
+    JSON.stringify({ operation: 'delete-project', projectId: 'shop' }),
+  );
+  await store.init(true);
+  assert.equal(
+    store.projects.some((p) => p.id === 'shop'),
+    false,
+  );
+  await assert.rejects(readFile(store.journal), { code: 'ENOENT' });
 });
 
 test('origin protections, stale revision rejection and independent Markdown/device storage', async (t) => {

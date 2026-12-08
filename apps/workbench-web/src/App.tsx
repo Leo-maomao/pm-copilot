@@ -1,4 +1,4 @@
-import type { Project, Workspace } from '@pm-copilot/workbench-domain';
+import type { Doc, Project, Workspace } from '@pm-copilot/workbench-domain';
 import {
   AppWindow,
   Check,
@@ -21,7 +21,11 @@ import {
 import { type ChatInput, ChatPane } from './chat-pane';
 import { Divider, IconButton } from './controls';
 import { type DialogMode, WorkspaceDialog } from './dialogs';
-import { DocumentPane, type Jump } from './document-pane';
+import {
+  type DocumentEditorView,
+  DocumentPane,
+  type Jump,
+} from './document-pane';
 import { PrototypePane } from './prototype';
 import { Sidebar } from './sidebar';
 import {
@@ -58,6 +62,10 @@ const panelIcons = {
 const panels = Object.keys(panelNames) as Panel[];
 const minRailWidth = 176;
 
+type ManagementDialog =
+  | { mode: 'edit-project' | 'delete-project'; project: Project }
+  | { mode: 'delete-document'; project: Project; doc: Doc };
+
 export function App() {
   const [workspace, setWorkspace] = useState<Workspace>();
   const [problem, setProblem] = useState('');
@@ -70,7 +78,12 @@ export function App() {
       : (panels.find((panel) => !preferences.layout.hidden[panel]) ??
         'document'),
   );
-  const [dialog, setDialog] = useState<DialogMode | null>(null);
+  const [dialog, setDialog] = useState<
+    Exclude<DialogMode, ManagementDialog['mode']> | ManagementDialog | null
+  >(null);
+  const [editorViews, setEditorViews] = useState<
+    Record<string, DocumentEditorView>
+  >({});
   const [composerFocus, setComposerFocus] = useState(0);
   const [jump, setJump] = useState<Jump>();
   const [drafts, setDrafts] = useState<Record<string, ChatInput>>({});
@@ -86,6 +99,9 @@ export function App() {
     Partial<Record<Panel, HTMLButtonElement | null>>
   >({});
   const [positions] = useState(loadReadPositions);
+  const management = typeof dialog === 'object' ? dialog : null;
+  const dialogMode =
+    management?.mode ?? (typeof dialog === 'string' ? dialog : null);
 
   const project =
     workspace?.projects.find((item) => item.id === preferences.lastProjectId) ??
@@ -99,6 +115,14 @@ export function App() {
     project?.documents.find((item) => item.category === '需求文档') ??
     project?.documents[0];
   const docId = doc?.id;
+  const docCategory = doc?.category;
+  const documentTitles = Object.fromEntries(
+    (project?.documents ?? []).flatMap((document) => {
+      const title =
+        editorViews[`${projectId}/${document.id}`]?.draft?.title.trim();
+      return title ? [[document.id, title]] : [];
+    }),
+  );
   const chat =
     project?.conversations.find((item) => item.id === view.conversationId) ??
     project?.conversations[0];
@@ -136,7 +160,11 @@ export function App() {
   }, []);
 
   const mutate = useCallback(
-    async (path: string, body: unknown, method: 'POST' | 'PUT' = 'POST') => {
+    async (
+      path: string,
+      body: unknown,
+      method: 'POST' | 'PUT' | 'DELETE' = 'POST',
+    ) => {
       ++latestRequest.current;
       mutations.current += 1;
       try {
@@ -160,19 +188,28 @@ export function App() {
     savePreferences(preferences);
   }, [preferences]);
   useEffect(() => {
-    if (!projectId || !docId || view.documentId) return;
+    if (!projectId || !docId || !docCategory) return;
     setPreferences((previous) => {
       const current = getProjectView(previous, projectId);
-      if (current.documentId) return previous;
+      const categoryOpen = current.folderVisibility[docCategory];
+      if (current.documentId === docId && categoryOpen !== undefined)
+        return previous;
       return {
         ...previous,
         projects: {
           ...previous.projects,
-          [projectId]: { ...current, documentId: docId },
+          [projectId]: {
+            ...current,
+            documentId: docId,
+            folderVisibility:
+              categoryOpen !== undefined
+                ? current.folderVisibility
+                : { ...current.folderVisibility, [docCategory]: true },
+          },
         },
       };
     });
-  }, [projectId, docId, view.documentId]);
+  }, [projectId, docId, docCategory]);
   useEffect(() => {
     function resize() {
       setViewport(window.innerWidth);
@@ -265,6 +302,98 @@ export function App() {
     projectSelection.current = id;
     setPreferences((previous) => ({ ...previous, lastProjectId: id }));
     setJump(undefined);
+  }
+
+  function manageProject(id: string, mode: 'edit-project' | 'delete-project') {
+    const target = workspace?.projects.find((item) => item.id === id);
+    if (target) setDialog({ mode, project: target });
+  }
+
+  function confirmDocumentDeletion(id: string) {
+    const target = project?.documents.find((item) => item.id === id);
+    if (project && target) {
+      setDialog({
+        mode: 'delete-document',
+        project,
+        doc: { ...target, title: documentTitles[id] ?? target.title },
+      });
+    }
+  }
+
+  function clearDocumentViews(matches: (key: string) => boolean) {
+    setEditorViews((previous) =>
+      Object.fromEntries(
+        Object.entries(previous).filter(([key]) => !matches(key)),
+      ),
+    );
+    for (const key of positions.keys()) if (matches(key)) positions.delete(key);
+    saveReadPositions(positions);
+  }
+
+  async function deleteItem() {
+    if (!management) return;
+    const target = management.project;
+    if (management.mode === 'delete-document') {
+      const { id, revision } = management.doc;
+      await mutate(apiDocument(target.id, id), { revision }, 'DELETE');
+      clearDocumentViews((key) => key === `${target.id}/${id}`);
+      if (target.id === projectId && id === docId) setJump(undefined);
+      setPreferences((previous) => {
+        const view = getProjectView(previous, target.id);
+        if (view.documentId !== id) return previous;
+        return {
+          ...previous,
+          projects: {
+            ...previous.projects,
+            [target.id]: { ...view, documentId: undefined },
+          },
+        };
+      });
+      const chatIds = [
+        target.id,
+        ...target.conversations.map((chat) => chat.id),
+      ];
+      setDrafts((previous) => {
+        const next = { ...previous };
+        for (const key of chatIds) {
+          const draft = next[key];
+          if (draft?.documentId === id)
+            next[key] = { ...draft, documentId: undefined };
+        }
+        return next;
+      });
+      setNotice('文档已删除');
+    } else if (management.mode === 'delete-project') {
+      const next = await mutate(apiProject(target.id), undefined, 'DELETE');
+      clearDocumentViews((key) => key.startsWith(`${target.id}/`));
+      const chatIds = new Set([
+        target.id,
+        ...target.conversations.map((chat) => chat.id),
+      ]);
+      setDrafts((previous) =>
+        Object.fromEntries(
+          Object.entries(previous).filter(([key]) => !chatIds.has(key)),
+        ),
+      );
+      if (target.id === projectId) setJump(undefined);
+      if (projectSelection.current === target.id)
+        projectSelection.current = undefined;
+      setPreferences((previous) => {
+        const projects = { ...previous.projects };
+        delete projects[target.id];
+        const fallback =
+          next.projects.find((item) => item.id === 'shop') ?? next.projects[0];
+        return {
+          ...previous,
+          projects,
+          lastProjectId:
+            previous.lastProjectId === target.id
+              ? fallback?.id
+              : previous.lastProjectId,
+        };
+      });
+      setNotice('项目已删除');
+    }
   }
 
   function setInput(update: Partial<ChatInput>) {
@@ -509,9 +638,13 @@ export function App() {
             project={project}
             view={view}
             documentId={doc?.id}
+            documentTitles={documentTitles}
             conversationId={chat?.id}
             onProject={openProject}
+            onEditProject={(id) => manageProject(id, 'edit-project')}
+            onDeleteProject={(id) => manageProject(id, 'delete-project')}
             onDocument={(id) => openDocument(id)}
+            onDeleteDocument={confirmDocumentDeletion}
             onConversation={(id) => {
               changeView({ conversationId: id });
               showPanel('chat');
@@ -574,6 +707,8 @@ export function App() {
               focused={focus === 'document'}
               feishuConnected={connections.feishu}
               jump={jump}
+              editorViews={editorViews}
+              setEditorViews={setEditorViews}
               readPositions={positions}
               onReadPosition={() => saveReadPositions(positions)}
               onCollapse={
@@ -612,7 +747,15 @@ export function App() {
                   const saved = result.projects
                     .find((p) => p.id === projectId)
                     ?.documents.find((d) => d.id === doc.id);
-                  if (saved?.body === payload.body) setNotice('文档已保存');
+                  if (!saved) throw new Error('未找到已保存的文档');
+                  if (saved.category !== doc.category)
+                    changeView({
+                      folderVisibility: {
+                        ...view.folderVisibility,
+                        [saved.category]: true,
+                      },
+                    });
+                  setNotice('文档已保存');
                 }
               }}
             />
@@ -744,19 +887,27 @@ export function App() {
           </IconButton>
         </div>
       )}
-      {dialog && (
+      {dialogMode && (
         <WorkspaceDialog
           key={
-            dialog === 'publish' || dialog === 'comments'
-              ? `${dialog}:${projectId ?? ''}:${docId ?? ''}`
-              : dialog
+            management
+              ? `${management.mode}:${management.project.id}:${'doc' in management ? management.doc.id : ''}`
+              : dialogMode === 'publish' || dialogMode === 'comments'
+                ? `${dialogMode}:${projectId ?? ''}:${docId ?? ''}`
+                : dialogMode
           }
-          mode={dialog}
-          project={project}
-          doc={doc}
+          mode={dialogMode}
+          project={management?.project ?? project}
+          doc={management && 'doc' in management ? management.doc : doc}
           connections={connections}
           onClose={() => setDialog(null)}
+          onDelete={deleteItem}
           onProject={async (payload) => {
+            if (management?.mode === 'edit-project') {
+              await mutate(apiProject(management.project.id), payload, 'PUT');
+              setNotice('项目已更新');
+              return;
+            }
             const prior = new Set(workspace?.projects.map((item) => item.id));
             const next = await mutate('/api/projects', payload);
             const created = next.projects.find((item) => !prior.has(item.id));

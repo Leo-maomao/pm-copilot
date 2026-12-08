@@ -15,12 +15,13 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import {
+  type Dispatch,
   type RefObject,
+  type SetStateAction,
   useEffect,
   useId,
   useLayoutEffect,
   useRef,
-  useState,
 } from 'react';
 import { IconButton } from './controls';
 import { Markdown } from './markdown';
@@ -39,7 +40,7 @@ type DocumentDraft = Pick<
 >;
 type DocumentOperation = 'save' | 'refresh';
 
-interface DocumentEditorView {
+export interface DocumentEditorView {
   draft?: DocumentDraft;
   operation?: DocumentOperation;
   error?: string;
@@ -52,6 +53,8 @@ interface DocumentPaneProps {
   feishuConnected?: boolean;
   focused: boolean;
   jump?: Jump | undefined;
+  editorViews: Record<string, DocumentEditorView>;
+  setEditorViews: Dispatch<SetStateAction<Record<string, DocumentEditorView>>>;
   readPositions: Map<string, number>;
   onReadPosition: () => void;
   onCollapse?: (() => void) | undefined;
@@ -72,6 +75,8 @@ export function DocumentPane({
   feishuConnected = false,
   focused,
   jump,
+  editorViews,
+  setEditorViews,
   readPositions,
   onReadPosition,
   onCollapse,
@@ -88,9 +93,6 @@ export function DocumentPane({
   const textarea = useRef<HTMLTextAreaElement>(null);
   const editorId = useId();
   const key = doc ? `${projectId ?? 'unknown'}/${doc.id}` : '';
-  const [editorViews, setEditorViews] = useState<
-    Record<string, DocumentEditorView>
-  >({});
   const { draft: changedDraft, operation, error } = editorViews[key] ?? {};
   const draft =
     changedDraft ??
@@ -222,7 +224,7 @@ export function DocumentPane({
         return next;
       });
     };
-  }, [key, canRefresh]);
+  }, [key, canRefresh, setEditorViews]);
 
   function setView(view: DocumentEditorView) {
     if (!key) return;
@@ -368,6 +370,16 @@ export function DocumentPane({
                   draft &&
                   setView({ draft: { ...draft, title: event.target.value } })
                 }
+                onKeyDown={(event) => {
+                  if (
+                    event.key === 'Enter' &&
+                    !event.nativeEvent.isComposing &&
+                    changedDraft?.title.trim()
+                  ) {
+                    event.preventDefault();
+                    void save();
+                  }
+                }}
               />
             </h1>
             {draft && (

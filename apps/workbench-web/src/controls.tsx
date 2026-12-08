@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode, RefObject } from 'react';
 import { useEffect, useRef } from 'react';
 
 type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -104,18 +104,21 @@ export function Modal({
   label,
   onClose,
   children,
+  initialFocus,
 }: {
   label: string;
   onClose: () => void;
   children: ReactNode;
+  initialFocus?: RefObject<HTMLElement | null>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
     if (!element) return;
     if (!element.open) element.showModal();
+    initialFocus?.current?.focus();
     return () => element.close();
-  }, []);
+  }, [initialFocus]);
 
   return (
     <dialog

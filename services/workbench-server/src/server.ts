@@ -147,6 +147,9 @@ async function params(req: IncomingMessage) {
 function findDoc(p: Project, key: string) {
   return p.documents.find((d) => d.id === key) ?? reject(404, '未找到文档');
 }
+function findProject(key: string) {
+  return store.projects.find((p) => p.id === key) ?? reject(404, '未找到项目');
+}
 function findChat(p: Project, key: string) {
   return p.conversations.find((c) => c.id === key) ?? reject(404, '未找到会话');
 }
@@ -166,6 +169,10 @@ function requireWrite(p: Project) {
   if (syncing) reject(409, '工作区正在同步，请稍后重试');
   if (publicationLock.has(p.id))
     reject(409, '该项目正在处理飞书操作，请稍后重试');
+}
+function requireIdleProject(p: Project) {
+  requireWrite(p);
+  if (pending.has(p.id)) reject(409, '请等此项目的 AI 任务结束再执行');
 }
 function insertion(doc: Doc, filename: string) {
   const illustration = `![原型演示](assets/${filename})`;
@@ -534,9 +541,8 @@ async function exclusiveProject<T>(
   projectId: string,
   operation: (project: Project) => Promise<T>,
 ): Promise<T> {
-  const p = store.get(projectId);
-  requireWrite(p);
-  if (pending.has(projectId)) reject(409, '请等此项目的 AI 任务结束再执行');
+  const p = findProject(projectId);
+  requireIdleProject(p);
   publicationLock.add(projectId);
   try {
     return await operation(p);
@@ -764,6 +770,24 @@ const server = createServer(async (req, res) => {
       return send(res, workspace());
     }
     const projectId = ident(parts[2]);
+    if (method === 'PUT' && parts.length === 3) {
+      const b = await params(req);
+      const name = str(b.name, 180).trim();
+      const links =
+        b.links === undefined ? undefined : list(b.links, 20).map(projectLink);
+      await store.exclusive(() =>
+        exclusiveProject(projectId, (p) =>
+          store.save({ ...p, name, ...(links !== undefined ? { links } : {}) }),
+        ),
+      );
+      return send(res, workspace());
+    }
+    if (method === 'DELETE' && parts.length === 3) {
+      await store.exclusive(() =>
+        exclusiveProject(projectId, (p) => store.deleteProject(p.id)),
+      );
+      return send(res, workspace());
+    }
     const topic = parts[3],
       key = parts[4],
       action = parts[5];
@@ -890,6 +914,20 @@ const server = createServer(async (req, res) => {
         );
         await store.save({ ...p, documents: [...p.documents, d] });
       });
+      return send(res, workspace());
+    }
+    if (method === 'DELETE' && parts.length === 5 && topic === 'documents') {
+      const b = await params(req);
+      const revision = str(b.revision, 24);
+      const docId = ident(key);
+      await store.exclusive(() =>
+        exclusiveProject(projectId, (p) => {
+          const d = findDoc(p, docId);
+          if (d.revision !== revision)
+            reject(409, '文档已有更新，请重新确认后再删除');
+          return store.deleteDocument(p, docId);
+        }),
+      );
       return send(res, workspace());
     }
     if (method === 'PUT' && parts.length === 5 && topic === 'documents') {

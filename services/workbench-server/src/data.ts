@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  lstat,
   mkdir,
   readdir,
   readFile,
   rename,
+  rm,
   unlink,
   writeFile,
 } from 'node:fs/promises';
@@ -289,6 +291,15 @@ export async function readProjects(root: string): Promise<Project[]> {
   return output;
 }
 type Device = Record<string, Conversation[]>;
+type PendingWrite =
+  | Project
+  | { operation: 'delete-project'; projectId: string }
+  | { operation: 'delete-document'; project: Project; documentId: string };
+
+async function requireRealDirectory(path: string) {
+  if (!(await lstat(path)).isDirectory()) throw new Error('工作台目录路径无效');
+}
+
 export class Store {
   readonly dataRoot: string;
   readonly deviceFile: string;
@@ -311,9 +322,10 @@ export class Store {
       mode: 0o700,
     });
     if (await exists(this.journal)) {
-      const pending = await readJson<Project>(this.journal);
-      safeMetadata(envelope(pending), ident(pending.id));
-      await this.writeProject(pending);
+      const apply = await this.prepare(
+        await readJson<PendingWrite>(this.journal),
+      );
+      await apply();
       await unlink(this.journal);
     }
     await this.reload();
@@ -354,17 +366,88 @@ export class Store {
     this.replace(p);
   }
   async save(p: Project) {
-    if (await exists(this.journal))
-      throw new Error('上次写入未完成，请重启工作台恢复');
     const updated = {
       ...p,
       documents: p.documents.map((d) => withBody(d, d.body)),
     };
-    safeMetadata(envelope(updated), ident(updated.id));
-    await atomic(this.journal, json(updated));
-    await this.writeProject(updated);
-    await unlink(this.journal);
+    await this.commit(updated);
     this.replace(updated);
+  }
+  async deleteProject(projectId: string) {
+    await this.commit({ operation: 'delete-project', projectId });
+    this.projects = this.projects.filter((p) => p.id !== projectId);
+  }
+  async deleteDocument(p: Project, documentId: string) {
+    const updated = {
+      ...p,
+      documents: p.documents.filter((doc) => doc.id !== documentId),
+      conversations: p.conversations.map((chat) => {
+        const next = { ...chat };
+        if (next.documentId === documentId) delete next.documentId;
+        next.messages = next.messages.map((msg) => {
+          if (!msg.links?.some((link) => link.documentId === documentId))
+            return msg;
+          const links = msg.links.filter(
+            (link) => link.documentId !== documentId,
+          );
+          const { links: _links, ...message } = msg;
+          return links.length ? { ...message, links } : message;
+        });
+        return next;
+      }),
+    };
+    await this.commit({
+      operation: 'delete-document',
+      project: updated,
+      documentId,
+    });
+    this.replace(updated);
+  }
+  private async commit(write: PendingWrite) {
+    if (await exists(this.journal))
+      throw new Error('上次写入未完成，请重启工作台恢复');
+    const apply = await this.prepare(write);
+    await atomic(this.journal, json(write));
+    await apply();
+    await unlink(this.journal);
+  }
+  private async deletionRoot(projectId?: string) {
+    const projects = join(this.dataRoot, 'projects');
+    await requireRealDirectory(this.dataRoot);
+    await requireRealDirectory(projects);
+    if (!projectId) return projects;
+    const dir = join(projects, ident(projectId));
+    const docs = join(dir, 'docs');
+    await requireRealDirectory(dir);
+    await requireRealDirectory(docs);
+    return docs;
+  }
+  private async prepare(write: PendingWrite): Promise<() => Promise<void>> {
+    if (!('operation' in write)) {
+      safeMetadata(envelope(write), ident(write.id));
+      return () => this.writeProject(write);
+    }
+    if (write.operation === 'delete-project') {
+      const projectId = ident(write.projectId);
+      const projects = await this.deletionRoot();
+      return async () => {
+        await rm(join(projects, projectId), { recursive: true, force: true });
+        const device = await this.device();
+        delete device[projectId];
+        await atomic(this.deviceFile, json(device));
+      };
+    }
+    const { project, documentId } = write;
+    const projectId = ident(project.id);
+    const doc = ident(documentId);
+    const docs = await this.deletionRoot(projectId);
+    safeMetadata(envelope(project), projectId);
+    if (project.documents.some((item) => item.id === doc))
+      throw new Error('待删除文档仍在项目目录中');
+    return async () => {
+      await this.writeProject(project);
+      await rm(join(docs, `${doc}.md`), { force: true });
+    };
   }
   private replace(p: Project) {
     const i = this.projects.findIndex((x) => x.id === p.id);

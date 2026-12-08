@@ -48,7 +48,7 @@ test('项目资料只呈现当前项目的安全飞书分享目录链接', async
   await expect(share).toHaveAttribute('href', publishedUrl);
   await expect(share).toHaveAttribute('target', '_blank');
   await expect(share).toHaveAttribute('rel', 'noreferrer');
-  await page.getByRole('button', { name: '拾光预约' }).click();
+  await page.getByRole('button', { name: '拾光预约', exact: true }).click();
   await expect(share).toHaveCount(0);
 });
 
@@ -66,7 +66,9 @@ test('文档、会话和原型独立切换，恢复本地选择和布局', async
   ).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByRole('button', { name: /^商业化方案 \d+$/ }).click();
-  await page.getByRole('button', { name: '会员商业化方案' }).click();
+  await page
+    .getByRole('button', { name: '会员商业化方案', exact: true })
+    .click();
   await expect(
     document.getByRole('heading', { name: '会员商业化方案' }),
   ).toBeVisible();
@@ -95,11 +97,11 @@ test('文档、会话和原型独立切换，恢复本地选择和布局', async
     String(original + 12),
   );
 
-  await page.getByRole('button', { name: '拾光预约' }).click();
+  await page.getByRole('button', { name: '拾光预约', exact: true }).click();
   await expect(
     document.getByRole('heading', { name: '项目背景' }),
   ).toBeVisible();
-  await page.getByRole('button', { name: '云栈商城' }).click();
+  await page.getByRole('button', { name: '云栈商城', exact: true }).click();
   await expect(
     document.getByRole('heading', { name: '会员商业化方案' }),
   ).toBeVisible();
@@ -197,7 +199,7 @@ test('旧版仅打开项目栏的布局自动恢复，保留项目内的选中�
   const sidebar = page.getByRole('complementary', { name: '项目与资料' });
   await expect(sidebar).toBeVisible();
   await expect(
-    sidebar.getByRole('button', { name: '会员商业化方案' }),
+    sidebar.getByRole('button', { name: '会员商业化方案', exact: true }),
   ).toHaveAttribute('aria-current', 'true');
   expect((await sidebar.boundingBox())?.width).toBeLessThan(400);
   await expect(
@@ -320,7 +322,7 @@ test('已有项目：真实预览还原、确认基线、开始退款迭代', as
 
 test('全新项目：先确认方案，再生成原型与一份带截图的需求', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '拾光预约' }).click();
+  await page.getByRole('button', { name: '拾光预约', exact: true }).click();
   const chat = chatArea(page);
   const prototype = prototypeArea(page);
   const doc = documentArea(page);

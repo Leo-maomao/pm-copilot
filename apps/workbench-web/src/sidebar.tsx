@@ -18,24 +18,30 @@ import {
   Pencil,
   Plus,
   Settings2,
+  Trash2,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import { IconButton } from './controls';
 import type { ProjectView } from './state';
 import { showError } from './state';
+import './sidebar.css';
 
 interface SidebarProps {
   projects: Project[];
   project?: Project | undefined;
   view: ProjectView;
   documentId?: string | undefined;
+  documentTitles?: Readonly<Record<string, string | undefined>> | undefined;
   conversationId?: string | undefined;
   onProject: (id: string) => void;
   onDocument: (id: string) => void;
   onConversation: (id: string) => void;
   onFolder: (category: string, open: boolean) => void;
   onNewProject: () => void;
+  onEditProject: (id: string) => void;
+  onDeleteProject: (id: string) => void;
   onNewDocument: () => void;
+  onDeleteDocument: (id: string) => void;
   onNewConversation: () => void;
   onRenameConversation: (id: string, title: string) => Promise<void>;
   onCollapse?: (() => void) | undefined;
@@ -67,13 +73,17 @@ export function Sidebar({
   project,
   view,
   documentId,
+  documentTitles,
   conversationId,
   onProject,
   onDocument,
   onConversation,
   onFolder,
   onNewProject,
+  onEditProject,
+  onDeleteProject,
   onNewDocument,
+  onDeleteDocument,
   onNewConversation,
   onRenameConversation,
   onCollapse,
@@ -81,64 +91,73 @@ export function Sidebar({
   onSettings,
 }: SidebarProps) {
   const shareUrl = projectShareUrl(project?.index?.url);
+  const links = [
+    ...new Set([
+      ...(project?.links ?? []),
+      ...(project?.repository ? [project.repository] : []),
+    ]),
+  ];
+
   return (
     <aside className="sidebar" id="panel-files" aria-label="项目与资料">
-      <div className="sidebar-scroll">
-        <div className="side-heading">
-          <h2>项目</h2>
-          <div className="icon-row">
-            <IconButton label="新建项目" onClick={onNewProject}>
-              <Plus size={16} />
-            </IconButton>
-            {onCollapse && (
-              <IconButton label="收起项目" onClick={onCollapse}>
-                <PanelLeftClose size={15} />
+      <div className="sidebar-sections">
+        <SidebarSection
+          title="项目"
+          actions={
+            <>
+              <IconButton label="新建项目" onClick={onNewProject}>
+                <Plus size={16} />
               </IconButton>
-            )}
-          </div>
-        </div>
-        <div className="side-projects">
+              {onCollapse && (
+                <IconButton label="收起项目" onClick={onCollapse}>
+                  <PanelLeftClose size={15} />
+                </IconButton>
+              )}
+            </>
+          }
+        >
+          {projects.length === 0 && <p className="side-empty">还没有项目</p>}
           {projects.map((item) => (
-            <button
-              type="button"
+            <SidebarRow
               key={item.id}
-              className={`side-project ${item.id === project?.id ? 'is-active' : ''}`}
-              aria-current={item.id === project?.id ? 'true' : undefined}
-              onClick={() => onProject(item.id)}
-            >
-              <Folder size={16} aria-hidden="true" />
-              <span className="side-project-name">{item.name}</span>
-              {item.conversations.some((chat) => chat.status === 'waiting') && (
-                <CircleDot
-                  size={13}
-                  className="task-await"
-                  aria-label="有会话等待你回答"
-                />
-              )}
-              {item.conversations.some((chat) => chat.status === 'running') && (
-                <span
-                  className="running-dot"
-                  role="img"
-                  aria-label="有任务正在执行"
-                />
-              )}
-            </button>
+              name={item.name}
+              icon={<Folder size={16} aria-hidden="true" />}
+              active={item.id === project?.id}
+              onSelect={() => onProject(item.id)}
+              status={<ProjectStatus project={item} />}
+              actions={
+                <>
+                  <IconButton
+                    label={`编辑项目：${item.name}`}
+                    onClick={() => onEditProject(item.id)}
+                  >
+                    <Pencil size={13} aria-hidden="true" />
+                  </IconButton>
+                  <DeleteAction
+                    label={`删除项目：${item.name}`}
+                    onClick={() => onDeleteProject(item.id)}
+                  />
+                </>
+              }
+            />
           ))}
-        </div>
+        </SidebarSection>
         {project && (
           <>
-            <section className="side-group" aria-label="项目资料">
-              <div className="side-heading">
-                <h2>项目资料</h2>
-                <div className="icon-row">
+            <SidebarSection
+              title="项目资料"
+              className="side-section--materials"
+              actions={
+                <>
                   <IconButton label="导入项目资料" onClick={onImport}>
                     <FolderInput size={15} aria-hidden="true" />
                   </IconButton>
                   <IconButton label="新建文档" onClick={onNewDocument}>
                     <Plus size={16} />
                   </IconButton>
-                </div>
-              </div>
+                </>
+              }
+            >
               {categories.map((category) => {
                 const docs = project.documents.filter(
                   (doc) => doc.category === category,
@@ -155,28 +174,31 @@ export function Sidebar({
                       aria-expanded={expanded}
                       onClick={() => onFolder(category, !expanded)}
                     >
-                      <Chevron size={13} />
-                      <Folder size={15} />
+                      <Chevron size={13} aria-hidden="true" />
+                      <Folder size={15} aria-hidden="true" />
                       <span>{category}</span>
                       <span className="folder-count">{docs.length}</span>
                     </button>
-                    {expanded && (
+                    {expanded && docs.length > 0 && (
                       <div className="folder-content">
-                        {docs.map((doc) => (
-                          <button
-                            type="button"
-                            key={doc.id}
-                            className={`tree-row tree-document ${doc.id === documentId ? 'is-active' : ''}`}
-                            aria-current={
-                              doc.id === documentId ? 'true' : undefined
-                            }
-                            title={doc.title}
-                            onClick={() => onDocument(doc.id)}
-                          >
-                            <FileText size={14} />
-                            <span>{doc.title}</span>
-                          </button>
-                        ))}
+                        {docs.map((doc) => {
+                          const title = documentTitles?.[doc.id] ?? doc.title;
+                          return (
+                            <SidebarRow
+                              key={doc.id}
+                              name={title}
+                              icon={<FileText size={14} aria-hidden="true" />}
+                              active={doc.id === documentId}
+                              onSelect={() => onDocument(doc.id)}
+                              actions={
+                                <DeleteAction
+                                  label={`删除文档：${title}`}
+                                  onClick={() => onDeleteDocument(doc.id)}
+                                />
+                              }
+                            />
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -194,56 +216,155 @@ export function Sidebar({
                   <ArrowUpRight size={13} aria-hidden="true" />
                 </a>
               )}
-            </section>
-            <section className="side-group" aria-label="项目会话">
-              <div className="side-heading">
-                <h2>会话</h2>
+              {links.map((url) => (
+                <a
+                  className="tree-row side-link"
+                  key={url}
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={url}
+                >
+                  <Link size={14} aria-hidden="true" />
+                  <span>{url}</span>
+                  <ArrowUpRight size={12} aria-hidden="true" />
+                </a>
+              ))}
+            </SidebarSection>
+            <SidebarSection
+              title="会话"
+              label="项目会话"
+              actions={
                 <IconButton label="新建会话" onClick={onNewConversation}>
                   <Plus size={16} />
                 </IconButton>
-              </div>
-              <div className="side-chats">
-                {project.conversations.map((chat) => (
-                  <ConversationRow
-                    key={chat.id}
-                    chat={chat}
-                    active={chat.id === conversationId}
-                    onSelect={() => onConversation(chat.id)}
-                    onRename={(title) => onRenameConversation(chat.id, title)}
-                  />
-                ))}
-              </div>
-            </section>
+              }
+            >
+              {project.conversations.length === 0 && (
+                <p className="side-empty">还没有会话</p>
+              )}
+              {project.conversations.map((chat) => (
+                <ConversationRow
+                  key={chat.id}
+                  chat={chat}
+                  active={chat.id === conversationId}
+                  onSelect={() => onConversation(chat.id)}
+                  onRename={(title) => onRenameConversation(chat.id, title)}
+                />
+              ))}
+            </SidebarSection>
           </>
         )}
       </div>
       <div className="side-footer">
-        {[
-          ...new Set([
-            ...(project?.links ?? []),
-            ...(project?.repository ? [project.repository] : []),
-          ]),
-        ].map((url) => (
-          <a
-            className="repo-state"
-            key={url}
-            href={url}
-            target="_blank"
-            rel="noreferrer"
-            title={url}
-          >
-            <Link size={14} />
-            <span>{url}</span>
-            <ArrowUpRight size={12} />
-          </a>
-        ))}
         <button className="connections-link" type="button" onClick={onSettings}>
-          <Settings2 size={15} />
+          <Settings2 size={15} aria-hidden="true" />
           <span>连接设置</span>
         </button>
       </div>
     </aside>
   );
+}
+
+function SidebarSection({
+  title,
+  label = title,
+  actions,
+  children,
+  className = '',
+}: {
+  title: string;
+  label?: string;
+  actions: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={`side-section ${className}`} aria-label={label}>
+      <div className="side-heading">
+        <h2>{title}</h2>
+        <div className="icon-row">{actions}</div>
+      </div>
+      <div className="side-list">{children}</div>
+    </section>
+  );
+}
+
+function SidebarRow({
+  name,
+  icon,
+  active,
+  status,
+  actions,
+  onSelect,
+  selectRef,
+}: {
+  name: string;
+  icon: ReactNode;
+  active: boolean;
+  status?: ReactNode;
+  actions: ReactNode;
+  onSelect: () => void;
+  selectRef?: Ref<HTMLButtonElement>;
+}) {
+  return (
+    <div className={`side-item${active ? ' is-active' : ''}`}>
+      <button
+        type="button"
+        className="tree-row side-item-open"
+        aria-current={active ? 'true' : undefined}
+        title={name}
+        onClick={onSelect}
+        ref={selectRef}
+      >
+        {icon}
+        <span>{name}</span>
+        {status}
+      </button>
+      <div className="side-item-actions">{actions}</div>
+    </div>
+  );
+}
+
+function DeleteAction({
+  label,
+  onClick,
+}: {
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <IconButton className="side-delete" label={label} onClick={onClick}>
+      <Trash2 size={13} aria-hidden="true" />
+    </IconButton>
+  );
+}
+
+function ProjectStatus({ project }: { project: Project }) {
+  return (
+    <>
+      {project.conversations.some((chat) => chat.status === 'waiting') && (
+        <CircleDot
+          size={13}
+          className="task-await"
+          aria-label="有会话等待你回答"
+        />
+      )}
+      {project.conversations.some((chat) => chat.status === 'running') && (
+        <span className="running-dot" role="img" aria-label="有任务正在执行" />
+      )}
+    </>
+  );
+}
+
+function ConversationStatus({ chat }: { chat: Conversation }) {
+  if (chat.status === 'waiting')
+    return (
+      <CircleDot size={13} className="task-await" aria-label="等待你回答" />
+    );
+  if (chat.status === 'running')
+    return <span className="running-dot" role="img" aria-label="正在执行" />;
+  return null;
 }
 
 function ConversationRow({
@@ -262,9 +383,21 @@ function ConversationRow({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
+  const openButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   useEffect(() => {
-    if (editing) input.current?.focus();
+    if (editing) {
+      input.current?.focus();
+      input.current?.select();
+    } else if (restoreFocus.current) {
+      openButton.current?.focus();
+      restoreFocus.current = false;
+    }
   }, [editing]);
+  function closeEditor() {
+    restoreFocus.current = true;
+    setEditing(false);
+  }
   async function save() {
     if (saving) return;
     if (!title.trim()) {
@@ -275,7 +408,7 @@ function ConversationRow({
     setError('');
     try {
       await onRename(title.trim());
-      setEditing(false);
+      closeEditor();
     } catch (reason) {
       setError(showError(reason));
     } finally {
@@ -301,18 +434,21 @@ function ConversationRow({
           disabled={saving}
           onChange={(event) => setTitle(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Escape' && !saving) setEditing(false);
+            if (
+              event.key === 'Escape' &&
+              !event.nativeEvent.isComposing &&
+              !saving
+            ) {
+              event.preventDefault();
+              closeEditor();
+            }
           }}
         />
         <div className="side-chat-edit-actions">
           <button type="submit" disabled={saving}>
             保存
           </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => setEditing(false)}
-          >
+          <button type="button" disabled={saving} onClick={closeEditor}>
             取消
           </button>
         </div>
@@ -324,33 +460,25 @@ function ConversationRow({
       </form>
     );
   return (
-    <div className={`side-chat-row ${active ? 'is-active' : ''}`}>
-      <button
-        type="button"
-        className="tree-row side-chat"
-        aria-current={active ? 'true' : undefined}
-        title={chat.title}
-        onClick={onSelect}
-      >
-        <MessageSquare size={14} />
-        <span>{chat.title}</span>
-        {chat.status === 'running' && (
-          <span className="running-dot" role="img" aria-label="正在执行" />
-        )}
-        {chat.status === 'waiting' && (
-          <CircleDot size={13} className="task-await" aria-label="等待你回答" />
-        )}
-      </button>
-      <IconButton
-        label={`重命名会话：${chat.title}`}
-        onClick={() => {
-          setTitle(chat.title);
-          setError('');
-          setEditing(true);
-        }}
-      >
-        <Pencil size={13} />
-      </IconButton>
-    </div>
+    <SidebarRow
+      name={chat.title}
+      icon={<MessageSquare size={14} aria-hidden="true" />}
+      active={active}
+      onSelect={onSelect}
+      status={<ConversationStatus chat={chat} />}
+      selectRef={openButton}
+      actions={
+        <IconButton
+          label={`重命名会话：${chat.title}`}
+          onClick={() => {
+            setTitle(chat.title);
+            setError('');
+            setEditing(true);
+          }}
+        >
+          <Pencil size={13} aria-hidden="true" />
+        </IconButton>
+      }
+    />
   );
 }

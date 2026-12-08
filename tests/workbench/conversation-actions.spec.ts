@@ -5,6 +5,7 @@ test('会话可重命名并持久化，手动标题不会被首条消息覆盖',
   const sidebar = page.getByRole('complementary', { name: '项目与资料' });
   await sidebar.getByRole('button', { name: '拾光预约', exact: true }).click();
   await sidebar.getByRole('button', { name: '新建会话' }).click();
+  await sidebar.getByRole('button', { name: '新会话', exact: true }).hover();
   await sidebar.getByRole('button', { name: '重命名会话：新会话' }).click();
   const name = sidebar.getByRole('textbox', { name: '会话名称' });
   await name.fill('新会话');
@@ -23,6 +24,7 @@ test('会话可重命名并持久化，手动标题不会被首条消息覆盖',
     sidebar.getByRole('button', { name: '新会话', exact: true }),
   ).toBeVisible();
 
+  await sidebar.getByRole('button', { name: '新会话', exact: true }).hover();
   await sidebar.getByRole('button', { name: '重命名会话：新会话' }).click();
   await name.fill('需求讨论');
   await sidebar.getByRole('button', { name: '保存', exact: true }).click();

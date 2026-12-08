@@ -96,18 +96,17 @@ export function showError(error: unknown) {
 
 export async function request<T = Workspace>(
   path: string,
-  options?: { method: 'POST' | 'PUT'; body: unknown },
+  options?: { method: 'POST' | 'PUT' | 'DELETE'; body?: unknown },
 ): Promise<T> {
-  const response = await fetch(
-    path,
-    options
+  const response = await fetch(path, {
+    method: options?.method ?? 'GET',
+    ...(options?.body !== undefined
       ? {
-          method: options.method,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(options.body),
         }
-      : {},
-  );
+      : {}),
+  });
   const payload = await response.json().catch(() => null);
   if (!response.ok || payload === null) {
     throw new Error(

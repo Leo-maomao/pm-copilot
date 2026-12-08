@@ -35,10 +35,14 @@ test('文档操作集中在标题栏；跨文档保留草稿且编辑中不可�
   await expect(header.getByRole('button', { name: '保存' })).toBeVisible();
 
   await page.getByRole('button', { name: '商业化方案 1' }).click();
-  await page.getByRole('button', { name: '会员商业化方案' }).click();
+  await page
+    .getByRole('button', { name: '会员商业化方案', exact: true })
+    .click();
   await expect(editor).not.toHaveValue(editedText);
   await expect(publish).toBeVisible();
-  await page.getByRole('button', { name: '订单退款 · 一期' }).click();
+  await page
+    .getByRole('button', { name: '订单退款 · 一期', exact: true })
+    .click();
   await expect(editor).toHaveValue(editedText);
   await expect(publish).toHaveCount(0);
 
@@ -52,7 +56,9 @@ test('保存失败时保留草稿，成功后恢复发布入口', async ({ page 
   const doc = page.getByRole('region', { name: '文档', exact: true });
   const header = doc.locator('.pane-header');
   await page.getByRole('button', { name: '商业化方案 1' }).click();
-  await page.getByRole('button', { name: '会员商业化方案' }).click();
+  await page
+    .getByRole('button', { name: '会员商业化方案', exact: true })
+    .click();
   const path = '**/api/projects/shop/documents/shop-business';
   await page.route(path, async (route) => {
     await route.fulfill({ status: 409, json: { error: '保存失败，请重试。' } });

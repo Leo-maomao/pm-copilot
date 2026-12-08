@@ -16,6 +16,7 @@ import {
 import {
   type FormEvent,
   type ReactNode,
+  type Ref,
   useEffect,
   useRef,
   useState,
@@ -26,6 +27,9 @@ import { apiDocument, request, showError } from './state';
 
 export type DialogMode =
   | 'project'
+  | 'edit-project'
+  | 'delete-project'
+  | 'delete-document'
   | 'import'
   | 'publish'
   | 'comments'
@@ -47,6 +51,7 @@ interface DialogProps {
     name: string;
     links?: string[] | undefined;
   }) => Promise<void>;
+  onDelete: () => Promise<void>;
   onImport: (payload: ImportPayload) => Promise<void>;
   onPublish: (payload: {
     revision: string;
@@ -61,6 +66,9 @@ interface DialogProps {
 
 const labels: Record<DialogMode, string> = {
   project: '新建项目',
+  'edit-project': '编辑项目',
+  'delete-project': '删除项目',
+  'delete-document': '删除文档',
   import: '导入项目资料',
   publish: '发布到飞书',
   comments: '飞书评论',
@@ -75,6 +83,7 @@ export function WorkspaceDialog({
   connections,
   onClose,
   onProject,
+  onDelete,
   onImport,
   onPublish,
   onSync,
@@ -86,8 +95,12 @@ export function WorkspaceDialog({
   const [error, setError] = useState('');
   const label = labels[mode];
   const filePicker = useRef<HTMLInputElement>(null);
+  const projectNameField = useRef<HTMLInputElement>(null);
+  const deleteCancelButton = useRef<HTMLButtonElement>(null);
   const [localFiles, setLocalFiles] = useState<File[]>([]);
   const [links, setLinks] = useState('');
+  const projectForm = mode === 'project' || mode === 'edit-project';
+  const deleteForm = mode === 'delete-project' || mode === 'delete-document';
 
   async function submit(task: () => Promise<void>, close = true) {
     if (pending.current) return;
@@ -115,7 +128,8 @@ export function WorkspaceDialog({
   }
 
   let content: ReactNode = null;
-  if (mode === 'project') {
+  if (projectForm) {
+    const existing = mode === 'edit-project' ? project : undefined;
     content = (
       <form
         className="modal-body form-stack"
@@ -132,11 +146,13 @@ export function WorkspaceDialog({
         <label htmlFor="project-name">
           项目名称
           <Input
+            ref={projectNameField}
             id="project-name"
             name="name"
             autoComplete="off"
             placeholder="例如：同城运动预约"
-            maxLength={100}
+            defaultValue={existing?.name}
+            maxLength={180}
             required
           />
         </label>
@@ -148,12 +164,42 @@ export function WorkspaceDialog({
             autoComplete="off"
             rows={3}
             placeholder="https://…"
+            defaultValue={existing?.links?.join('\n')}
           />
         </label>
         <FormEnd
           working={working}
           error={error}
-          label="创建项目"
+          label={existing ? '保存项目' : '创建项目'}
+          onClose={onClose}
+        />
+      </form>
+    );
+  } else if (mode === 'delete-project' || mode === 'delete-document') {
+    const deletingProject = mode === 'delete-project';
+    content = (
+      <form
+        className="modal-body form-stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit(onDelete);
+        }}
+      >
+        <p className="delete-summary">
+          确定删除「{deletingProject ? project?.name : doc?.title}」？
+        </p>
+        <p className="muted">
+          {deletingProject
+            ? '工作台里的项目资料、会话和原型都会删除，无法撤销。'
+            : '文档及未保存的修改将从工作台删除，无法撤销。已有会话会保留。'}
+          此操作不会删除飞书或业务仓库中的原文件。
+        </p>
+        <FormEnd
+          working={working}
+          error={error}
+          label={label}
+          destructive
+          cancelRef={deleteCancelButton}
           onClose={onClose}
         />
       </form>
@@ -315,6 +361,11 @@ export function WorkspaceDialog({
   return (
     <Modal
       label={label}
+      {...(projectForm
+        ? { initialFocus: projectNameField }
+        : deleteForm
+          ? { initialFocus: deleteCancelButton }
+          : {})}
       onClose={() => {
         if (!pending.current) onClose();
       }}
@@ -374,6 +425,8 @@ function FormEnd({
   error,
   label,
   disabled,
+  destructive,
+  cancelRef,
   type = 'submit',
   onClick,
   onClose,
@@ -382,6 +435,8 @@ function FormEnd({
   error: string;
   label: string;
   disabled?: boolean;
+  destructive?: boolean;
+  cancelRef?: Ref<HTMLButtonElement>;
   type?: 'submit' | 'button';
   onClick?: () => void;
   onClose: () => void;
@@ -395,6 +450,7 @@ function FormEnd({
       )}
       <div className="form-actions">
         <button
+          ref={cancelRef}
           type="button"
           className="secondary-button"
           onClick={onClose}
@@ -404,7 +460,9 @@ function FormEnd({
         </button>
         <button
           type={type}
-          className="primary-button"
+          className={
+            destructive ? 'primary-button danger-button' : 'primary-button'
+          }
           disabled={working || disabled}
           onClick={onClick}
         >
