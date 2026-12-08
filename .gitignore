@@ -10,3 +10,5 @@ playwright-report/
 test-results/
 requirements/
 *.tsbuildinfo
+.playwright-cli/
+output/playwright/

@@ -1,5 +1,7 @@
 # 本地需求管理器
 
+新版独立工作台可执行 `pnpm workbench` 试用，见 [AI 产品工作台](./docs/workbench.md)。以下为旧管理器说明。
+
 本地优先的产品助理仓库，包含 Codex 插件、需求管理页和私有统一需求库。需求是唯一业务对象。
 
 `apps/manager-web` 提供阅读与本机管理页，`services/local-server` 提供统一需求库索引和受限写入，`packages/core` 提供共享模型，`plugins/pm-copilot` 在目标项目中调用。

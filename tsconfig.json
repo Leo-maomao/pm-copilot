@@ -1,8 +1,23 @@
 {
   "files": [],
   "references": [
-    { "path": "./packages/core" },
-    { "path": "./apps/manager-web" },
-    { "path": "./services/local-server" }
+    {
+      "path": "./packages/core"
+    },
+    {
+      "path": "./apps/manager-web"
+    },
+    {
+      "path": "./services/local-server"
+    },
+    {
+      "path": "./packages/workbench-domain"
+    },
+    {
+      "path": "./apps/workbench-web"
+    },
+    {
+      "path": "./services/workbench-server"
+    }
   ]
 }

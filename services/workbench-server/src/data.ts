@@ -1,0 +1,395 @@
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import type {
+  Conversation,
+  Doc,
+  Page,
+  Project,
+  Prototype,
+} from '@pm-copilot/workbench-domain';
+import { categories } from '@pm-copilot/workbench-domain';
+import { demoProjects } from './samples.js';
+
+export const id = () => randomUUID();
+export const hash = (value: string | Buffer) =>
+  createHash('sha256').update(value).digest('hex');
+export const now = () => new Date().toISOString();
+export const safeId = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-z0-9][a-z0-9_-]{0,95}$/.test(value);
+export const safeAsset = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  /^[a-z0-9][a-z0-9_-]{0,124}\.(png|jpg|jpeg|webp|gif)$/.test(value);
+export const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+export const object = (value: unknown): Record<string, unknown> => {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('数据格式无效');
+  return value as Record<string, unknown>;
+};
+export const str = (value: unknown, max = 1024) => {
+  if (typeof value !== 'string' || !value.trim() || value.length > max)
+    throw new Error('内容缺失或过长');
+  return value;
+};
+export const list = (value: unknown, max: number) => {
+  if (!Array.isArray(value) || value.length > max)
+    throw new Error('列表格式无效或过长');
+  return value as unknown[];
+};
+export const ident = (value: unknown) => {
+  if (!safeId(value)) throw new Error('无效标识');
+  return value;
+};
+export function sameSet(keys: string[], label: string) {
+  if (new Set(keys).size !== keys.length) throw new Error(`${label}标识重复`);
+}
+export function parsePrototype(value: unknown): Prototype {
+  const data = object(value);
+  const surfaces = list(data.surfaces, 8).map((raw) => {
+    const s = object(raw);
+    const pages = list(s.pages, 50).map((d): Page => {
+      const p = object(d);
+      const layout = p.layout;
+      if (
+        layout !== 'table' &&
+        layout !== 'form' &&
+        layout !== 'detail' &&
+        layout !== 'dashboard'
+      )
+        throw new Error('不支持的原型页面布局');
+      const fields = list(p.fields, 36).map((d) => {
+        const f = object(d);
+        return { label: str(f.label, 100), value: str(f.value, 700) };
+      });
+      const actions = list(p.actions, 14).map((d) => {
+        const a = object(d);
+        return {
+          label: str(a.label, 100),
+          ...(a.target ? { target: ident(a.target) } : {}),
+          ...(a.message ? { message: str(a.message, 500) } : {}),
+        };
+      });
+      const states = list(p.states, 12).map((s) => str(s, 80));
+      sameSet(states, '场景');
+      return {
+        id: ident(p.id),
+        title: str(p.title, 100),
+        description: str(p.description, 750),
+        layout,
+        fields,
+        actions,
+        states,
+      };
+    });
+    sameSet(
+      pages.map((p) => p.id),
+      '页面',
+    );
+    for (const page of pages)
+      for (const action of page.actions) {
+        if (action.target && !pages.some((p) => p.id === action.target))
+          throw new Error('原型按钮指向不存在的页面');
+      }
+    const dimension = (n: unknown) => {
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < 280 || n > 2400)
+        throw new Error('无效的预览尺寸');
+      return n;
+    };
+    return {
+      id: ident(s.id),
+      name: str(s.name, 70),
+      width: dimension(s.width),
+      height: dimension(s.height),
+      pages,
+    };
+  });
+  sameSet(
+    surfaces.map((s) => s.id),
+    '端',
+  );
+  return { surfaces, revision: ident(data.revision) };
+}
+
+type ProjectDisk = Omit<Project, 'conversations' | 'documents'> & {
+  documents: Omit<Doc, 'body' | 'revision'>[];
+};
+function envelope(p: Project): ProjectDisk {
+  const { conversations: _conversations, documents, ...metadata } = p;
+  return {
+    ...metadata,
+    documents: documents.map(
+      ({ body: _body, revision: _revision, ...metadata }) => metadata,
+    ),
+  };
+}
+export function withBody(doc: Doc, body: string): Doc {
+  return {
+    ...doc,
+    body,
+    revision: hash(json([body, doc.status, doc.priority])).slice(0, 24),
+  };
+}
+export function category(value: unknown): Doc['category'] {
+  if (!(categories as readonly unknown[]).includes(value))
+    throw new Error('文档类型不受支持');
+  return value as Doc['category'];
+}
+export function makeDoc(
+  title: string,
+  cat: Doc['category'],
+  body = '',
+  slug: string = id(),
+): Doc {
+  return withBody(
+    {
+      id: slug,
+      title,
+      category: cat,
+      body: '',
+      revision: '',
+      status: '规划中',
+      priority: '普通',
+    },
+    body,
+  );
+}
+async function exists(path: string) {
+  try {
+    await readFile(path);
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw e;
+  }
+}
+export async function atomic(path: string, bytes: Buffer | string) {
+  const work = `${path}.${id()}.tmp`;
+  await writeFile(work, bytes, { mode: 0o600, flag: 'wx' });
+  try {
+    await rename(work, path);
+  } finally {
+    await unlink(work).catch(() => {});
+  }
+}
+async function readJson<T>(path: string): Promise<T> {
+  return JSON.parse(await readFile(path, 'utf8')) as T;
+}
+function checkedUrl(s: unknown) {
+  const url = new URL(str(s, 2000));
+  if (url.protocol !== 'https:' || url.username || url.password)
+    throw new Error('链接不受支持');
+  return url.href;
+}
+function checkedFeishuUrl(s: unknown) {
+  const url = new URL(checkedUrl(s));
+  if (!/(^|\.)feishu\.cn$/.test(url.hostname))
+    throw new Error('仅支持飞书文档链接');
+  return url.href;
+}
+export function repositoryLink(s: unknown) {
+  return checkedUrl(s);
+}
+
+function safeMetadata(d: ProjectDisk, slug: string): ProjectDisk {
+  if (d.id !== slug) throw new Error('项目目录和标识不一致');
+  const docs = list(d.documents, 1000) as ProjectDisk['documents'];
+  sameSet(
+    docs.map((p) => ident(p.id)),
+    '文档',
+  );
+  for (const item of docs) {
+    str(item.title, 240);
+    category(item.category);
+    str(item.status, 80);
+    str(item.priority, 50);
+    if (item.source) {
+      checkedFeishuUrl(item.source.url);
+      if (item.source.documentId) str(item.source.documentId, 200);
+    }
+    if (item.publication) {
+      checkedFeishuUrl(item.publication.url);
+      str(item.publication.documentId, 200);
+    }
+    for (const link of item.managedIllustrations ?? []) {
+      ident(link.surfaceId);
+      ident(link.pageId);
+      ident(link.prototypeRevision);
+      if (!safeAsset(link.filename)) throw new Error('配图标识无效');
+    }
+  }
+  const history = list(d.history, 60).map((item) => {
+    const h = object(item);
+    return {
+      id: ident(h.id),
+      at: str(h.at, 100),
+      label: str(h.label, 250),
+      prototype: parsePrototype(h.prototype),
+    };
+  });
+  return {
+    id: slug,
+    name: str(d.name, 180),
+    description:
+      typeof d.description === 'string' ? d.description.slice(0, 5000) : '',
+    ...(d.repository ? { repository: repositoryLink(d.repository) } : {}),
+    ...(d.index
+      ? {
+          index: {
+            id: str(d.index.id, 180),
+            url: checkedFeishuUrl(d.index.url),
+          },
+        }
+      : {}),
+    documents: docs,
+    prototype: parsePrototype(d.prototype),
+    history,
+  };
+}
+export async function readProjects(root: string): Promise<Project[]> {
+  const entries = await readdir(join(root, 'projects'), {
+    withFileTypes: true,
+  });
+  const output: Project[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !safeId(entry.name)) continue;
+    const dir = join(root, 'projects', entry.name);
+    const data = safeMetadata(
+      await readJson<ProjectDisk>(join(dir, 'project.json')),
+      entry.name,
+    );
+    const documents = await Promise.all(
+      data.documents.map(async (d) => {
+        const body = await readFile(join(dir, 'docs', `${d.id}.md`), 'utf8');
+        if (body.length > 400_000) throw new Error('文档超过大小限制');
+        return withBody({ ...d, body, revision: '' }, body);
+      }),
+    );
+    output.push({ ...data, documents, conversations: [] });
+  }
+  return output;
+}
+type Device = Record<string, Conversation[]>;
+export class Store {
+  readonly dataRoot: string;
+  readonly deviceFile: string;
+  readonly journal: string;
+  projects: Project[] = [];
+  private queue: Promise<unknown> = Promise.resolve();
+  constructor(readonly root: string) {
+    this.dataRoot = join(root, 'workspace');
+    this.deviceFile = join(root, 'device.json');
+    this.journal = join(root, 'pending.json');
+  }
+  exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    const job = this.queue.then(fn);
+    this.queue = job.catch(() => {});
+    return job;
+  }
+  async init(demos: boolean) {
+    await mkdir(join(this.dataRoot, 'projects'), {
+      recursive: true,
+      mode: 0o700,
+    });
+    if (await exists(this.journal)) {
+      const pending = await readJson<Project>(this.journal);
+      safeMetadata(envelope(pending), ident(pending.id));
+      await this.writeProject(pending);
+      await unlink(this.journal);
+    }
+    await this.reload();
+    if (
+      demos &&
+      this.projects.length === 0 &&
+      !(await exists(this.deviceFile))
+    ) {
+      for (const p of demoProjects()) await this.save(p);
+    }
+  }
+  private async device(): Promise<Device> {
+    return (await exists(this.deviceFile))
+      ? readJson<Device>(this.deviceFile)
+      : {};
+  }
+  async reload() {
+    const [projects, device] = await Promise.all([
+      readProjects(this.dataRoot),
+      this.device(),
+    ]);
+    this.projects = projects.map((p) => ({
+      ...p,
+      conversations: (device[p.id] ?? []).map((c) =>
+        c.status === 'running' ? { ...c, status: 'failed' } : c,
+      ),
+    }));
+  }
+  get(key: string): Project {
+    const project = this.projects.find((p) => p.id === key);
+    if (!project) throw new Error('未找到项目');
+    return project;
+  }
+  async saveDevice(p: Project) {
+    const device = await this.device();
+    device[p.id] = p.conversations;
+    await atomic(this.deviceFile, json(device));
+    this.replace(p);
+  }
+  async save(p: Project) {
+    if (await exists(this.journal))
+      throw new Error('上次写入未完成，请重启工作台恢复');
+    const updated = {
+      ...p,
+      documents: p.documents.map((d) => withBody(d, d.body)),
+    };
+    safeMetadata(envelope(updated), ident(updated.id));
+    await atomic(this.journal, json(updated));
+    await this.writeProject(updated);
+    await unlink(this.journal);
+    this.replace(updated);
+  }
+  private replace(p: Project) {
+    const i = this.projects.findIndex((x) => x.id === p.id);
+    this.projects =
+      i < 0
+        ? [...this.projects, p]
+        : this.projects.map((x, k) => (k === i ? p : x));
+  }
+  private async writeProject(p: Project) {
+    const dir = join(this.dataRoot, 'projects', ident(p.id));
+    await mkdir(join(dir, 'docs'), { recursive: true, mode: 0o700 });
+    for (const doc of p.documents) {
+      const path = join(dir, 'docs', `${ident(doc.id)}.md`);
+      if (!(await exists(path)) || (await readFile(path, 'utf8')) !== doc.body)
+        await atomic(path, doc.body);
+    }
+    const path = join(dir, 'project.json');
+    const metadata = json(envelope(p));
+    if (!(await exists(path)) || (await readFile(path, 'utf8')) !== metadata)
+      await atomic(path, metadata);
+    const device = await this.device();
+    device[p.id] = p.conversations;
+    await atomic(this.deviceFile, json(device));
+  }
+  async asset(
+    projectId: string,
+    name: string,
+    bytes?: Buffer,
+  ): Promise<Buffer> {
+    if (!safeAsset(name) || basename(name) !== name)
+      throw new Error('附件路径无效');
+    const dir = join(this.dataRoot, 'projects', ident(projectId), 'assets');
+    const path = join(dir, name);
+    if (bytes) {
+      await mkdir(dir, { recursive: true, mode: 0o700 });
+      await atomic(path, bytes);
+      return bytes;
+    }
+    return readFile(path);
+  }
+}
