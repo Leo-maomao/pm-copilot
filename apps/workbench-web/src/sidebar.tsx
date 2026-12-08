@@ -146,7 +146,6 @@ export function Sidebar({
           <>
             <SidebarSection
               title="项目资料"
-              className="side-section--materials"
               actions={
                 <>
                   <IconButton label="导入项目资料" onClick={onImport}>
@@ -271,16 +270,14 @@ function SidebarSection({
   label = title,
   actions,
   children,
-  className = '',
 }: {
   title: string;
   label?: string;
   actions: ReactNode;
   children: ReactNode;
-  className?: string;
 }) {
   return (
-    <section className={`side-section ${className}`} aria-label={label}>
+    <section className="side-section" aria-label={label}>
       <div className="side-heading">
         <h2>{title}</h2>
         <div className="icon-row">{actions}</div>

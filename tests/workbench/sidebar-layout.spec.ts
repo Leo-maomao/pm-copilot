@@ -1,6 +1,40 @@
 import { expect, test } from '@playwright/test';
 
-test('项目、资料、会话各自滚动，标题和连接设置保持可见', async ({ page }) => {
+test('侧栏内容放得下时不产生滚动', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.route('**/api/workspace', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const project = data.projects[0];
+    project.conversations.push(
+      ...Array.from({ length: 5 }, (_, index) => ({
+        ...project.conversations[0],
+        id: `extra-chat-${index}`,
+        title: `新会话 ${index + 1}`,
+      })),
+    );
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto('/');
+  const sidebar = page.getByRole('complementary', { name: '项目与资料' });
+  const scroll = sidebar.locator('.sidebar-sections');
+  const lastChat = sidebar.getByRole('button', {
+    name: '新会话 5',
+    exact: true,
+  });
+
+  await expect(lastChat).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      scroll.evaluate((node) => node.scrollHeight - node.clientHeight),
+    )
+    .toBe(0);
+  await expect(
+    sidebar.getByRole('button', { name: '连接设置' }),
+  ).toBeInViewport({ ratio: 1 });
+});
+
+test('项目、资料和会话共用滚动区域，连接设置固定在底部', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 620 });
   await page.route('**/api/workspace', async (route) => {
     const response = await route.fetch();
@@ -32,35 +66,60 @@ test('项目、资料、会话各自滚动，标题和连接设置保持可见',
   });
   await page.goto('/');
   const sidebar = page.getByRole('complementary', { name: '项目与资料' });
-  const sections = ['项目', '项目资料', '项目会话'].map((name) =>
-    sidebar.getByRole('region', { name, exact: true }),
+  const scroll = sidebar.locator('.sidebar-sections');
+  const lastProject = scroll.getByRole('button', {
+    name: '测试项目 23',
+    exact: true,
+  });
+  const lastDocument = scroll.getByRole('button', {
+    name: '测试资料 23',
+    exact: true,
+  });
+  const firstChat = scroll.getByRole('button', {
+    name: '退款流程改版',
+    exact: true,
+  });
+  const lastChat = scroll.getByRole('button', {
+    name: '测试会话 23',
+    exact: true,
+  });
+  const settings = sidebar.getByRole('button', { name: '连接设置' });
+  await expect(lastProject).toBeAttached();
+  await expect(lastDocument).toBeAttached();
+  await expect(lastChat).not.toBeInViewport();
+  await expect(settings).toBeInViewport({ ratio: 1 });
+  const settingsPosition = await settings.boundingBox();
+
+  const overflowing = () =>
+    sidebar.evaluate((node) =>
+      [node, ...node.querySelectorAll('*')]
+        .filter(
+          (element) =>
+            /^(auto|scroll|overlay)$/.test(
+              getComputedStyle(element).overflowY,
+            ) && element.scrollHeight > element.clientHeight,
+        )
+        .map((element) => element.getAttribute('class')),
+    );
+  await expect.poll(overflowing).toEqual(['sidebar-sections']);
+
+  const sectionsBottom = await scroll.evaluate(
+    (node) => node.getBoundingClientRect().bottom,
   );
-  const lists = sections.map((section) => section.locator('.side-list'));
-  const offsets = () =>
-    Promise.all(lists.map((list) => list.evaluate((node) => node.scrollTop)));
+  const footerTop = await sidebar
+    .locator('.side-footer')
+    .evaluate((node) => node.getBoundingClientRect().top);
+  expect(sectionsBottom).toBeCloseTo(footerTop);
 
-  for (const [index, list] of lists.entries()) {
-    const before = await offsets();
-    expect(await list.evaluate((node) => node.scrollHeight)).toBeGreaterThan(
-      await list.evaluate((node) => node.clientHeight),
-    );
-    await list.hover({ position: { x: 6, y: 8 } });
-    await page.mouse.wheel(0, 100);
-    await expect
-      .poll(async () => (await offsets())[index] as number)
-      .toBeGreaterThan(before[index] as number);
-    const after = await offsets();
-    expect(after.filter((_, i) => i !== index)).toEqual(
-      before.filter((_, i) => i !== index),
-    );
-  }
-
-  for (const section of sections) {
-    await expect(section.getByRole('heading')).toBeInViewport();
-  }
-  await expect(
-    sidebar.getByRole('button', { name: '连接设置' }),
-  ).toBeInViewport();
+  await firstChat.hover({ position: { x: 6, y: 8 } });
+  const scrollTop = () => scroll.evaluate((node) => node.scrollTop);
+  const before = await scrollTop();
+  await page.mouse.wheel(0, 120);
+  await expect.poll(scrollTop).toBeGreaterThan(before);
+  await page.mouse.wheel(0, 1600);
+  await expect(lastChat).toBeInViewport({ ratio: 1 });
+  await expect(settings).toBeInViewport({ ratio: 1 });
+  expect(await settings.boundingBox()).toEqual(settingsPosition);
 });
 
 test('侧栏只在鼠标悬停或键盘聚焦时显示行操作', async ({ page }) => {

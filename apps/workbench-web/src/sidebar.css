@@ -11,31 +11,20 @@
 .sidebar-sections {
   flex: 1;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px 8px 6px;
-}
-
-.side-section {
-  min-height: 0;
-  max-height: 30%;
-  display: flex;
-  flex-direction: column;
-}
-
-.side-section:only-child,
-.side-section--materials {
-  max-height: none;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #928d89 transparent;
+  padding: 8px 8px 10px;
 }
 
 .side-section + .side-section {
+  margin-block-start: 8px;
   border-top: 1px solid var(--line);
   padding-top: 4px;
 }
 
 .side-heading {
-  flex: none;
   min-height: 29px;
   display: flex;
   align-items: center;
@@ -55,10 +44,6 @@
 }
 
 .side-list {
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
   padding-block: 3px;
 }
 
