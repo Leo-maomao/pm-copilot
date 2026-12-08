@@ -357,6 +357,7 @@ export function DocumentPane({
               <input
                 className="document-title-input"
                 aria-label="文档标题"
+                autoComplete="off"
                 value={draft?.title ?? doc.title}
                 maxLength={180}
                 disabled={Boolean(
@@ -615,6 +616,7 @@ function DocumentEditor({
     <form
       id={id}
       className="doc-editor"
+      autoComplete="off"
       onSubmit={(event) => {
         event.preventDefault();
         onSave();
@@ -664,6 +666,7 @@ function DocumentEditor({
         ref={textarea}
         id={textareaId}
         name="body"
+        autoComplete="off"
         value={draft.body}
         disabled={saving}
         onChange={(event) => onChange({ ...draft, body: event.target.value })}

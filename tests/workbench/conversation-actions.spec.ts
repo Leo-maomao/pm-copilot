@@ -64,7 +64,9 @@ test('无模型时可保留输入，连接与 Git 同步入口按用途收在一
   await page.goto('/');
   await page.getByRole('button', { name: '新建项目' }).click();
   const create = page.getByRole('dialog', { name: '新建项目' });
-  await create.getByLabel('项目名称').fill('交互回归项目');
+  const projectName = create.getByLabel('项目名称');
+  await expect(projectName).toHaveAttribute('autocomplete', 'off');
+  await projectName.fill('交互回归项目');
   await create.getByRole('button', { name: '创建项目' }).click();
   await expect(create).toBeHidden();
   const chat = page.getByRole('region', { name: 'AI 会话' });

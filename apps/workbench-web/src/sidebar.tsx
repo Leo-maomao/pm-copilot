@@ -285,6 +285,7 @@ function ConversationRow({
     return (
       <form
         className="side-chat-edit"
+        autoComplete="off"
         onSubmit={(event) => {
           event.preventDefault();
           void save();
@@ -292,6 +293,7 @@ function ConversationRow({
       >
         <input
           aria-label="会话名称"
+          autoComplete="off"
           ref={input}
           maxLength={150}
           value={title}

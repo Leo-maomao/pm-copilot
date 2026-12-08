@@ -118,6 +118,7 @@ export function WorkspaceDialog({
     content = (
       <form
         className="modal-body form-stack"
+        autoComplete="off"
         onSubmit={(event) =>
           form(event, (data) =>
             onProject({
@@ -131,6 +132,7 @@ export function WorkspaceDialog({
           项目名称
           <input
             name="name"
+            autoComplete="off"
             placeholder="例如：同城运动预约"
             maxLength={100}
             required
@@ -138,7 +140,12 @@ export function WorkspaceDialog({
         </label>
         <label>
           项目链接 <span>可选，每行一个，最多 20 个</span>
-          <textarea name="links" rows={3} placeholder="https://…" />
+          <textarea
+            name="links"
+            autoComplete="off"
+            rows={3}
+            placeholder="https://…"
+          />
         </label>
         <FormEnd
           working={working}

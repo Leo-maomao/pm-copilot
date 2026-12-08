@@ -120,6 +120,11 @@ test('新建文档直接打开，标题和分类可编辑并保存', async ({ pa
   const doc = page.getByRole('region', { name: '文档', exact: true });
   const title = doc.getByRole('textbox', { name: '文档标题' });
   await expect(title).toHaveValue('未命名文档');
+  await expect(title).toHaveAttribute('autocomplete', 'off');
+  await title.focus();
+  expect(
+    await title.evaluate((element) => getComputedStyle(element).outlineStyle),
+  ).toBe('none');
   await title.fill('新的商业化方案');
   await doc.getByRole('combobox', { name: '文件类型' }).click();
   await page.getByRole('option', { name: '产品规划' }).click();

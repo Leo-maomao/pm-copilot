@@ -27,6 +27,11 @@
   color: var(--ink, #222733);
 }
 
+.select-menu > .select-menu-trigger:focus-visible {
+  border-color: var(--focus-ring, #a95037);
+  outline: none;
+}
+
 .select-menu-icon {
   flex: none;
   display: inline-flex;
