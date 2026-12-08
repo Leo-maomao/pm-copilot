@@ -1,0 +1,80 @@
+.document-pane .pane-header {
+  container-type: inline-size;
+}
+
+.doc-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.doc-header-actions .secondary-button,
+.doc-header-actions .primary-button {
+  gap: 5px;
+}
+
+.doc-more-trigger {
+  anchor-name: --doc-actions;
+}
+
+.doc-action-menu:popover-open {
+  position: fixed;
+  position-anchor: --doc-actions;
+  inset: unset;
+  top: anchor(bottom);
+  right: anchor(right);
+  margin: 5px 0;
+  position-try-fallbacks: flip-block;
+  min-width: 166px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--ink);
+  background: var(--panel);
+  box-shadow: var(--menu-shadow);
+}
+
+.doc-action-menu :is(button, a) {
+  width: 100%;
+  padding: 5px 8px;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  text-align: left;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.doc-action-menu :is(button, a):is(:hover, :focus-visible) {
+  background: var(--hover);
+}
+
+.doc-action-menu hr {
+  margin: 4px 4px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.document-article .doc-heading {
+  margin-bottom: 10px;
+}
+
+.doc-reading-status {
+  margin-bottom: 8px;
+}
+
+.document-article > .inline-error {
+  margin-bottom: 8px;
+}
+
+@container (max-width: 360px) {
+  .document-pane .pane-title :is(.path-divider, .pane-breadcrumb) {
+    display: none;
+  }
+  .doc-header-actions :is(.primary-button, .secondary-button) svg {
+    display: none;
+  }
+}

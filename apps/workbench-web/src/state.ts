@@ -1,6 +1,7 @@
 import type { Workspace } from '@pm-copilot/workbench-domain';
 
 export type Panel = 'files' | 'document' | 'chat' | 'prototype';
+const workPanels = ['document', 'chat', 'prototype'] as const;
 
 export interface ProjectView {
   documentId?: string | undefined;
@@ -19,6 +20,13 @@ export interface Layout {
   right: number;
   docPercent: number;
   hidden: Partial<Record<Panel, boolean>>;
+}
+
+export function canCollapsePanel(layout: Layout, panel: Panel): boolean {
+  return (
+    panel === 'files' ||
+    workPanels.some((item) => item !== panel && !layout.hidden[item])
+  );
 }
 
 export interface Preferences {
@@ -42,7 +50,19 @@ export function loadPreferences(): Preferences {
     const stored = JSON.parse(
       localStorage.getItem(storageKey) ?? 'null',
     ) as Preferences | null;
-    if (stored?.projects && stored.layout?.hidden) return stored;
+    if (stored?.projects && stored.layout?.hidden) {
+      if (workPanels.every((panel) => stored.layout.hidden[panel])) {
+        // Older versions could save a workspace with only its navigation open.
+        return {
+          ...stored,
+          layout: {
+            ...stored.layout,
+            hidden: { files: stored.layout.hidden.files ?? false },
+          },
+        };
+      }
+      return stored;
+    }
   } catch {
     // Restricted storage must not prevent the workspace from opening.
   }
@@ -61,8 +81,11 @@ export function getProjectView(
   preferences: Preferences,
   projectId?: string | undefined,
 ) {
-  if (!projectId) return emptyView;
-  return preferences.projects[projectId] ?? emptyView;
+  const view = projectId ? preferences.projects[projectId] : undefined;
+  if (!view) return emptyView;
+  return view.folderVisibility
+    ? view
+    : { ...view, folderVisibility: emptyView.folderVisibility };
 }
 
 export function showError(error: unknown) {

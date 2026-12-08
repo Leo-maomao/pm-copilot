@@ -123,7 +123,9 @@ test('文档、会话和原型独立切换，恢复本地选择和布局', async
   await expect(document).toBeHidden();
 });
 
-test('面板折叠后从常驻布局栏恢复，并保留未保存正文', async ({ page }) => {
+test('折叠时保留至少一个工作面板，恢复面板不丢弃未保存的正文', async ({
+  page,
+}) => {
   await page.goto('/');
   const layout = page.getByRole('group', { name: '面板布局' });
   const doc = documentArea(page);
@@ -132,10 +134,19 @@ test('面板折叠后从常驻布局栏恢复，并保留未保存正文', async
   await draft.fill('保留未保存的内容');
 
   await doc.getByRole('button', { name: '折叠文档栏' }).click();
+  await expect(layout.getByRole('button', { name: '文档' })).toBeFocused();
   await chatArea(page).getByRole('button', { name: '折叠会话栏' }).click();
-  await prototypeArea(page).getByRole('button', { name: '折叠原型栏' }).click();
-  await expect(layout.getByRole('button', { name: '项目' })).toBeDisabled();
-  for (const name of ['文档', '会话', '原型']) {
+  const prototypeControl = layout.getByRole('button', { name: '原型' });
+  const filesControl = layout.getByRole('button', { name: '项目' });
+  await expect(prototypeControl).toHaveAttribute('aria-pressed', 'true');
+  await expect(prototypeControl).toBeDisabled();
+  await expect(
+    prototypeArea(page).getByRole('button', { name: '折叠原型栏' }),
+  ).toBeDisabled();
+  await filesControl.click();
+  await expect(prototypeArea(page)).toBeVisible();
+  await filesControl.click();
+  for (const name of ['文档', '会话']) {
     const control = layout.getByRole('button', { name, exact: true });
     await expect(control).toHaveAttribute('aria-pressed', 'false');
     await control.click();
@@ -148,16 +159,66 @@ test('面板折叠后从常驻布局栏恢复，并保留未保存正文', async
   await expect(draft).toBeVisible();
   await expect(chatArea(page)).toBeVisible();
 
-  await layout.getByRole('button', { name: '项目' }).click();
+  await filesControl.click();
   await page.reload();
-  await expect(layout.getByRole('button', { name: '项目' })).toHaveAttribute(
-    'aria-pressed',
-    'false',
-  );
-  await layout.getByRole('button', { name: '项目' }).click();
+  await expect(filesControl).toHaveAttribute('aria-pressed', 'false');
+  await filesControl.click();
   await expect(
     page.getByRole('complementary', { name: '项目与资料' }),
   ).toBeVisible();
+});
+
+test('旧版仅打开项目栏的布局自动恢复，保留项目内的选中项', async ({ page }) => {
+  await page.setViewportSize({ width: 1916, height: 839 });
+  await page.addInitScript(() => {
+    const key = 'pm-copilot.workbench.view.v1';
+    if (localStorage.getItem(key) !== null) return;
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        lastProjectId: 'shop',
+        layout: {
+          left: 258,
+          right: 490,
+          docPercent: 56,
+          hidden: { files: false, document: true, chat: true, prototype: true },
+        },
+        projects: {
+          shop: {
+            documentId: 'shop-business',
+            conversationId: 'shop-review',
+          },
+        },
+      }),
+    );
+  });
+  await page.goto('/');
+  const docTitle = documentArea(page).getByRole('heading', {
+    name: '会员商业化方案',
+  });
+  await expect(docTitle).toBeVisible();
+  await expect(
+    chatArea(page).getByRole('heading', { name: '产品规划与评审' }),
+  ).toBeVisible();
+  await expect(prototypeArea(page)).toBeVisible();
+  const sidebar = page.getByRole('complementary', { name: '项目与资料' });
+  await expect(sidebar).toBeVisible();
+  await expect(
+    sidebar.getByRole('button', { name: '会员商业化方案' }),
+  ).toHaveAttribute('aria-current', 'true');
+  expect((await sidebar.boundingBox())?.width).toBeLessThan(400);
+  await expect(
+    page.getByRole('separator', { name: '调整项目栏宽度' }),
+  ).toHaveAttribute('aria-valuenow', '258');
+  await expect(page.getByRole('banner').getByText('样例')).toHaveCount(0);
+  await expect(chatArea(page).getByText('演示', { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(
+    chatArea(page).getByRole('button', { name: /未连接模型/ }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(docTitle).toBeVisible();
 });
 
 test('非 Web 设备整屏缩放，分辨率是真实视口并能恢复', async ({ page }) => {
@@ -322,7 +383,7 @@ test('全新项目：先确认方案，再生成原型与一份带截图的需�
     doc.getByRole('heading', { name: '摄影预约 · 首版' }),
   ).toBeVisible();
   await expect(doc.getByRole('img', { name: '原型演示' })).toBeVisible();
-  await doc.getByRole('button', { name: '发布', exact: true }).click();
+  await doc.getByRole('button', { name: '发布预览', exact: true }).click();
   const publication = page.getByRole('dialog', { name: '发布到飞书' });
   await expect(publication.getByText('飞书未连接，仅预览')).toBeVisible();
   await publication.getByLabel('本次业务变化').fill('已约满时可以返回重选');

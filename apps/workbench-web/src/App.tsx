@@ -3,12 +3,12 @@ import {
   AppWindow,
   ArrowLeft,
   Check,
-  CloudUpload,
   FileText,
   FolderOpen,
   Layers3,
   MessageSquare,
   RefreshCw,
+  Settings2,
   X,
 } from 'lucide-react';
 import {
@@ -28,6 +28,7 @@ import {
   apiConversation,
   apiDocument,
   apiProject,
+  canCollapsePanel,
   getProjectView,
   type Layout,
   loadPreferences,
@@ -55,6 +56,7 @@ const panelIcons = {
   prototype: AppWindow,
 };
 const panels = Object.keys(panelNames) as Panel[];
+const minRailWidth = 176;
 
 export function App() {
   const [workspace, setWorkspace] = useState<Workspace>();
@@ -69,6 +71,7 @@ export function App() {
         'document'),
   );
   const [dialog, setDialog] = useState<DialogMode | null>(null);
+  const [composerFocus, setComposerFocus] = useState(0);
   const [jump, setJump] = useState<Jump>();
   const [drafts, setDrafts] = useState<Record<string, ChatInput>>({});
   const [sendErrors, setSendErrors] = useState<Record<string, string>>({});
@@ -76,6 +79,11 @@ export function App() {
   const [viewport, setViewport] = useState(() => window.innerWidth);
   const latestRequest = useRef(0);
   const mutations = useRef(0);
+  const projectSelection = useRef<string | undefined>(undefined);
+  const creatingConversation = useRef(new Set<string>());
+  const layoutControls = useRef<
+    Partial<Record<Panel, HTMLButtonElement | null>>
+  >({});
   const [positions] = useState(loadReadPositions);
 
   const project =
@@ -104,9 +112,10 @@ export function App() {
   const connections = workspace?.connections ?? disabledConnections;
   const demo = Boolean(project && isDemo(project));
   const layout = preferences.layout;
+  const leftMax = Math.max(minRailWidth, Math.min(350, viewport - 670));
   const left = layout.hidden.files
     ? 0
-    : Math.max(176, Math.min(layout.left, viewport - 670));
+    : Math.max(minRailWidth, Math.min(layout.left, leftMax));
   const rightMax = Math.max(296, Math.min(1100, viewport - left - 376));
   const right = layout.hidden.prototype
     ? 0
@@ -203,17 +212,26 @@ export function App() {
 
   function showPanel(panel: Panel) {
     setMobilePanel(panel);
-    if (layout.hidden[panel])
-      changeLayout({ hidden: { ...layout.hidden, [panel]: false } });
-    if (focus && focus !== panel) setFocus(null);
+    setPreferences((previous) =>
+      previous.layout.hidden[panel]
+        ? {
+            ...previous,
+            layout: {
+              ...previous.layout,
+              hidden: { ...previous.layout.hidden, [panel]: false },
+            },
+          }
+        : previous,
+    );
+    setFocus((previous) => (previous === panel ? previous : null));
   }
 
-  function collapse(panel: Panel) {
+  function collapse(panel: Panel, fromPane = false) {
     const hidden = !layout.hidden[panel];
-    if (hidden && panels.every((item) => item === panel || layout.hidden[item]))
-      return;
+    if (hidden && !canCollapsePanel(layout, panel)) return;
     changeLayout({ hidden: { ...layout.hidden, [panel]: hidden } });
     if (focus === panel) setFocus(null);
+    if (fromPane && !mobile) layoutControls.current[panel]?.focus();
     if (mobile && mobilePanel === panel) {
       setMobilePanel(
         panels.find((item) => item !== panel && !layout.hidden[item]) ??
@@ -241,6 +259,7 @@ export function App() {
   }
 
   function openProject(id: string) {
+    projectSelection.current = id;
     setPreferences((previous) => ({ ...previous, lastProjectId: id }));
     setJump(undefined);
   }
@@ -279,41 +298,79 @@ export function App() {
     setSendErrors((previous) => ({ ...previous, [chatKey]: '' }));
     let destination = chat?.id;
     try {
-      if (!destination)
+      if (!destination) {
         destination = (await newConversation(projectId, undefined, project))
           ?.id;
+        if (destination) {
+          const createdKey = destination;
+          setSending((previous) => ({ ...previous, [createdKey]: true }));
+        }
+      }
       if (!destination) throw new Error('无法创建会话。');
       await mutate(`${apiConversation(projectId, destination)}/messages`, {
         ...input,
         text,
       });
-      setDrafts((previous) => ({
-        ...previous,
-        [chatKey]: emptyInput,
-        ...(destination ? { [destination]: emptyInput } : {}),
-      }));
+      const deliveredKey = destination;
+      setDrafts((previous) => {
+        if (previous[chatKey] !== input) return previous;
+        if (chatKey !== deliveredKey && previous[deliveredKey])
+          return { ...previous, [chatKey]: emptyInput };
+        return {
+          ...previous,
+          [chatKey]: emptyInput,
+          [deliveredKey]: emptyInput,
+        };
+      });
     } catch (error) {
       const failedKey = destination ?? chatKey;
-      setDrafts((previous) => ({ ...previous, [failedKey]: input }));
+      setDrafts((previous) =>
+        previous[failedKey] ? previous : { ...previous, [failedKey]: input },
+      );
       setSendErrors((previous) => ({
         ...previous,
         [failedKey]: showError(error),
       }));
     } finally {
-      setSending((previous) => ({ ...previous, [chatKey]: false }));
+      const finishedKey = destination ?? chatKey;
+      setSending((previous) => ({
+        ...previous,
+        [chatKey]: false,
+        [finishedKey]: false,
+      }));
     }
   }
 
-  function createConversation(documentId?: string | undefined) {
-    void newConversation(projectId, documentId).then(
-      () => showPanel('chat'),
-      (error) => setNotice(showError(error)),
-    );
+  async function createConversation(
+    documentId?: string | undefined,
+    text?: string,
+  ) {
+    if (!projectId || creatingConversation.current.has(projectId)) return;
+    creatingConversation.current.add(projectId);
+    projectSelection.current = projectId;
+    try {
+      const created = await newConversation(projectId, documentId);
+      if (!created) return;
+      if (text)
+        setDrafts((previous) => ({
+          ...previous,
+          [created.id]: { text, documentId },
+        }));
+      if (projectSelection.current === projectId) {
+        showPanel('chat');
+        setComposerFocus((previous) => previous + 1);
+      }
+    } catch (error) {
+      setNotice(showError(error));
+    } finally {
+      creatingConversation.current.delete(projectId);
+    }
   }
 
   function reference(update: Partial<ChatInput>) {
     setInput(update);
-    if (!mobile && !visible('chat')) showPanel('chat');
+    if (mobile || !visible('chat')) showPanel('chat');
+    setComposerFocus((previous) => previous + 1);
   }
 
   const columnStyle = {
@@ -325,74 +382,75 @@ export function App() {
   const visible = (panel: Panel) =>
     !layout.hidden[panel] && (!focus || focus === panel);
   const centerVisible = visible('document') || visible('chat');
-  const visibleCount = panels.filter(visible).length;
-  const title = project && (
-    <>
-      <span className="header-divider" />
-      <span className="active-project" title={project.description}>
-        {project.name}
-      </span>
-      {demo && <span className="sample-label">样例</span>}
-    </>
-  );
   return (
-    <div className="app">
-      <header className="app-header">
-        <div className="app-identity">
-          <div className="brand-mark">
-            <Layers3 size={18} strokeWidth={2.25} />
+    <div className="app" style={columnStyle}>
+      <header
+        className="app-header"
+        data-rail={Boolean(workspace) && visible('files')}
+      >
+        {(!workspace || visible('files') || mobile) && (
+          <div className="app-identity">
+            <Layers3 size={20} strokeWidth={1.8} aria-hidden="true" />
+            <span className="brand-text">产品工作台</span>
           </div>
-          <span className="brand-text">产品工作台</span>
-          {title}
-        </div>
-        {!mobile && workspace && (
-          <fieldset className="view-switcher">
-            <legend className="sr-only">面板布局</legend>
-            {panels.map((panel) => {
-              const PanelIcon = panelIcons[panel];
-              const open = visible(panel);
-              const last = !focus && visibleCount === 1;
-              return (
-                <button
-                  aria-controls={`panel-${panel}`}
-                  aria-pressed={open}
-                  className="view-toggle"
-                  disabled={open && last}
-                  key={panel}
-                  onClick={() => {
-                    if (focus) setFocus(null);
-                    if (!open) showPanel(panel);
-                    else if (!focus) collapse(panel);
-                  }}
-                  type="button"
-                >
-                  <PanelIcon size={14} aria-hidden="true" />
-                  {panelNames[panel]}
-                </button>
-              );
-            })}
-          </fieldset>
         )}
-        <div className="header-controls">
-          {focus && (
-            <button
-              type="button"
-              className="secondary-button exit-focus"
-              onClick={() => setFocus(null)}
-            >
-              <ArrowLeft size={13} />
-              退出聚焦
-            </button>
+        <div className="header-stage">
+          {project && <span className="active-project">{project.name}</span>}
+          {!mobile && workspace && (
+            <fieldset className="view-switcher">
+              <legend className="sr-only">面板布局</legend>
+              {panels.map((panel) => {
+                const open = visible(panel);
+                return (
+                  <button
+                    aria-controls={`panel-${panel}`}
+                    aria-pressed={open}
+                    className="view-toggle"
+                    disabled={
+                      open && !focus && !canCollapsePanel(layout, panel)
+                    }
+                    title={
+                      focus
+                        ? `返回工作区并显示${panelNames[panel]}`
+                        : `${open ? '收起' : '展开'}${panelNames[panel]}`
+                    }
+                    key={panel}
+                    ref={(control) => {
+                      layoutControls.current[panel] = control;
+                    }}
+                    onClick={() => {
+                      if (focus) setFocus(null);
+                      if (focus || !open) showPanel(panel);
+                      else collapse(panel);
+                    }}
+                    type="button"
+                  >
+                    {panelNames[panel]}
+                  </button>
+                );
+              })}
+            </fieldset>
           )}
-          <button
-            type="button"
-            className="secondary-button header-sync"
-            aria-label="同步资料"
-            onClick={() => setDialog('sync')}
-          >
-            <CloudUpload size={15} />
-            <span>同步资料</span>
-          </button>
+          <div className="header-controls">
+            {focus && (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setFocus(null)}
+              >
+                <ArrowLeft size={14} />
+                退出聚焦
+              </button>
+            )}
+            {(!visible('files') || mobile) && (
+              <IconButton
+                label="连接设置"
+                onClick={() => setDialog('settings')}
+              >
+                <Settings2 size={16} />
+              </IconButton>
+            )}
+          </div>
         </div>
       </header>
       {mobile && (
@@ -428,8 +486,7 @@ export function App() {
       )}
       {workspace ? (
         <main
-          className={`workspace ${visibleCount === 1 ? 'workspace--single' : ''}`}
-          style={columnStyle}
+          className="workspace"
           data-mobile-panel={focus ?? mobilePanel}
           data-files={visible('files')}
           data-center={centerVisible}
@@ -463,32 +520,40 @@ export function App() {
             onImport={() => setDialog('import')}
             onSettings={() => setDialog('settings')}
           />
-          {visible('files') && !mobile && centerVisible && (
-            <Divider
-              label="调整项目栏宽度"
-              primary="panel-files"
-              orientation="vertical"
-              value={left}
-              min={176}
-              max={Math.max(176, Math.min(350, viewport - 670))}
-              onChange={(value) => changeLayout({ left: value })}
-            />
-          )}
+          {visible('files') &&
+            !mobile &&
+            (centerVisible || visible('prototype')) && (
+              <Divider
+                label="调整项目栏宽度"
+                primary="panel-files"
+                orientation="vertical"
+                value={left}
+                min={minRailWidth}
+                max={leftMax}
+                onChange={(value) => changeLayout({ left: value })}
+              />
+            )}
           <div className="workspace-center">
             <DocumentPane
               doc={doc}
               projectId={projectId}
               enabled={Boolean(projectId)}
               focused={focus === 'document'}
+              feishuConnected={connections.feishu}
               jump={jump}
               readPositions={positions}
               onReadPosition={() => saveReadPositions(positions)}
-              onCollapse={() => collapse('document')}
+              onCollapse={
+                canCollapsePanel(layout, 'document')
+                  ? () => collapse('document', true)
+                  : undefined
+              }
               onFocus={() => setFocus(focus === 'document' ? null : 'document')}
               onNewDocument={() => setDialog('document')}
               onReference={() => reference({ documentId: doc?.id })}
               onNewConversation={() => createConversation(doc?.id)}
               onPublish={() => setDialog('publish')}
+              onReviewComments={() => setDialog('comments')}
               onRefresh={
                 connections.feishu && (doc?.source || doc?.publication)
                   ? async () => {
@@ -535,17 +600,14 @@ export function App() {
               active={Boolean(projectId)}
               documents={project?.documents ?? []}
               input={input}
+              focusRequest={composerFocus}
               focused={focus === 'chat'}
               status={
                 connections.agent ? 'connected' : demo ? 'demo' : 'unavailable'
               }
+              onSettings={() => setDialog('settings')}
               error={sendErrors[chatKey]}
               sending={Boolean(sending[chatKey])}
-              starter={
-                !connections.agent && demo
-                  ? getStarters(project, chat)
-                  : undefined
-              }
               onInput={setInput}
               onSend={() => void sendMessage()}
               onStop={() => {
@@ -555,8 +617,16 @@ export function App() {
                     {},
                   ).catch((error) => setNotice(showError(error)));
               }}
-              onNew={() => createConversation()}
-              onCollapse={() => collapse('chat')}
+              onNew={
+                !visible('files') || mobile
+                  ? () => createConversation()
+                  : undefined
+              }
+              onCollapse={
+                canCollapsePanel(layout, 'chat')
+                  ? () => collapse('chat', true)
+                  : undefined
+              }
               onFocus={() => setFocus(focus === 'chat' ? null : 'chat')}
               onJump={(id, section) => openDocument(id, section, true)}
               onError={(error) =>
@@ -567,27 +637,29 @@ export function App() {
               }
             />
           </div>
-          {visible('prototype') &&
-            !mobile &&
-            (centerVisible || visible('files')) && (
-              <Divider
-                label="调整原型栏宽度"
-                primary="panel-prototype"
-                orientation="vertical"
-                value={right}
-                min={296}
-                max={rightMax}
-                multiplier={-1}
-                onChange={(value) => changeLayout({ right: value })}
-              />
-            )}
+          {visible('prototype') && !mobile && centerVisible && (
+            <Divider
+              label="调整原型栏宽度"
+              primary="panel-prototype"
+              orientation="vertical"
+              value={right}
+              min={296}
+              max={rightMax}
+              multiplier={-1}
+              onChange={(value) => changeLayout({ right: value })}
+            />
+          )}
           <PrototypePane
             key={projectId}
             project={project}
             view={view}
             focused={focus === 'prototype'}
             onView={changeView}
-            onCollapse={() => collapse('prototype')}
+            onCollapse={
+              canCollapsePanel(layout, 'prototype')
+                ? () => collapse('prototype', true)
+                : undefined
+            }
             onFocus={() => setFocus(focus === 'prototype' ? null : 'prototype')}
             onReference={(prototypeRef) => reference({ prototypeRef })}
           />
@@ -613,7 +685,11 @@ export function App() {
       )}
       {dialog && (
         <WorkspaceDialog
-          key={dialog}
+          key={
+            dialog === 'publish' || dialog === 'comments'
+              ? `${dialog}:${projectId ?? ''}:${docId ?? ''}`
+              : dialog
+          }
           mode={dialog}
           project={project}
           doc={doc}
@@ -684,12 +760,12 @@ export function App() {
           }}
           onUseFeedback={(feedback) => {
             setDialog(null);
-            setInput({
-              text: `请核对以下飞书评审意见，说明是规则待定、正文漏写还是新建议。先给处理建议，不修改文档。\n\n${feedback}`,
-              documentId: doc?.id,
-            });
-            showPanel('chat');
+            void createConversation(
+              doc?.id,
+              `请核对以下飞书评审意见，区分规则待定、正文漏写和新建议。先给建议，不修改文档。\n\n${feedback}`,
+            );
           }}
+          onOpenSync={() => setDialog('sync')}
           onSync={async () => {
             const result = await mutate('/api/sync', {});
             setNotice(result.notice ?? '设计资料已同步');
@@ -702,25 +778,4 @@ export function App() {
 
 function isDemo(project: Project) {
   return project.id === 'shop' || project.id === 'booking';
-}
-
-function getStarters(
-  project?: Project | undefined,
-  chat?: Project['conversations'][number],
-) {
-  if (!project) return [];
-  const messages =
-    chat?.messages
-      .filter((item) => item.role === 'user')
-      .map((item) => item.text)
-      .join(' ') ?? '';
-  if (/预约|booking|appointment/.test(project.name + project.id)) {
-    if (!/规划/.test(messages)) return ['规划摄影预约 MVP'];
-    if (!/确认方案/.test(messages)) return ['确认方案'];
-    return ['把预约流程整理成需求。'];
-  }
-  if (!/还原|现状/.test(messages)) return ['先还原订单现状'];
-  if (!/确认现状/.test(messages)) return ['确认现状'];
-  if (!/退款/.test(messages)) return ['增加退款流程'];
-  return ['把退款流程整理成需求。'];
 }

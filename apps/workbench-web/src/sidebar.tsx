@@ -1,32 +1,21 @@
 import { categories, type Project } from '@pm-copilot/workbench-domain';
 import {
   ArrowUpRight,
-  BookOpenText,
   ChevronDown,
   ChevronRight,
   CircleDot,
   FileText,
   Folder,
+  FolderInput,
   GitBranch,
-  LayoutGrid,
   Link,
   MessageSquare,
   Plus,
   Settings2,
-  ShoppingBag,
+  SquarePen,
 } from 'lucide-react';
 import { IconButton } from './controls';
 import type { ProjectView } from './state';
-
-export function ProjectMark({ index }: { index: number }) {
-  const Mark =
-    index === 0 ? ShoppingBag : index === 1 ? BookOpenText : LayoutGrid;
-  return (
-    <span className={`project-mark project-mark--${index % 3}`}>
-      <Mark size={14} />
-    </span>
-  );
-}
 
 interface SidebarProps {
   projects: Project[];
@@ -84,6 +73,16 @@ export function Sidebar({
   return (
     <aside className="sidebar" id="panel-files" aria-label="项目与资料">
       <div className="sidebar-scroll">
+        {project && (
+          <button
+            type="button"
+            className="tree-row sidebar-new"
+            onClick={onNewConversation}
+          >
+            <SquarePen size={16} />
+            新建会话
+          </button>
+        )}
         <div className="side-heading">
           <h2>项目</h2>
           <IconButton label="新建项目" onClick={onNewProject}>
@@ -91,7 +90,7 @@ export function Sidebar({
           </IconButton>
         </div>
         <div className="side-projects">
-          {projects.map((item, index) => (
+          {projects.map((item) => (
             <button
               type="button"
               key={item.id}
@@ -99,7 +98,7 @@ export function Sidebar({
               aria-current={item.id === project?.id ? 'true' : undefined}
               onClick={() => onProject(item.id)}
             >
-              <ProjectMark index={index} />
+              <Folder size={16} aria-hidden="true" />
               <span className="side-project-name">{item.name}</span>
               {item.conversations.some((chat) => chat.status === 'waiting') && (
                 <CircleDot
@@ -125,7 +124,7 @@ export function Sidebar({
                 <h2>项目资料</h2>
                 <div className="icon-row">
                   <IconButton label="导入项目资料" onClick={onImport}>
-                    <Link size={14} />
+                    <FolderInput size={15} aria-hidden="true" />
                   </IconButton>
                   <IconButton label="新建文档" onClick={onNewDocument}>
                     <Plus size={16} />
@@ -191,9 +190,6 @@ export function Sidebar({
             <section className="side-group" aria-label="项目会话">
               <div className="side-heading">
                 <h2>会话</h2>
-                <IconButton label="新建项目会话" onClick={onNewConversation}>
-                  <Plus size={16} />
-                </IconButton>
               </div>
               <div className="side-chats">
                 {project.conversations.map((chat) => (

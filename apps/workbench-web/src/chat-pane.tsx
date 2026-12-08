@@ -11,7 +11,6 @@ import {
   Minimize2,
   PanelBottomClose,
   Paperclip,
-  Sparkles,
   Square,
   SquarePen,
   X,
@@ -34,16 +33,17 @@ interface ChatPaneProps {
   active: boolean;
   documents: Doc[];
   input: ChatInput;
+  focusRequest: number;
   focused: boolean;
   status: 'demo' | 'connected' | 'unavailable';
   sending: boolean;
   error?: string | undefined;
-  starter?: string[] | undefined;
   onInput: (value: Partial<ChatInput>) => void;
   onSend: () => void;
   onStop: () => void;
-  onNew: () => void;
-  onCollapse: () => void;
+  onNew?: (() => void) | undefined;
+  onSettings: () => void;
+  onCollapse?: (() => void) | undefined;
   onFocus: () => void;
   onJump: (documentId: string, section?: string | undefined) => void;
   onError: (message: string) => void;
@@ -54,15 +54,16 @@ export function ChatPane({
   active,
   documents,
   input,
+  focusRequest,
   focused,
   status,
   sending,
   error,
-  starter,
   onInput,
   onSend,
   onStop,
   onNew,
+  onSettings,
   onCollapse,
   onFocus,
   onJump,
@@ -75,12 +76,19 @@ export function ChatPane({
   }>({ chatId: undefined, lastMessage: undefined });
   const fileInput = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const lastFocusRequest = useRef(focusRequest);
   const lastMessage = chat?.messages.at(-1)?.id;
   const busy = chat?.status === 'running';
   const referenced = documents.find((doc) => doc.id === input.documentId);
   const attachedDoc = documents.find((doc) => doc.id === chat?.documentId);
   const chatId = chat?.id;
-  const canSend = Boolean(input.text.trim()) && !sending;
+  const canSend =
+    status !== 'unavailable' && Boolean(input.text.trim()) && !sending;
+  useLayoutEffect(() => {
+    if (lastFocusRequest.current === focusRequest) return;
+    lastFocusRequest.current = focusRequest;
+    inputRef.current?.focus();
+  }, [focusRequest]);
   useLayoutEffect(() => {
     const area = messages.current;
     if (!area) return;
@@ -125,16 +133,23 @@ export function ChatPane({
           )}
         </div>
         <div className="icon-row">
-          <IconButton label="新建会话" disabled={!active} onClick={onNew}>
-            <SquarePen size={15} />
-          </IconButton>
+          {onNew && (
+            <IconButton label="新建会话" disabled={!active} onClick={onNew}>
+              <SquarePen size={15} />
+            </IconButton>
+          )}
           <IconButton
             label={focused ? '退出会话聚焦' : '聚焦会话'}
             onClick={onFocus}
+            aria-pressed={focused}
           >
             {focused ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
           </IconButton>
-          <IconButton label="折叠会话栏" onClick={onCollapse}>
+          <IconButton
+            label="折叠会话栏"
+            onClick={onCollapse}
+            disabled={!onCollapse}
+          >
             <PanelBottomClose size={16} />
           </IconButton>
         </div>
@@ -147,11 +162,6 @@ export function ChatPane({
               key={message.id}
               aria-label={message.role === 'user' ? '你' : 'AI 助手'}
             >
-              {message.role === 'assistant' && (
-                <span className="chat-assistant-mark" aria-hidden="true">
-                  <Sparkles size={15} strokeWidth={1.8} />
-                </span>
-              )}
               <div className="chat-message-body">
                 <Markdown text={message.text} />
                 {message.links?.map((link) => (
@@ -169,23 +179,6 @@ export function ChatPane({
               </div>
             </article>
           ))}
-          {active && !busy && starter && starter.length > 0 && (
-            <div className="chat-suggestions">
-              {starter.map((item) => (
-                <button
-                  type="button"
-                  key={item}
-                  onClick={() => {
-                    onInput({ text: item });
-                    inputRef.current?.focus();
-                  }}
-                >
-                  {item}
-                  <ArrowRight size={12} />
-                </button>
-              ))}
-            </div>
-          )}
           {busy && (
             <p className="inline-task" role="status">
               <span className="running-dot" />
@@ -263,6 +256,8 @@ export function ChatPane({
             )}
             <textarea
               aria-label="会话消息"
+              name="message"
+              autoComplete="off"
               ref={inputRef}
               value={input.text}
               rows={2}
@@ -325,21 +320,28 @@ export function ChatPane({
                 onChange={(value) =>
                   onInput({ documentId: value || undefined })
                 }
-                disabled={!documents.length}
+                disabled={busy || !documents.length}
                 placement="above"
               />
               <div className="composer-end">
-                {status === 'demo' ? (
-                  <span className="model-label model-label--demo">
-                    <i />
-                    演示
-                  </span>
-                ) : status === 'unavailable' ? (
-                  <span className="model-label model-label--unavailable">
-                    <CircleAlert size={12} />
+                {status !== 'connected' && (
+                  <button
+                    type="button"
+                    className="model-label"
+                    onClick={onSettings}
+                    title={
+                      status === 'demo'
+                        ? '当前使用模拟回复，打开连接设置'
+                        : '打开连接设置'
+                    }
+                  >
+                    <CircleAlert size={12} aria-hidden="true" />
                     未连接模型
-                  </span>
-                ) : null}
+                    {status === 'demo' && (
+                      <span className="sr-only">，当前使用模拟回复</span>
+                    )}
+                  </button>
+                )}
                 {busy && (
                   <IconButton label="停止当前任务" onClick={onStop}>
                     <Square size={13} />

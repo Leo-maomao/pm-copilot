@@ -34,6 +34,7 @@ export type DialogMode =
   | 'document'
   | 'import'
   | 'publish'
+  | 'comments'
   | 'settings'
   | 'sync';
 
@@ -66,6 +67,7 @@ interface DialogProps {
     publicRead: boolean;
   }) => Promise<void>;
   onSync: () => Promise<void>;
+  onOpenSync: () => void;
   onUseFeedback: (text: string) => void;
 }
 
@@ -74,6 +76,7 @@ const labels: Record<DialogMode, string> = {
   document: '新建文档',
   import: '导入项目资料',
   publish: '发布到飞书',
+  comments: '飞书评论',
   settings: '连接设置',
   sync: '同步设计资料',
 };
@@ -89,9 +92,11 @@ export function WorkspaceDialog({
   onImport,
   onPublish,
   onSync,
+  onOpenSync,
   onUseFeedback,
 }: DialogProps) {
   const [working, setWorking] = useState(false);
+  const pending = useRef(false);
   const [error, setError] = useState('');
   const label = labels[mode];
   const filePicker = useRef<HTMLInputElement>(null);
@@ -100,6 +105,8 @@ export function WorkspaceDialog({
   const [category, setCategory] = useState('需求文档');
 
   async function submit(task: () => Promise<void>, close = true) {
+    if (pending.current) return;
+    pending.current = true;
     setWorking(true);
     setError('');
     try {
@@ -108,6 +115,7 @@ export function WorkspaceDialog({
     } catch (error) {
       setError(showError(error));
     } finally {
+      pending.current = false;
       setWorking(false);
     }
   }
@@ -294,6 +302,15 @@ export function WorkspaceDialog({
         onPublish={(payload) => {
           void submit(() => onPublish(payload));
         }}
+        onClose={onClose}
+      />
+    );
+  } else if (mode === 'comments' && project && doc?.publication) {
+    content = (
+      <PublicationComments
+        path={apiDocument(project.id, doc.id)}
+        connected={connections.feishu}
+        url={doc.publication.url}
         onUseFeedback={onUseFeedback}
         onClose={onClose}
       />
@@ -327,6 +344,14 @@ export function WorkspaceDialog({
           <Connection label="SeaWork 模型" connected={connections.agent} />
           <Connection label="飞书文档" connected={connections.feishu} />
           <Connection label="私有 Git 同步" connected={connections.git} />
+          <button
+            className="secondary-button settings-sync"
+            type="button"
+            onClick={onOpenSync}
+          >
+            <CloudUpload size={14} />
+            同步资料…
+          </button>
           <div className="connection-row">
             <HardDrive size={18} />
             <div>
@@ -344,10 +369,15 @@ export function WorkspaceDialog({
   }
 
   return (
-    <Modal label={label} onClose={onClose}>
+    <Modal
+      label={label}
+      onClose={() => {
+        if (!pending.current) onClose();
+      }}
+    >
       <header className="modal-header">
         <h2>{label}</h2>
-        <IconButton label="关闭" onClick={onClose}>
+        <IconButton label="关闭" onClick={onClose} disabled={working}>
           <X size={18} />
         </IconButton>
       </header>
@@ -420,7 +450,12 @@ function FormEnd({
         </p>
       )}
       <div className="form-actions">
-        <button type="button" className="secondary-button" onClick={onClose}>
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={onClose}
+          disabled={working}
+        >
           {disabled ? '关闭' : '取消'}
         </button>
         <button
@@ -454,7 +489,6 @@ function Publication({
   working,
   error,
   onPublish,
-  onUseFeedback,
   onClose,
 }: {
   project: Project;
@@ -469,24 +503,26 @@ function Publication({
     publicRead: boolean;
   }) => void;
   onClose: () => void;
-  onUseFeedback: (text: string) => void;
 }) {
   const path = apiDocument(project.id, doc.id);
   const isRequirement = doc.category === '需求文档';
+  const updatesOriginal = Boolean(doc.publication || doc.source?.owned);
   const [change, setChange] = useState('');
   const [review, setReview] = useState<{
     change: string;
+    revision: string;
     preview: PublishPreview;
   }>();
   const [previewError, setPreviewError] = useState('');
-  const preview = review?.change === change ? review.preview : undefined;
+  const preview =
+    review?.change === change && review.revision === doc.revision
+      ? review.preview
+      : undefined;
   const [indexed, setIndexed] = useState(doc.publication?.indexed ?? false);
   const [publicRead, setPublicRead] = useState(true);
-  const [comments, setComments] = useState<Comment[]>();
-  const [commentError, setCommentError] = useState('');
-  const [loadingComments, setLoadingComments] = useState(false);
   useEffect(() => {
     let ignored = false;
+    const revision = doc.revision;
     const timer = window.setTimeout(
       () => {
         setPreviewError('');
@@ -495,7 +531,7 @@ function Publication({
           body: { change },
         }).then(
           (data) => {
-            if (!ignored) setReview({ change, preview: data });
+            if (!ignored) setReview({ change, revision, preview: data });
           },
           (error) => {
             if (!ignored) setPreviewError(showError(error));
@@ -508,22 +544,7 @@ function Publication({
       ignored = true;
       window.clearTimeout(timer);
     };
-  }, [path, change]);
-
-  async function readComments() {
-    setCommentError('');
-    setLoadingComments(true);
-    try {
-      const response = await request<{ comments: Comment[] }>(
-        `${path}/comments`,
-      );
-      setComments(response.comments);
-    } catch (error) {
-      setCommentError(showError(error));
-    } finally {
-      setLoadingComments(false);
-    }
-  }
+  }, [path, change, doc.revision]);
 
   return (
     <form
@@ -531,6 +552,7 @@ function Publication({
       onSubmit={(event) => {
         event.preventDefault();
         if (
+          !working &&
           preview &&
           connected &&
           !preview.blocked &&
@@ -548,11 +570,7 @@ function Publication({
         <FileText size={18} />
         <strong>{doc.title}</strong>
       </p>
-      <p>
-        {doc.publication || doc.source?.owned
-          ? '更新原文，保留链接'
-          : '创建新的飞书文档'}
-      </p>
+      <p>{updatesOriginal ? '更新原文，保留链接' : '创建新的飞书文档'}</p>
       {!connected && (
         <div className="callout">
           <Plug size={16} />
@@ -573,6 +591,9 @@ function Publication({
         <label>
           本次业务变化
           <input
+            name="change"
+            autoComplete="off"
+            disabled={working}
             value={change}
             onChange={(event) => setChange(event.target.value)}
             maxLength={800}
@@ -591,10 +612,11 @@ function Publication({
           )
         )}
       </section>
-      {!doc.publication && !doc.source?.owned && (
+      {connected && !updatesOriginal && (
         <label className="checkbox-line">
           <input
             type="checkbox"
+            disabled={working}
             checked={publicRead}
             onChange={(event) => setPublicRead(event.target.checked)}
           />
@@ -604,79 +626,19 @@ function Publication({
           <span>获得链接的人可阅读（需飞书授权）</span>
         </label>
       )}
-      <label className="checkbox-line">
-        <input
-          type="checkbox"
-          checked={indexed}
-          onChange={(event) => setIndexed(event.target.checked)}
-        />
-        <span className="checkbox-face" aria-hidden="true">
-          <Check size={12} />
-        </span>
-        <span>加入项目分享目录</span>
-      </label>
-      {doc.publication && (
-        <div className="publication-comments">
-          <div className="icon-row">
-            {doc.publication.url.startsWith('https://') && (
-              <a
-                className="secondary-button"
-                href={doc.publication.url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <Link size={13} />
-                打开飞书
-                <ArrowUpRight size={12} />
-              </a>
-            )}
-            <button
-              className="secondary-button"
-              type="button"
-              disabled={!connected || loadingComments}
-              onClick={() => void readComments()}
-            >
-              {loadingComments ? '正在读取…' : '读取飞书评论'}
-            </button>
-          </div>
-          {commentError && (
-            <p className="inline-error" role="alert">
-              {commentError}
-            </p>
-          )}
-          {comments && comments.length > 0 && (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() =>
-                onUseFeedback(
-                  comments
-                    .map(
-                      (comment) =>
-                        `${comment.author ?? '飞书读者'}：${comment.text}`,
-                    )
-                    .join('\n')
-                    .slice(0, 14000),
-                )
-              }
-            >
-              带入会话
-            </button>
-          )}
-          {comments &&
-            (comments.length === 0 ? (
-              <p className="muted">飞书没有返回评论。</p>
-            ) : (
-              <ul>
-                {comments.map((comment) => (
-                  <li key={comment.id}>
-                    <strong>{comment.author || '飞书读者'}</strong>
-                    <p>{comment.text}</p>
-                  </li>
-                ))}
-              </ul>
-            ))}
-        </div>
+      {connected && (
+        <label className="checkbox-line">
+          <input
+            type="checkbox"
+            disabled={working}
+            checked={indexed}
+            onChange={(event) => setIndexed(event.target.checked)}
+          />
+          <span className="checkbox-face" aria-hidden="true">
+            <Check size={12} />
+          </span>
+          <span>加入项目分享目录</span>
+        </label>
       )}
       {error && (
         <p className="inline-error" role="alert">
@@ -684,7 +646,12 @@ function Publication({
         </p>
       )}
       <div className="form-actions">
-        <button type="button" className="secondary-button" onClick={onClose}>
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={onClose}
+          disabled={working}
+        >
           关闭
         </button>
         <button
@@ -699,9 +666,117 @@ function Publication({
           }
         >
           <CloudUpload size={14} />
-          {working ? '正在发布…' : doc.publication ? '确认更新' : '确认发布'}
+          {working ? '正在发布…' : updatesOriginal ? '确认更新' : '确认发布'}
         </button>
       </div>
     </form>
+  );
+}
+
+function PublicationComments({
+  path,
+  connected,
+  url,
+  onUseFeedback,
+  onClose,
+}: {
+  path: string;
+  connected: boolean;
+  url: string;
+  onUseFeedback: (text: string) => void;
+  onClose: () => void;
+}) {
+  const [comments, setComments] = useState<Comment[]>();
+  const [commentError, setCommentError] = useState('');
+  const [loadingComments, setLoadingComments] = useState(false);
+  async function readComments() {
+    setCommentError('');
+    setLoadingComments(true);
+    try {
+      const response = await request<{ comments: Comment[] }>(
+        `${path}/comments`,
+      );
+      setComments(response.comments);
+    } catch (error) {
+      setCommentError(showError(error));
+    } finally {
+      setLoadingComments(false);
+    }
+  }
+
+  return (
+    <div className="modal-body form-stack publication-comments">
+      <div className="icon-row">
+        {url.startsWith('https://') && (
+          <a
+            className="secondary-button"
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Link size={13} /> 打开飞书 <ArrowUpRight size={12} />
+          </a>
+        )}
+        {connected && (
+          <button
+            className="secondary-button"
+            type="button"
+            disabled={loadingComments}
+            onClick={() => void readComments()}
+          >
+            {loadingComments
+              ? '正在读取…'
+              : comments
+                ? '重新读取'
+                : '读取飞书评论'}
+          </button>
+        )}
+      </div>
+      {!connected && <p className="muted">飞书未连接，请在飞书查看评论。</p>}
+      {commentError && (
+        <p className="inline-error" role="alert">
+          {commentError}
+        </p>
+      )}
+      {comments &&
+        (comments.length === 0 ? (
+          <p className="muted" role="status">
+            暂无评论。
+          </p>
+        ) : (
+          <ul>
+            {comments.map((comment) => (
+              <li key={comment.id}>
+                <strong>{comment.author || '飞书读者'}</strong>
+                <p>{comment.text}</p>
+              </li>
+            ))}
+          </ul>
+        ))}
+      <div className="form-actions">
+        <button className="secondary-button" type="button" onClick={onClose}>
+          关闭
+        </button>
+        {comments && comments.length > 0 && (
+          <button
+            className="primary-button"
+            type="button"
+            onClick={() =>
+              onUseFeedback(
+                comments
+                  .map(
+                    (comment) =>
+                      `${comment.author ?? '飞书读者'}：${comment.text}`,
+                  )
+                  .join('\n')
+                  .slice(0, 14000),
+              )
+            }
+          >
+            带入新会话
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
