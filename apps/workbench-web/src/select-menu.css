@@ -94,3 +94,14 @@
 .select-menu-list > [role="option"] > svg {
   flex: none;
 }
+
+.select-menu-list > [role="option"] > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.select-menu-list > .select-menu-empty {
+  color: var(--muted);
+  margin: 0;
+  padding: 6px 8px;
+}

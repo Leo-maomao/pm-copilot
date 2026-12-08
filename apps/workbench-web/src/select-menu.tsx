@@ -3,6 +3,8 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -15,6 +17,165 @@ import './select-menu.css';
 interface SelectOption {
   value: string;
   label: string;
+}
+
+interface OptionPopupProps {
+  id: string;
+  anchor: RefObject<HTMLElement | null>;
+  label: string;
+  options: readonly SelectOption[];
+  active: number;
+  selectedIndex?: number;
+  minWidth?: number;
+  maxWidth?: number;
+  placement: 'above' | 'below';
+  optionIcon?: ReactNode;
+  emptyMessage?: string;
+  onHighlight: (index: number) => void;
+  onChoose: (index: number) => void;
+  onDismiss: () => void;
+}
+
+export function OptionPopup({
+  id,
+  anchor,
+  label,
+  options,
+  active,
+  selectedIndex,
+  minWidth = 180,
+  maxWidth = Number.POSITIVE_INFINITY,
+  placement,
+  optionIcon,
+  emptyMessage,
+  onHighlight,
+  onChoose,
+  onDismiss,
+}: OptionPopupProps) {
+  const list = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<CSSProperties>();
+
+  useLayoutEffect(() => {
+    function positionList() {
+      const element = anchor.current;
+      if (!element) return;
+      const box = element.getBoundingClientRect();
+      if (!box.width || !box.height) {
+        setPosition(undefined);
+        return;
+      }
+      const margin = 8;
+      const gap = 5;
+      const width = Math.min(
+        Math.max(minWidth, box.width),
+        maxWidth,
+        window.innerWidth - margin * 2,
+      );
+      const above = box.top - gap - margin;
+      const below = window.innerHeight - box.bottom - gap - margin;
+      const needed = Math.min(248, options.length * 30 + 8);
+      const showAbove =
+        placement === 'above'
+          ? above >= needed || above >= below
+          : below < needed && above > below;
+      const theme = getComputedStyle(element).colorScheme;
+      const next = {
+        colorScheme: theme,
+        width,
+        left: Math.min(
+          Math.max(margin, box.left),
+          window.innerWidth - width - margin,
+        ),
+        maxHeight: Math.min(248, Math.max(32, showAbove ? above : below)),
+        ...(showAbove
+          ? { bottom: window.innerHeight - box.top + gap }
+          : { top: box.bottom + gap }),
+      };
+      setPosition(next);
+    }
+    function captureScroll(event: Event) {
+      if (event.target !== list.current) positionList();
+    }
+    positionList();
+    const observer = new ResizeObserver(positionList);
+    if (anchor.current) observer.observe(anchor.current);
+    window.addEventListener('resize', positionList);
+    document.addEventListener('scroll', captureScroll, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', positionList);
+      document.removeEventListener('scroll', captureScroll, true);
+    };
+  }, [anchor, options.length, placement, minWidth, maxWidth]);
+
+  useEffect(() => {
+    function dismiss(event: PointerEvent) {
+      if (!(event.target instanceof Node)) return;
+      if (
+        anchor.current?.contains(event.target) ||
+        list.current?.contains(event.target)
+      )
+        return;
+      onDismiss();
+    }
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, [anchor, onDismiss]);
+
+  useEffect(() => {
+    if (!position || active < 0) return;
+    const menu = list.current;
+    const entry = menu?.children[active];
+    if (!(entry instanceof HTMLElement) || !menu) return;
+    const top = entry.offsetTop;
+    const bottom = top + entry.offsetHeight;
+    if (top < menu.scrollTop) menu.scrollTop = top;
+    else if (bottom > menu.scrollTop + menu.clientHeight)
+      menu.scrollTop = bottom - menu.clientHeight;
+  }, [position, active]);
+
+  if (!position) return null;
+  return createPortal(
+    options.length === 0 ? (
+      <div
+        ref={list}
+        role="status"
+        className="select-menu-list"
+        style={position}
+      >
+        <p className="select-menu-empty">{emptyMessage}</p>
+      </div>
+    ) : (
+      <div
+        ref={list}
+        id={id}
+        role="listbox"
+        aria-label={label}
+        className="select-menu-list"
+        style={position}
+      >
+        {options.map((option, index) => (
+          <button
+            key={option.value}
+            type="button"
+            role="option"
+            tabIndex={-1}
+            id={`${id}-${index}`}
+            aria-selected={index === (selectedIndex ?? active)}
+            data-highlighted={index === active}
+            onPointerMove={() => onHighlight(index)}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onChoose(index)}
+          >
+            {optionIcon}
+            <span>{option.label}</span>
+            {index === selectedIndex && <Check size={13} aria-hidden="true" />}
+          </button>
+        ))}
+      </div>
+    ),
+    anchor.current?.closest('dialog') ?? document.body,
+  );
 }
 
 interface SelectMenuProps {
@@ -42,94 +203,14 @@ export function SelectMenu({
 }: SelectMenuProps) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [position, setPosition] = useState<CSSProperties>();
   const query = useRef({ text: '', at: 0 });
   const selectedIndex = options.findIndex((option) => option.value === value);
   const active = Math.min(activeIndex, options.length - 1);
   const open = expanded && !disabled && options.length > 0;
 
-  useLayoutEffect(() => {
-    if (!open) return;
-    function positionList() {
-      const button = trigger.current;
-      if (!button) return;
-      const box = button.getBoundingClientRect();
-      if (!box.width || !box.height) {
-        setExpanded(false);
-        return;
-      }
-      const margin = 8;
-      const gap = 5;
-      const width = Math.min(
-        Math.max(180, box.width),
-        window.innerWidth - margin * 2,
-      );
-      const above = box.top - gap - margin;
-      const below = window.innerHeight - box.bottom - gap - margin;
-      const needed = Math.min(248, options.length * 30 + 8);
-      const showAbove =
-        placement === 'above'
-          ? above >= needed || above >= below
-          : below < needed && above > below;
-      const theme = getComputedStyle(button).colorScheme;
-      const next = {
-        colorScheme: theme,
-        width,
-        left: Math.min(
-          Math.max(margin, box.left),
-          window.innerWidth - width - margin,
-        ),
-        maxHeight: Math.min(248, Math.max(32, showAbove ? above : below)),
-        ...(showAbove
-          ? { bottom: window.innerHeight - box.top + gap }
-          : { top: box.bottom + gap }),
-      };
-      setPosition(next);
-    }
-    function captureScroll(event: Event) {
-      if (event.target !== list.current) positionList();
-    }
-    positionList();
-    const observer = new ResizeObserver(positionList);
-    if (trigger.current) observer.observe(trigger.current);
-    window.addEventListener('resize', positionList);
-    document.addEventListener('scroll', captureScroll, true);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', positionList);
-      document.removeEventListener('scroll', captureScroll, true);
-    };
-  }, [open, options.length, placement]);
-
-  useEffect(() => {
-    if (!open) return;
-    function dismiss(event: PointerEvent) {
-      if (!(event.target instanceof Node)) return;
-      if (
-        trigger.current?.contains(event.target) ||
-        list.current?.contains(event.target)
-      )
-        return;
-      setExpanded(false);
-    }
-    document.addEventListener('pointerdown', dismiss);
-    return () => document.removeEventListener('pointerdown', dismiss);
-  }, [open]);
-
-  useEffect(() => {
-    if (!open || !position || active < 0) return;
-    const menu = list.current;
-    const entry = menu?.children[active];
-    if (!(entry instanceof HTMLElement) || !menu) return;
-    const top = entry.offsetTop;
-    const bottom = top + entry.offsetHeight;
-    if (top < menu.scrollTop) menu.scrollTop = top;
-    else if (bottom > menu.scrollTop + menu.clientHeight)
-      menu.scrollTop = bottom - menu.clientHeight;
-  }, [open, position, active]);
+  const dismiss = useCallback(() => setExpanded(false), []);
 
   function start(index: number) {
     setActiveIndex(index);
@@ -239,9 +320,7 @@ export function SelectMenu({
             start(Math.max(0, selectedIndex));
           }
         }}
-        onBlur={(event) => {
-          if (!list.current?.contains(event.relatedTarget)) setExpanded(false);
-        }}
+        onBlur={dismiss}
         onKeyDown={keyDown}
       >
         {icon && (
@@ -258,39 +337,20 @@ export function SelectMenu({
           aria-hidden="true"
         />
       </button>
-      {open &&
-        position &&
-        createPortal(
-          <div
-            ref={list}
-            id={id}
-            role="listbox"
-            aria-label={label}
-            className="select-menu-list"
-            style={position}
-          >
-            {options.map((option, index) => (
-              <button
-                key={option.value}
-                type="button"
-                role="option"
-                tabIndex={-1}
-                id={`${id}-${index}`}
-                aria-selected={index === selectedIndex}
-                data-highlighted={index === active}
-                onPointerMove={() => setActiveIndex(index)}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => choose(index)}
-              >
-                <span>{option.label}</span>
-                {index === selectedIndex && (
-                  <Check size={13} aria-hidden="true" />
-                )}
-              </button>
-            ))}
-          </div>,
-          trigger.current?.closest('dialog') ?? document.body,
-        )}
+      {open && (
+        <OptionPopup
+          id={id}
+          anchor={trigger}
+          label={label}
+          options={options}
+          active={active}
+          selectedIndex={selectedIndex}
+          placement={placement}
+          onHighlight={setActiveIndex}
+          onChoose={choose}
+          onDismiss={dismiss}
+        />
+      )}
     </div>
   );
 }

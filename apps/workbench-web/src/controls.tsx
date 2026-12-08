@@ -1,7 +1,8 @@
-import type { ButtonHTMLAttributes, ReactNode, RefObject } from 'react';
+import { Maximize2, Minimize2 } from 'lucide-react';
+import type { ComponentPropsWithRef, ReactNode, RefObject } from 'react';
 import { useEffect, useRef } from 'react';
 
-type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type IconButtonProps = ComponentPropsWithRef<'button'> & {
   label: string;
 };
 
@@ -23,6 +24,20 @@ export function IconButton({
     >
       {children}
     </button>
+  );
+}
+
+export function PanelFullscreenButton({
+  active,
+  onToggle,
+}: {
+  active: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <IconButton label={active ? '退出全屏' : '全屏'} onClick={onToggle}>
+      {active ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+    </IconButton>
   );
 }
 

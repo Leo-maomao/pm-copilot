@@ -1,14 +1,11 @@
-import { Input, Textarea } from '@pm-copilot/ui';
+import { Input } from '@pm-copilot/ui';
 import { categories, type Doc } from '@pm-copilot/workbench-domain';
 import {
   ArrowUpRight,
-  Ellipsis,
   FilePlus2,
   FileText,
-  Link2,
-  Maximize2,
+  MessageSquare,
   MessageSquarePlus,
-  Minimize2,
   PanelTopClose,
   RotateCw,
   Send,
@@ -16,15 +13,20 @@ import {
 } from 'lucide-react';
 import {
   type Dispatch,
-  type RefObject,
   type SetStateAction,
   useEffect,
   useId,
   useLayoutEffect,
   useRef,
+  useState,
 } from 'react';
-import { IconButton } from './controls';
-import { Markdown } from './markdown';
+import { IconButton, PanelFullscreenButton } from './controls';
+import {
+  DocumentBody,
+  type RichBodyDraft,
+  renameMirroredHeading,
+} from './document-editor';
+import { inlineMarkdownText, sectionId } from './markdown';
 import { SelectMenu } from './select-menu';
 import { showError } from './state';
 import './document-pane.css';
@@ -38,10 +40,17 @@ type DocumentDraft = Pick<
   Doc,
   'title' | 'category' | 'body' | 'revision' | 'status' | 'priority'
 >;
+
+function startDocumentDraft(doc: Doc): DocumentDraft {
+  const { title, category, body, revision, status, priority } = doc;
+  return { title, category, body, revision, status, priority };
+}
 type DocumentOperation = 'save' | 'refresh';
 
 export interface DocumentEditorView {
   draft?: DocumentDraft;
+  base?: DocumentDraft;
+  richBody?: RichBodyDraft;
   operation?: DocumentOperation;
   error?: string;
 }
@@ -53,6 +62,8 @@ interface DocumentPaneProps {
   feishuConnected?: boolean;
   focused: boolean;
   jump?: Jump | undefined;
+  newDocumentKey?: string | undefined;
+  onNewDocumentOpened: () => void;
   editorViews: Record<string, DocumentEditorView>;
   setEditorViews: Dispatch<SetStateAction<Record<string, DocumentEditorView>>>;
   readPositions: Map<string, number>;
@@ -60,7 +71,6 @@ interface DocumentPaneProps {
   onCollapse?: (() => void) | undefined;
   onFocus: () => void;
   onNewDocument: () => void;
-  onReference: () => void;
   onNewConversation: () => void;
   onPublish: () => void;
   onReviewComments?: (() => void) | undefined;
@@ -75,6 +85,8 @@ export function DocumentPane({
   feishuConnected = false,
   focused,
   jump,
+  newDocumentKey,
+  onNewDocumentOpened,
   editorViews,
   setEditorViews,
   readPositions,
@@ -82,7 +94,6 @@ export function DocumentPane({
   onCollapse,
   onFocus,
   onNewDocument,
-  onReference,
   onNewConversation,
   onPublish,
   onReviewComments,
@@ -90,24 +101,15 @@ export function DocumentPane({
   onSave,
 }: DocumentPaneProps) {
   const reader = useRef<HTMLDivElement>(null);
-  const textarea = useRef<HTMLTextAreaElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const validateBody = useRef<(() => boolean) | undefined>(undefined);
   const editorId = useId();
+  const [discardVersion, setDiscardVersion] = useState(0);
   const key = doc ? `${projectId ?? 'unknown'}/${doc.id}` : '';
-  const { draft: changedDraft, operation, error } = editorViews[key] ?? {};
-  const draft =
-    changedDraft ??
-    (doc
-      ? {
-          title: doc.title,
-          category: doc.category,
-          body: doc.body,
-          revision: doc.revision,
-          status: doc.status,
-          priority: doc.priority,
-        }
-      : undefined);
-  const editing = Boolean(changedDraft);
+  const { draft, base, richBody, operation, error } = editorViews[key] ?? {};
+  const current = draft ?? doc;
   const saving = operation === 'save';
+  const isDirty = Boolean(draft);
   const isFeishuBound = Boolean(doc?.publication || doc?.source?.owned);
   const canRefresh = Boolean(isFeishuBound && onRefresh);
   const automaticRefresh = useRef({
@@ -122,7 +124,7 @@ export function DocumentPane({
     automaticRefresh.current = {
       key,
       canRefresh,
-      pending: Boolean(key && canRefresh && !changedDraft),
+      pending: Boolean(key && canRefresh && !draft),
     };
   }
   const publicationLabel = !feishuConnected
@@ -135,57 +137,55 @@ export function DocumentPane({
     if (reader.current && key)
       reader.current.scrollTop = readPositions.get(key) ?? 0;
   }, [key, readPositions]);
+
+  useLayoutEffect(() => {
+    if (!key || key !== newDocumentKey || !titleInput.current) return;
+    titleInput.current.focus({ preventScroll: true });
+    titleInput.current.select();
+    onNewDocumentOpened();
+  }, [key, newDocumentKey, onNewDocumentOpened]);
+
   const completedJump = useRef<Jump | undefined>(undefined);
   useLayoutEffect(() => {
+    const container = reader.current;
     if (
+      !container ||
+      !key ||
       !jump ||
       completedJump.current === jump ||
-      !textarea.current ||
       automaticRefresh.current.pending ||
       operation
     )
       return;
-    const field = textarea.current;
-    if (field.disabled) return;
     completedJump.current = jump;
-    const position = jump.section ? field.value.indexOf(jump.section) : 0;
-    if (position >= 0) {
-      field.focus({ preventScroll: true });
-      field.setSelectionRange(position, position);
-      const container = reader.current;
-      if (!container) return;
-      const style = getComputedStyle(field);
-      const mirror = document.createElement('div');
-      Object.assign(mirror.style, {
-        position: 'fixed',
-        visibility: 'hidden',
-        top: '0',
-        left: '0',
-        boxSizing: style.boxSizing,
-        width: `${field.getBoundingClientRect().width}px`,
-        padding: style.padding,
-        border: style.border,
-        font: style.font,
-        letterSpacing: style.letterSpacing,
-        lineHeight: style.lineHeight,
-        whiteSpace: 'pre-wrap',
-        overflowWrap: 'break-word',
-      });
-      mirror.textContent = field.value.slice(0, position);
-      const marker = document.createElement('span');
-      marker.textContent = '\u200b';
-      mirror.appendChild(marker);
-      document.body.appendChild(mirror);
-      const offset =
-        marker.getBoundingClientRect().top - mirror.getBoundingClientRect().top;
-      mirror.remove();
-      container.scrollTop +=
-        field.getBoundingClientRect().top -
-        container.getBoundingClientRect().top +
-        offset -
-        20;
+    const targetId = jump.section ? sectionId(jump.section) : undefined;
+    const displayedId = jump.section
+      ? sectionId(inlineMarkdownText(jump.section))
+      : undefined;
+    const heading = targetId
+      ? Array.from(
+          container.querySelectorAll<HTMLElement>(
+            '.doc-body :is(h1, h2, h3, h4, h5, h6)',
+          ),
+        ).find(
+          (candidate) =>
+            candidate.id === targetId ||
+            sectionId(candidate.textContent ?? '') === displayedId,
+        )
+      : undefined;
+    container.scrollTop = heading
+      ? container.scrollTop +
+        heading.getBoundingClientRect().top -
+        container.getBoundingClientRect().top -
+        14
+      : 0;
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    } else if (!jump.section) {
+      titleInput.current?.focus({ preventScroll: true });
     }
-  }, [jump, operation]);
+  }, [jump, key, operation]);
 
   const refreshRef = useRef(onRefresh);
   refreshRef.current = onRefresh;
@@ -237,7 +237,7 @@ export function DocumentPane({
   }
 
   async function refreshDocument() {
-    if (!onRefresh || operation || changedDraft) return;
+    if (!onRefresh || operation || draft) return;
     setView({ operation: 'refresh' });
     try {
       await onRefresh();
@@ -247,18 +247,67 @@ export function DocumentPane({
     }
   }
 
-  function closeEditor() {
+  function discardChanges() {
     setView({});
+    setDiscardVersion((version) => version + 1);
+  }
+
+  function updateDraft(
+    change:
+      | { metadata: Partial<DocumentDraft> }
+      | { richBody: RichBodyDraft | undefined },
+  ) {
+    if (!doc || operation) return;
+    setEditorViews((previous) => {
+      const prior = previous[key];
+      const base = prior?.base ?? startDocumentDraft(doc);
+      const richBody = 'richBody' in change ? change.richBody : prior?.richBody;
+      const draft = {
+        ...(prior?.draft ?? base),
+        ...('metadata' in change
+          ? change.metadata
+          : { body: richBody?.markdown ?? base.body }),
+      };
+      if (
+        !richBody &&
+        Object.keys(base).every(
+          (key) =>
+            draft[key as keyof DocumentDraft] ===
+            base[key as keyof DocumentDraft],
+        )
+      ) {
+        if (!previous[key]) return previous;
+        const next = { ...previous };
+        delete next[key];
+        return next;
+      }
+      return {
+        ...previous,
+        [key]: { base, draft, ...(richBody ? { richBody } : {}) },
+      };
+    });
   }
 
   async function save() {
-    if (!changedDraft || operation) return;
-    setView({ draft: changedDraft, operation: 'save' });
+    if (!doc || !base || !draft?.title.trim() || operation) return;
+    const snapshot = { base, draft, ...(richBody ? { richBody } : {}) };
+    if (richBody && !validateBody.current?.()) {
+      setView({
+        ...snapshot,
+        error:
+          '这次正文改动无法完整保存为 Markdown。请撤销不受支持的格式后重试；原文未被改写。',
+      });
+      return;
+    }
+    setView({ ...snapshot, operation: 'save' });
     try {
-      await onSave(changedDraft);
-      closeEditor();
+      await onSave({
+        ...draft,
+        body: renameMirroredHeading(draft.body, base.title, draft.title),
+      });
+      setView({});
     } catch (error) {
-      setView({ draft: changedDraft, error: showError(error) });
+      setView({ ...snapshot, error: showError(error) });
     }
   }
 
@@ -270,26 +319,28 @@ export function DocumentPane({
     >
       <header className="pane-header">
         <div className="pane-title">
-          <FileText size={16} />
-          <h2>文档</h2>
-          {doc && (
-            <>
-              <span className="path-divider">/</span>
-              <span className="pane-breadcrumb">{doc.category}</span>
-            </>
-          )}
+          <FileText size={16} aria-hidden="true" />
+          <h2 className="doc-breadcrumb">
+            文档
+            {doc && (
+              <span className="doc-breadcrumb-path">
+                <span aria-hidden="true"> / </span>
+                {current?.category}
+              </span>
+            )}
+          </h2>
         </div>
         <div className="icon-row">
           {doc && (
             <>
               <div className="doc-header-actions">
-                {editing ? (
+                {isDirty ? (
                   <>
                     <button
                       type="button"
                       className="secondary-button"
                       disabled={saving}
-                      onClick={closeEditor}
+                      onClick={discardChanges}
                     >
                       取消
                     </button>
@@ -304,6 +355,13 @@ export function DocumentPane({
                   </>
                 ) : (
                   <>
+                    <IconButton
+                      label="为此文档新建会话"
+                      disabled={Boolean(operation)}
+                      onClick={onNewConversation}
+                    >
+                      <MessageSquarePlus size={15} aria-hidden="true" />
+                    </IconButton>
                     <button
                       type="button"
                       className="primary-button"
@@ -312,30 +370,13 @@ export function DocumentPane({
                     >
                       <Send size={13} aria-hidden="true" /> {publicationLabel}
                     </button>
-                    <DocumentActionMenu
-                      key={key}
-                      doc={doc}
-                      disabled={Boolean(operation)}
-                      onReference={onReference}
-                      onNewConversation={onNewConversation}
-                      onRefresh={
-                        onRefresh ? () => void refreshDocument() : undefined
-                      }
-                      onReviewComments={onReviewComments}
-                    />
                   </>
                 )}
               </div>
               <span className="tool-rule" aria-hidden="true" />
             </>
           )}
-          <IconButton
-            label={focused ? '退出文档聚焦' : '聚焦文档'}
-            aria-pressed={focused}
-            onClick={onFocus}
-          >
-            {focused ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-          </IconButton>
+          <PanelFullscreenButton active={focused} onToggle={onFocus} />
           <IconButton
             label="折叠文档栏"
             onClick={onCollapse}
@@ -345,7 +386,7 @@ export function DocumentPane({
           </IconButton>
         </div>
       </header>
-      {doc ? (
+      {doc && current ? (
         <div
           className="document-scroll"
           ref={reader}
@@ -355,88 +396,73 @@ export function DocumentPane({
             onReadPosition();
           }}
         >
-          <article className="document-article">
-            <h1 className="doc-heading" aria-label={draft?.title ?? doc.title}>
+          <article className="document-article" key={key}>
+            <form
+              id={editorId}
+              autoComplete="off"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void save();
+              }}
+            >
               <Input
                 className="document-title-input ui-input--borderless"
                 aria-label="文档标题"
                 autoComplete="off"
-                value={draft?.title ?? doc.title}
+                ref={titleInput}
+                value={current.title}
+                placeholder="未命名文档"
                 maxLength={180}
-                disabled={Boolean(
-                  operation || (error && canRefresh && !changedDraft),
-                )}
+                readOnly={Boolean(operation)}
                 onChange={(event) =>
-                  draft &&
-                  setView({ draft: { ...draft, title: event.target.value } })
+                  updateDraft({ metadata: { title: event.target.value } })
                 }
                 onKeyDown={(event) => {
                   if (
-                    event.key === 'Enter' &&
-                    !event.nativeEvent.isComposing &&
-                    changedDraft?.title.trim()
-                  ) {
-                    event.preventDefault();
-                    void save();
-                  }
+                    event.key !== 'Enter' ||
+                    event.nativeEvent.isComposing ||
+                    event.keyCode === 229
+                  )
+                    return;
+                  event.preventDefault();
+                  reader.current
+                    ?.querySelector<HTMLElement>('.doc-rich-body')
+                    ?.focus();
                 }}
               />
-            </h1>
-            {draft && (
-              <div className="editor-field document-category">
-                <span>文件类型</span>
-                <SelectMenu
-                  label="文件类型"
-                  value={draft.category}
-                  disabled={Boolean(operation)}
-                  options={categories
-                    .filter(
-                      (item) => item !== '设计稿' || item === draft.category,
-                    )
-                    .map((item) => ({ value: item, label: item }))}
-                  onChange={(value) =>
-                    setView({
-                      draft: { ...draft, category: value as Doc['category'] },
-                    })
-                  }
-                />
-              </div>
-            )}
-            <DocumentMetadata doc={doc} />
-            {error && (
-              <p className="inline-error" role="alert">
-                {error}
-              </p>
-            )}
-            {operation === 'refresh' ? (
-              <p className="doc-reading-status muted" role="status">
-                正在读取飞书正文…
-              </p>
-            ) : null}
-            {draft ? (
-              <DocumentEditor
-                id={editorId}
-                textarea={textarea}
-                metadata={draft.category === '需求文档'}
-                draft={draft}
-                saving={Boolean(
-                  operation || (error && canRefresh && !changedDraft),
-                )}
-                onChange={(draft) => setView({ draft })}
-                onSave={() => void save()}
+              <DocumentMetadata
+                doc={current}
+                needsSync={doc.needsSync}
+                locked={Boolean(operation)}
+                onChange={(metadata) => updateDraft({ metadata })}
               />
-            ) : null}
-            {draft && /!\[[^\]]*\]\([^)]+\)/.test(draft.body) && (
-              <section className="document-image-preview" aria-label="正文图片">
-                <Markdown
-                  text={
-                    draft.body.match(/!\[[^\]]*\]\([^)]+\)/g)?.join('\n\n') ??
-                    ''
-                  }
-                  projectId={projectId}
-                />
-              </section>
-            )}
+              <DocumentSourceActions
+                doc={doc}
+                locked={Boolean(operation || draft)}
+                onRefresh={onRefresh ? () => void refreshDocument() : undefined}
+                onReviewComments={onReviewComments}
+              />
+              {error && (
+                <p className="inline-error doc-notice" role="alert">
+                  {error}
+                </p>
+              )}
+              {operation === 'refresh' && (
+                <p className="doc-notice muted" role="status">
+                  正在读取飞书正文…
+                </p>
+              )}
+              <DocumentBody
+                key={`${base?.revision ?? doc.revision}/${discardVersion}`}
+                body={base?.body ?? doc.body}
+                title={base?.title ?? doc.title}
+                snapshot={richBody}
+                projectId={projectId}
+                locked={Boolean(operation)}
+                onChange={(richBody) => updateDraft({ richBody })}
+                validator={validateBody}
+              />
+            </form>
           </article>
         </div>
       ) : (
@@ -473,220 +499,108 @@ function httpsUrl(url: string | undefined) {
   }
 }
 
-function DocumentActionMenu({
+function DocumentSourceActions({
   doc,
-  disabled,
-  onReference,
-  onNewConversation,
+  locked,
   onRefresh,
   onReviewComments,
 }: {
   doc: Doc;
-  disabled: boolean;
-  onReference: () => void;
-  onNewConversation: () => void;
+  locked: boolean;
   onRefresh: (() => void) | undefined;
   onReviewComments: (() => void) | undefined;
 }) {
-  const menu = useRef<HTMLFieldSetElement>(null);
-  const menuId = useId();
   const publishedUrl = httpsUrl(doc.publication?.url);
   const sourceUrl = httpsUrl(doc.source?.url);
   const reviewComments = doc.publication ? onReviewComments : undefined;
-  function dismiss() {
-    menu.current?.hidePopover();
-  }
+  if (!publishedUrl && !sourceUrl && !onRefresh && !reviewComments) return null;
 
   return (
-    <>
-      <button
-        type="button"
-        className="icon-button doc-more-trigger"
-        data-tooltip="更多文档操作"
-        aria-label="更多文档操作"
-        popoverTarget={menuId}
-        disabled={disabled}
-      >
-        <Ellipsis size={16} aria-hidden="true" />
-      </button>
-      <fieldset
-        id={menuId}
-        popover="auto"
-        ref={menu}
-        className="doc-action-menu"
-        aria-label="更多文档操作"
-      >
-        <button
-          type="button"
-          onClick={() => {
-            dismiss();
-            onReference();
-          }}
-        >
-          <Link2 size={14} aria-hidden="true" /> 引用到当前会话
+    <fieldset className="doc-source-actions" aria-label="飞书文档操作">
+      {publishedUrl && (
+        <a href={publishedUrl} target="_blank" rel="noreferrer">
+          <ArrowUpRight size={13} aria-hidden="true" /> 打开飞书文档
+        </a>
+      )}
+      {sourceUrl && sourceUrl !== publishedUrl && (
+        <a href={sourceUrl} target="_blank" rel="noreferrer">
+          <ArrowUpRight size={13} aria-hidden="true" />
+          {doc.source?.owned && !publishedUrl ? '打开飞书文档' : '查看原始来源'}
+        </a>
+      )}
+      {onRefresh && (
+        <button type="button" onClick={onRefresh} disabled={locked}>
+          <RotateCw size={13} aria-hidden="true" /> 读取飞书正文
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            dismiss();
-            onNewConversation();
-          }}
-        >
-          <MessageSquarePlus size={14} aria-hidden="true" /> 为此文档新建会话
+      )}
+      {reviewComments && (
+        <button type="button" onClick={reviewComments}>
+          <MessageSquare size={13} aria-hidden="true" /> 飞书评论
         </button>
-        {(publishedUrl || sourceUrl || onRefresh || reviewComments) && <hr />}
-        {publishedUrl && (
-          <a
-            href={publishedUrl}
-            target="_blank"
-            rel="noreferrer"
-            onClick={dismiss}
-          >
-            <ArrowUpRight size={14} aria-hidden="true" /> 打开飞书文档
-          </a>
-        )}
-        {sourceUrl && sourceUrl !== publishedUrl && (
-          <a
-            href={sourceUrl}
-            target="_blank"
-            rel="noreferrer"
-            onClick={dismiss}
-          >
-            <ArrowUpRight size={14} aria-hidden="true" />
-            {doc.source?.owned && !publishedUrl
-              ? '打开飞书文档'
-              : '查看原始来源'}
-          </a>
-        )}
-        {onRefresh && (
-          <button
-            type="button"
-            onClick={() => {
-              dismiss();
-              onRefresh();
-            }}
-          >
-            <RotateCw size={14} aria-hidden="true" /> 读取飞书正文
-          </button>
-        )}
-        {reviewComments && (
-          <button
-            type="button"
-            onClick={() => {
-              dismiss();
-              reviewComments();
-            }}
-          >
-            <MessageSquarePlus size={14} aria-hidden="true" /> 飞书评论
-          </button>
-        )}
-      </fieldset>
-    </>
+      )}
+    </fieldset>
   );
 }
 
-function DocumentMetadata({ doc }: { doc: Doc }) {
+function DocumentMetadata({
+  doc,
+  needsSync,
+  locked,
+  onChange,
+}: {
+  doc: DocumentDraft;
+  needsSync: Doc['needsSync'];
+  locked: boolean;
+  onChange: (update: Partial<DocumentDraft>) => void;
+}) {
   return (
-    <div className="document-meta">
-      {doc.status && (
-        <span className="badge badge--status">
-          <i />
-          {doc.status}
-        </span>
+    <div className="editor-meta">
+      <SelectMenu
+        label="文件类型"
+        value={doc.category}
+        disabled={locked}
+        options={categories
+          .filter((item) => item !== '设计稿' || item === doc.category)
+          .map((item) => ({ value: item, label: item }))}
+        onChange={(value) => onChange({ category: value as Doc['category'] })}
+      />
+      {doc.category === '需求文档' && (
+        <>
+          <SelectMenu
+            label="进展"
+            value={doc.status}
+            disabled={locked}
+            options={[
+              ...new Set([
+                doc.status,
+                '规划中',
+                '讨论中',
+                '草稿',
+                '待评审',
+                '已确认',
+                '待开发',
+                '已上线',
+              ]),
+            ].map((status) => ({ value: status, label: status }))}
+            onChange={(status) => onChange({ status })}
+          />
+          <SelectMenu
+            label="优先级"
+            value={doc.priority}
+            disabled={locked}
+            options={[...new Set([doc.priority, '普通', '高', '低'])].map(
+              (priority) => ({ value: priority, label: priority }),
+            )}
+            onChange={(priority) => onChange({ priority })}
+          />
+        </>
       )}
-      {doc.priority && doc.priority !== '普通' && (
-        <span className="badge badge--priority">{doc.priority}</span>
-      )}
-      {doc.needsSync && (
+      {needsSync && (
         <span className="badge badge--warning">
-          <TriangleAlert size={12} />
+          <TriangleAlert size={12} aria-hidden="true" />
           原型待同步
         </span>
       )}
     </div>
-  );
-}
-
-function DocumentEditor({
-  id,
-  textarea,
-  metadata,
-  draft,
-  saving,
-  onChange,
-  onSave,
-}: {
-  id: string;
-  textarea: RefObject<HTMLTextAreaElement | null>;
-  metadata: boolean;
-  draft: DocumentDraft;
-  saving: boolean;
-  onChange: (draft: DocumentDraft) => void;
-  onSave: () => void;
-}) {
-  const textareaId = useId();
-  return (
-    <form
-      id={id}
-      className="doc-editor"
-      autoComplete="off"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave();
-      }}
-    >
-      {metadata && (
-        <div className="editor-meta">
-          <div className="editor-field">
-            <span>进展</span>
-            <SelectMenu
-              label="进展"
-              value={draft.status}
-              disabled={saving}
-              onChange={(status) => onChange({ ...draft, status })}
-              options={[
-                ...new Set([
-                  draft.status,
-                  '规划中',
-                  '讨论中',
-                  '草稿',
-                  '待评审',
-                  '已确认',
-                  '待开发',
-                  '已上线',
-                ]),
-              ].map((status) => ({ value: status, label: status }))}
-            />
-          </div>
-          <div className="editor-field">
-            <span>优先级</span>
-            <SelectMenu
-              label="优先级"
-              value={draft.priority}
-              disabled={saving}
-              onChange={(priority) => onChange({ ...draft, priority })}
-              options={[...new Set([draft.priority, '普通', '高', '低'])].map(
-                (priority) => ({ value: priority, label: priority }),
-              )}
-            />
-          </div>
-        </div>
-      )}
-      <label className="sr-only" htmlFor={textareaId}>
-        文档正文（Markdown）
-      </label>
-      <Textarea
-        className="ui-textarea--borderless"
-        ref={textarea}
-        id={textareaId}
-        name="body"
-        autoComplete="off"
-        value={draft.body}
-        disabled={saving}
-        onChange={(event) => onChange({ ...draft, body: event.target.value })}
-        rows={12}
-        spellCheck={false}
-      />
-    </form>
   );
 }

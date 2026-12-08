@@ -94,3 +94,15 @@ export interface Workspace {
   connections: { agent: boolean; feishu: boolean; git: boolean };
   notice?: string;
 }
+
+// Older files may mirror their metadata title as the first Markdown heading.
+// Only a matching first ATX heading is metadata, never an unrelated heading.
+export function mirroredDocumentHeading(body: string, title: string) {
+  const match = /^ {0,3}#[ \t]+([^\r\n]*)(?:\r?\n[ \t]*)*/.exec(body);
+  if (!match) return '';
+  const heading = (match[1] ?? '')
+    .replace(/[ \t]+#+[ \t]*$/, '')
+    .replace(/\\([!-/:-@[-`{-~])/g, '$1')
+    .trim();
+  return heading === title.trim() ? match[0] : '';
+}

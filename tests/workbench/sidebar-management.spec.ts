@@ -63,16 +63,17 @@ test('文档标题即时同步，取消回退，保存后移动到新分类并�
   await project('新建文档').click();
   const title = pane.getByRole('textbox', { name: '文档标题' });
   const renamed = '可以从侧栏删除的文档';
-  await expect(project('未命名文档')).toHaveAttribute('aria-current', 'true');
+  const selectedRow = sidebar.locator('button[aria-current="true"]');
+  await expect(project('未命名文档').and(selectedRow)).toBeVisible();
   await title.fill(renamed);
   await expect(project(renamed)).toHaveAttribute('aria-current', 'true');
   await pane.getByRole('button', { name: '取消', exact: true }).click();
-  await expect(project('未命名文档')).toBeVisible();
+  await expect(project('未命名文档').and(selectedRow)).toBeVisible();
 
   await title.fill(renamed);
   await pane.getByRole('combobox', { name: '文件类型' }).click();
   await page.getByRole('option', { name: '调研与参考' }).click();
-  await title.press('Enter');
+  await pane.getByRole('button', { name: '保存', exact: true }).click();
   await expect(
     pane.getByRole('button', { name: '保存', exact: true }),
   ).toHaveCount(0);

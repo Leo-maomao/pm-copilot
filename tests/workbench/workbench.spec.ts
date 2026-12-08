@@ -4,6 +4,13 @@ function documentArea(page: Page) {
   return page.getByRole('region', { name: '文档', exact: true });
 }
 
+function documentTitle(page: Page) {
+  return documentArea(page).getByRole('textbox', {
+    name: '文档标题',
+    exact: true,
+  });
+}
+
 function chatArea(page: Page) {
   return page.getByRole('region', { name: 'AI 会话', exact: true });
 }
@@ -54,12 +61,10 @@ test('项目资料只呈现当前项目的安全飞书分享目录链接', async
 
 test('文档、会话和原型独立切换，恢复本地选择和布局', async ({ page }) => {
   await page.goto('/');
-  const document = documentArea(page);
   const chat = chatArea(page);
   const prototype = prototypeArea(page);
-  await expect(
-    document.getByRole('heading', { name: '订单退款 · 一期' }),
-  ).toBeVisible();
+  const title = documentTitle(page);
+  await expect(title).toHaveValue('订单退款 · 一期');
   await expect(chat.getByText('退款流程改版', { exact: true })).toBeVisible();
   await expect(
     prototype.getByRole('button', { name: '运营后台' }),
@@ -69,17 +74,13 @@ test('文档、会话和原型独立切换，恢复本地选择和布局', async
   await page
     .getByRole('button', { name: '会员商业化方案', exact: true })
     .click();
-  await expect(
-    document.getByRole('heading', { name: '会员商业化方案' }),
-  ).toBeVisible();
+  await expect(title).toHaveValue('会员商业化方案');
   await expect(chat.getByText('退款流程改版', { exact: true })).toBeVisible();
 
   await page
     .getByRole('button', { name: '产品规划与评审', exact: true })
     .click();
-  await expect(
-    document.getByRole('heading', { name: '会员商业化方案' }),
-  ).toBeVisible();
+  await expect(title).toHaveValue('会员商业化方案');
   await expect(chat.getByText('产品规划与评审', { exact: true })).toBeVisible();
   await expect(
     chat.getByRole('combobox', { name: '引用项目文档' }),
@@ -98,20 +99,14 @@ test('文档、会话和原型独立切换，恢复本地选择和布局', async
   );
 
   await page.getByRole('button', { name: '拾光预约', exact: true }).click();
-  await expect(
-    document.getByRole('heading', { name: '项目背景' }),
-  ).toBeVisible();
+  await expect(title).toHaveValue('项目背景');
   await page.getByRole('button', { name: '云栈商城', exact: true }).click();
-  await expect(
-    document.getByRole('heading', { name: '会员商业化方案' }),
-  ).toBeVisible();
+  await expect(title).toHaveValue('会员商业化方案');
   await expect(
     prototype.getByRole('button', { name: '微信小程序' }),
   ).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
-  await expect(
-    document.getByRole('heading', { name: '会员商业化方案' }),
-  ).toBeVisible();
+  await expect(title).toHaveValue('会员商业化方案');
   await expect(chat.getByText('产品规划与评审', { exact: true })).toBeVisible();
   await expect(separator).toHaveAttribute(
     'aria-valuenow',
@@ -124,7 +119,7 @@ test('文档、会话和原型独立切换，恢复本地选择和布局', async
     .getByRole('button', { name: '原型' })
     .click();
   await expect(prototype).toBeVisible();
-  await expect(document).toBeHidden();
+  await expect(documentArea(page)).toBeHidden();
 });
 
 test('折叠时保留至少一个工作面板，恢复面板不丢弃未保存的正文', async ({
@@ -132,7 +127,7 @@ test('折叠时保留至少一个工作面板，恢复面板不丢弃未保存�
 }) => {
   await page.goto('/');
   const doc = documentArea(page);
-  const draft = doc.getByRole('textbox', { name: '文档正文（Markdown）' });
+  const draft = doc.getByRole('textbox', { name: '正文', exact: true });
   await draft.fill('保留未保存的内容');
 
   await doc.getByRole('button', { name: '折叠文档栏' }).click();
@@ -148,20 +143,39 @@ test('折叠时保留至少一个工作面板，恢复面板不丢弃未保存�
   await page.getByRole('button', { name: '展开项目' }).click();
   await expandDocument.click();
   await page.getByRole('button', { name: '展开会话' }).click();
-  await expect(draft).toHaveValue('保留未保存的内容');
-  await prototypeArea(page).getByRole('button', { name: '聚焦原型' }).click();
-  await expect(doc).toBeHidden();
-  await prototypeArea(page)
-    .getByRole('button', { name: '退出原型聚焦' })
-    .click();
-  await expect(draft).toBeVisible();
-  await expect(chatArea(page)).toBeVisible();
+  await expect(draft).toHaveText('保留未保存的内容');
 
   await files.getByRole('button', { name: '收起项目' }).click();
   await page.reload();
   await page.getByRole('button', { name: '展开项目' }).click();
   await expect(files).toBeVisible();
 });
+
+const fullscreenPanels = {
+  文档: documentArea,
+  会话: chatArea,
+  原型: prototypeArea,
+};
+
+for (const [title, getPanel] of Object.entries(fullscreenPanels)) {
+  test(`${title}全屏隐藏其他面板，退出全屏恢复布局`, async ({ page }) => {
+    await page.goto('/');
+    const panel = getPanel(page);
+    const otherPanels = Object.values(fullscreenPanels)
+      .filter((getOtherPanel) => getOtherPanel !== getPanel)
+      .map((getOtherPanel) => getOtherPanel(page));
+    const sidebar = page.getByRole('complementary', { name: '项目与资料' });
+    await panel.getByRole('button', { name: '全屏', exact: true }).click();
+    await expect(panel).toBeVisible();
+    for (const otherPanel of [...otherPanels, sidebar]) {
+      await expect(otherPanel).toBeHidden();
+    }
+    await panel.getByRole('button', { name: '退出全屏', exact: true }).click();
+    for (const otherPanel of [...otherPanels, sidebar]) {
+      await expect(otherPanel).toBeVisible();
+    }
+  });
+}
 
 test('旧版仅打开项目栏的布局自动恢复，保留项目内的选中项', async ({ page }) => {
   await page.setViewportSize({ width: 1916, height: 839 });
@@ -188,10 +202,8 @@ test('旧版仅打开项目栏的布局自动恢复，保留项目内的选中�
     );
   });
   await page.goto('/');
-  const docTitle = documentArea(page).getByRole('heading', {
-    name: '会员商业化方案',
-  });
-  await expect(docTitle).toBeVisible();
+  const title = documentTitle(page);
+  await expect(title).toHaveValue('会员商业化方案');
   await expect(
     chatArea(page).getByRole('heading', { name: '产品规划与评审' }),
   ).toBeVisible();
@@ -213,7 +225,7 @@ test('旧版仅打开项目栏的布局自动恢复，保留项目内的选中�
     chatArea(page).getByRole('button', { name: /未连接模型/ }),
   ).toBeVisible();
   await page.reload();
-  await expect(docTitle).toBeVisible();
+  await expect(title).toHaveValue('会员商业化方案');
 });
 
 test('非 Web 设备整屏缩放，分辨率是真实视口并能恢复', async ({ page }) => {
@@ -357,11 +369,10 @@ test('全新项目：先确认方案，再生成原型与一份带截图的需�
   await expect(
     chat.getByRole('button', { name: '摄影预约 · 首版' }),
   ).toBeVisible({ timeout: 15_000 });
-  await expect(doc.getByRole('heading', { name: '项目背景' })).toBeVisible();
+  const title = documentTitle(page);
+  await expect(title).toHaveValue('项目背景');
   await chat.getByRole('button', { name: '摄影预约 · 首版' }).click();
-  await expect(
-    doc.getByRole('heading', { name: '摄影预约 · 首版' }),
-  ).toBeVisible();
+  await expect(title).toHaveValue('摄影预约 · 首版');
   await expect(doc.getByRole('img', { name: '原型演示' })).toBeVisible();
   await doc.getByRole('button', { name: '发布预览', exact: true }).click();
   const publication = page.getByRole('dialog', { name: '发布到飞书' });

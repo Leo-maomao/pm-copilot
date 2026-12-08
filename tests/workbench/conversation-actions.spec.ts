@@ -113,7 +113,6 @@ test('飞书评论单独打开并带入新会话，不覆盖原会话草稿', as
   const chat = page.getByRole('region', { name: 'AI 会话' });
   const input = chat.getByRole('textbox', { name: '会话消息' });
   await input.fill('原来写到一半的消息');
-  await doc.getByRole('button', { name: '更多文档操作' }).click();
   await doc.getByRole('button', { name: '飞书评论', exact: true }).click();
   const comments = page.getByRole('dialog', { name: '飞书评论' });
   await expect(comments.getByRole('button', { name: '确认发布' })).toHaveCount(
@@ -126,4 +125,28 @@ test('飞书评论单独打开并带入新会话，不覆盖原会话草稿', as
   await expect(input).toBeFocused();
   await page.getByRole('button', { name: '退款流程改版', exact: true }).click();
   await expect(input).toHaveValue('原来写到一半的消息');
+});
+
+test('从文档新建会话时，文档关联会随会话保存', async ({ page }) => {
+  await page.goto('/');
+  const doc = page.getByRole('region', { name: '文档', exact: true });
+  const chat = page.getByRole('region', { name: 'AI 会话' });
+  const response = page.waitForResponse(
+    (item) =>
+      item.url().endsWith('/api/projects/shop/conversations') &&
+      item.request().method() === 'POST',
+  );
+  await doc.getByRole('button', { name: '为此文档新建会话' }).click();
+  expect((await response).request().postDataJSON()).toEqual({
+    documentId: 'refund',
+  });
+  await expect(chat.getByRole('heading', { name: '新会话' })).toBeVisible();
+  await expect(chat.getByRole('textbox', { name: '会话消息' })).toBeFocused();
+  const linked = chat.getByRole('button', {
+    name: '打开关联文档：订单退款 · 一期',
+  });
+  await expect(linked).toBeVisible();
+  await page.reload();
+  await expect(chat.getByRole('heading', { name: '新会话' })).toBeVisible();
+  await expect(linked).toBeVisible();
 });

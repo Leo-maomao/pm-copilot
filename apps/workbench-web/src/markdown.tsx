@@ -9,7 +9,21 @@ export function sectionId(value: string) {
     .replace(/^-|-$/g, '')}`;
 }
 
-function safeLink(value: string) {
+export function inlineMarkdownText(value: string) {
+  function flatten(tokens: Token[]): string {
+    return tokens
+      .map((token) => {
+        const part = token as Tokens.Generic;
+        return Array.isArray(part.tokens)
+          ? flatten(part.tokens)
+          : (part.text ?? '');
+      })
+      .join('');
+  }
+  return flatten(Lexer.lexInline(value));
+}
+
+export function safeLink(value: string) {
   if (value.startsWith('#')) return value;
   try {
     const link = new URL(value, window.location.origin);
@@ -21,7 +35,7 @@ function safeLink(value: string) {
   }
 }
 
-function safeImage(value: string, projectId?: string | undefined) {
+export function safeImage(value: string, projectId?: string | undefined) {
   if (projectId && /^(?:\.\/)?assets\/[a-z0-9_.-]+$/i.test(value)) {
     return `/api/assets/${encodeURIComponent(projectId)}/${encodeURIComponent(value.split('/').at(-1) ?? '')}`;
   }
@@ -100,6 +114,8 @@ function Node({
       return <hr />;
     case 'br':
       return <br />;
+    case 'html':
+      return /^<br\s*\/?>$/i.test(token.raw.trim()) ? <br /> : null;
     case 'link': {
       const href = safeLink(value.href);
       return href ? (
@@ -185,18 +201,28 @@ function Node({
 export function Markdown({
   text,
   omitTitle = false,
+  documentTitle,
   projectId,
 }: {
   text: string;
   omitTitle?: boolean;
+  documentTitle?: string;
   projectId?: string | undefined;
 }) {
   const tokens = useMemo(() => {
     const result = Lexer.lex(text);
-    if (omitTitle && result[0]?.type === 'heading' && result[0].depth === 1)
+    const [first] = result;
+    if (
+      first?.type === 'heading' &&
+      first.depth === 1 &&
+      (omitTitle ||
+        (documentTitle !== undefined &&
+          first.text.trim() === documentTitle.trim()))
+    ) {
       return result.slice(1);
+    }
     return result;
-  }, [text, omitTitle]);
+  }, [text, omitTitle, documentTitle]);
 
   return <div className="markdown">{renderChildren(tokens, projectId)}</div>;
 }

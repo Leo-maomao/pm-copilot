@@ -5,8 +5,6 @@ import {
   Crosshair,
   Expand,
   FileText,
-  Maximize2,
-  Minimize2,
   Monitor,
   PanelRightClose,
   RotateCcw,
@@ -21,7 +19,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { IconButton } from './controls';
+import { IconButton, PanelFullscreenButton } from './controls';
 import { SelectMenu } from './select-menu';
 import type { ProjectView } from './state';
 import './prototype.css';
@@ -205,13 +203,7 @@ export function PrototypePane({
           <h2>交互原型</h2>
         </div>
         <div className="icon-row">
-          <IconButton
-            label={focused ? '退出原型聚焦' : '聚焦原型'}
-            aria-pressed={focused}
-            onClick={onFocus}
-          >
-            {focused ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-          </IconButton>
+          <PanelFullscreenButton active={focused} onToggle={onFocus} />
           <IconButton
             label="折叠原型栏"
             onClick={onCollapse}

@@ -1,92 +1,31 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
-test('文档操作集中在标题栏；跨文档保留草稿且编辑中不可发布', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 760 });
-  await page.goto('/');
+function documentPane(page: Page) {
   const doc = page.getByRole('region', { name: '文档', exact: true });
   const header = doc.locator('.pane-header');
-  const publish = header.getByRole('button', { name: '发布预览' });
-  await expect(publish).toBeVisible();
-  const more = header.getByRole('button', { name: '更多文档操作' });
-  await more.press('Enter');
-  const actions = header.getByRole('group', { name: '更多文档操作' });
-  await expect(
-    actions.getByRole('button', { name: '引用到当前会话' }),
-  ).toBeVisible();
-  const triggerBox = await more.boundingBox();
-  const actionsBox = await actions.boundingBox();
-  if (!triggerBox || !actionsBox) throw new Error('文档操作菜单没有显示');
-  expect(actionsBox.x + actionsBox.width).toBeCloseTo(
-    triggerBox.x + triggerBox.width,
-    0,
-  );
-  await page.keyboard.press('Escape');
-  await expect(actions).toBeHidden();
-  await expect(more).toBeFocused();
+  return {
+    doc,
+    header,
+    title: doc.getByRole('textbox', { name: '文档标题', exact: true }),
+    editor: doc.getByRole('textbox', { name: '正文', exact: true }),
+    publish: header.getByRole('button', { name: '发布预览' }),
+    save: header.getByRole('button', { name: '保存', exact: true }),
+    cancel: header.getByRole('button', { name: '取消', exact: true }),
+  };
+}
 
-  const editor = doc.getByRole('textbox', { name: '文档正文（Markdown）' });
-  await expect(editor).toBeVisible();
-  const editedText = '一段未保存的正文';
-  await editor.fill(editedText);
-  await expect(publish).toHaveCount(0);
-  await expect(more).toHaveCount(0);
-  await expect(header.getByRole('button', { name: '保存' })).toBeVisible();
-
+async function openBusinessDoc(page: Page) {
   await page.getByRole('button', { name: '商业化方案 1' }).click();
   await page
     .getByRole('button', { name: '会员商业化方案', exact: true })
     .click();
-  await expect(editor).not.toHaveValue(editedText);
-  await expect(publish).toBeVisible();
-  await page
-    .getByRole('button', { name: '订单退款 · 一期', exact: true })
-    .click();
-  await expect(editor).toHaveValue(editedText);
-  await expect(publish).toHaveCount(0);
+}
 
-  await header.getByRole('button', { name: '取消' }).click();
-  await expect(publish).toBeVisible();
-  await expect(editor).not.toHaveValue(editedText);
-});
-
-test('保存失败时保留草稿，成功后恢复发布入口', async ({ page }) => {
-  await page.goto('/');
-  const doc = page.getByRole('region', { name: '文档', exact: true });
-  const header = doc.locator('.pane-header');
-  await page.getByRole('button', { name: '商业化方案 1' }).click();
-  await page
-    .getByRole('button', { name: '会员商业化方案', exact: true })
-    .click();
-  const path = '**/api/projects/shop/documents/shop-business';
-  await page.route(path, async (route) => {
-    await route.fulfill({ status: 409, json: { error: '保存失败，请重试。' } });
-  });
-
-  const editor = doc.getByRole('textbox', { name: '文档正文（Markdown）' });
-  const original = await editor.inputValue();
-  const draft = `${original.trimEnd()}\n\n保存后的补充文字。\n`;
-  await editor.fill(draft);
-  const save = header.getByRole('button', { name: '保存' });
-  await save.click();
-  await expect(doc.getByRole('alert')).toHaveText('保存失败，请重试。');
-  await expect(editor).toHaveValue(draft);
-  await expect(header.getByRole('button', { name: '发布预览' })).toHaveCount(0);
-
-  await page.unroute(path);
-  await save.click();
-  await expect(editor).toHaveValue(draft);
-  await expect(header.getByRole('button', { name: '发布预览' })).toBeVisible();
-  // Restore the isolated fixture so the remaining workbench specs start unchanged.
-  await editor.fill(original);
-  await save.click();
-  await expect(editor).toHaveValue(original);
-});
-
-test('从会话跳转到长文档的章节时滚动到正文对应位置', async ({ page }) => {
-  const heading = '目标章节';
-  const body = `# 需求文档\n\n${'很长的一行文字，用于验证窄栏中文字自动换行。'.repeat(40)}\n\n## ${heading}\n\n${'后续正文\n\n'.repeat(50)}`;
+async function replaceRefundBody(
+  page: Page,
+  body: string,
+  jumpHeading?: string,
+) {
   await page.route('**/api/workspace', async (route) => {
     const response = await route.fetch();
     const data = await response.json();
@@ -97,67 +36,316 @@ test('从会话跳转到长文档的章节时滚动到正文对应位置', async
       (item: { id: string }) => item.id === 'refund',
     );
     document.body = body;
-    project.conversations[0].messages[0].links = [
-      { documentId: 'refund', title: '跳转到目标章节', heading },
-    ];
+    if (jumpHeading) {
+      project.conversations[0].messages[0].links = [
+        {
+          documentId: 'refund',
+          title: '跳转到目标章节',
+          heading: jumpHeading,
+        },
+      ];
+    }
     await route.fulfill({ response, json: data });
   });
+}
+
+async function interceptRefundSave(page: Page) {
+  await page.route('**/api/projects/shop/documents/refund', (route) =>
+    route.fulfill({ status: 409, json: { error: '截获写入，不改动样例。' } }),
+  );
+  return {
+    request: page.waitForRequest(
+      (request) =>
+        request.method() === 'PUT' &&
+        request.url().endsWith('/documents/refund'),
+    ),
+  };
+}
+
+async function moveToEnd(editor: Locator) {
+  await editor.focus();
+  await editor.press(
+    process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End',
+  );
+}
+
+async function appendParagraph(editor: Locator, value: string) {
+  await moveToEnd(editor);
+  await editor.press('Enter');
+  await editor.page().keyboard.insertText(value);
+}
+
+test('文档打开即可按排版直接编辑，切换文档保留草稿', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 760 });
   await page.goto('/');
-  const doc = page.getByRole('region', { name: '文档', exact: true });
-  const editor = doc.getByRole('textbox', { name: '文档正文（Markdown）' });
-  const scroll = doc.locator('.document-scroll');
-  await page.getByRole('button', { name: '跳转到目标章节' }).click();
-  await expect(editor).toBeFocused();
-  await expect
-    .poll(() => scroll.evaluate((element) => element.scrollTop))
-    .toBeGreaterThan(300);
-  await expect
-    .poll(() =>
-      editor.evaluate((element: HTMLTextAreaElement) => element.selectionStart),
-    )
-    .toBe(body.indexOf(heading));
+  const { header, title, editor, publish, save, cancel } = documentPane(page);
+  await expect(publish).toBeVisible();
+  await expect(
+    header.getByRole('button', { name: /^(编辑|更多文档操作)$/ }),
+  ).toHaveCount(0);
+  await expect(title).toHaveValue('订单退款 · 一期');
+  await expect(title).toBeEditable();
+  expect(
+    await title.evaluate((input) =>
+      parseFloat(getComputedStyle(input).fontSize),
+    ),
+  ).toBeGreaterThanOrEqual(24);
+  await expect(editor).toBeEditable();
+  await expect(
+    editor.getByRole('heading', { level: 2, name: '背景与范围' }),
+  ).toBeVisible();
+  await expect(
+    editor.getByRole('heading', { name: '订单退款 · 一期', exact: true }),
+  ).toHaveCount(0);
+  await expect(editor.locator('ol').first()).toBeVisible();
+  await expect(save).toBeHidden();
+
+  const fonts = await header.locator('.doc-breadcrumb').evaluate((element) => {
+    const style = getComputedStyle(element);
+    const category = getComputedStyle(
+      element.querySelector('.doc-breadcrumb-path') as Element,
+    );
+    return [style, category].map(({ fontFamily, fontSize, fontWeight }) => [
+      fontFamily,
+      fontSize,
+      fontWeight,
+    ]);
+  });
+  expect(fonts[0]).toEqual(fonts[1]);
+
+  const editedText = '一段未保存的正文';
+  await appendParagraph(editor, editedText);
+  await expect(editor.getByText(editedText, { exact: true })).toBeVisible();
+  await expect(publish).toBeHidden();
+  await expect(save).toBeVisible();
+  await expect(cancel).toBeVisible();
+
+  await openBusinessDoc(page);
+  await expect(editor.getByText(editedText)).toHaveCount(0);
+  await expect(publish).toBeVisible();
+  await page
+    .getByRole('button', { name: '订单退款 · 一期', exact: true })
+    .click();
+  await expect(editor.getByText(editedText, { exact: true })).toBeVisible();
+  await expect(publish).toBeHidden();
+
+  await cancel.click();
+  await expect(publish).toBeVisible();
+  await expect(editor.getByText(editedText)).toHaveCount(0);
+  await expect(
+    editor.getByRole('heading', { name: '背景与范围' }),
+  ).toBeVisible();
+  await expect(editor).toBeEditable();
 });
 
-test('新建文档直接打开，标题和分类可编辑并保存', async ({ page }) => {
+test('保存失败时保留草稿，重试成功后恢复发布入口', async ({ page }) => {
+  await page.goto('/');
+  const { doc, editor, publish, save } = documentPane(page);
+  await openBusinessDoc(page);
+  const path = '**/api/projects/shop/documents/shop-business';
+  const workspace = async () =>
+    (await page.request.get('/api/workspace')).json();
+  const original = (await workspace()).projects[0].documents.find(
+    (item: { id: string }) => item.id === 'shop-business',
+  );
+  await page.route(path, async (route) => {
+    await route.fulfill({ status: 409, json: { error: '保存失败，请重试。' } });
+  });
+
+  const editedText = '保存后的补充文字。';
+  await appendParagraph(editor, editedText);
+  await save.click();
+  await expect(doc.getByRole('alert')).toHaveText('保存失败，请重试。');
+  await expect(editor.getByText(editedText, { exact: true })).toBeVisible();
+  await expect(publish).toBeHidden();
+
+  await page.unroute(path);
+  await save.click();
+  await expect(publish).toBeVisible();
+  await expect(save).toBeHidden();
+  await page.reload();
+  await expect(editor.getByText(editedText, { exact: true })).toBeVisible();
+  await expect(editor).toBeEditable();
+
+  // Restore the isolated fixture so the remaining workbench specs start unchanged.
+  const persisted = (await workspace()).projects[0].documents.find(
+    (item: { id: string }) => item.id === 'shop-business',
+  );
+  const restored = await page.request.put(
+    '/api/projects/shop/documents/shop-business',
+    {
+      headers: { Origin: new URL(page.url()).origin },
+      data: { ...original, revision: persisted.revision },
+    },
+  );
+  expect(restored.ok()).toBe(true);
+});
+
+test('在排版中设置文字加粗，保存时保留原有文档结构和图片地址', async ({
+  page,
+}) => {
+  const fixture = [
+    '# 订单退款 · 一期',
+    '## 核对范围',
+    '这是**重点**，也可以打开[项目参考](https://example.test/reference)。',
+    '1. 检查状态\n2. 核对订单',
+    '| 场景 | 结果 |\n| --- | --- |\n| 签收 | 可退款 |',
+    '![本机截图](assets/local-fixture.png)',
+    '![外部示意图](https://example.test/external.png)',
+    '备注：补充内容',
+  ].join('\n\n');
+  await replaceRefundBody(page, fixture);
+  await page.route('**/api/assets/shop/local-fixture.png', (route) =>
+    route.fulfill({
+      contentType: 'image/png',
+      body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAOMD8ZkAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    }),
+  );
+  await page.goto('/');
+  const { editor, save } = documentPane(page);
+  await expect(
+    editor.getByRole('heading', { name: '核对范围', level: 2 }),
+  ).toBeVisible();
+  await expect(editor.locator('strong')).toHaveText('重点');
+  await expect(editor.getByRole('link', { name: '项目参考' })).toHaveAttribute(
+    'href',
+    'https://example.test/reference',
+  );
+  await expect(editor.getByRole('listitem')).toHaveCount(2);
+  await expect(editor.getByRole('cell', { name: '可退款' })).toBeVisible();
+  await expect(editor.getByRole('img', { name: '本机截图' })).toHaveAttribute(
+    'src',
+    /\/api\/assets\/shop\/local-fixture\.png$/,
+  );
+  await expect(editor.locator('img[src*="example.test"]')).toHaveCount(0);
+  await expect(editor.getByText('外部示意图', { exact: false })).toBeVisible();
+  await expect(save).toBeHidden();
+  await moveToEnd(editor);
+  await editor.press('Enter');
+  await editor.press('ControlOrMeta+b');
+  await page.keyboard.insertText('新增说明。');
+  await expect(
+    editor.locator('strong').filter({ hasText: '新增说明。' }),
+  ).toBeVisible();
+  const { request } = await interceptRefundSave(page);
+  await save.click();
+  const { body } = (await request).postDataJSON() as { body: string };
+  expect(body).toContain('## 核对范围');
+  expect(body).toContain('**重点**');
+  expect(body).toContain('[项目参考](https://example.test/reference)');
+  expect(body).toMatch(/^\d+\. 检查状态\n\s*\d+\. 核对订单/m);
+  expect(body).toMatch(/^\|\s*签收\s*\|\s*可退款\s*\|/m);
+  expect(body).toContain('![本机截图](assets/local-fixture.png)');
+  expect(body).toContain('![外部示意图](https://example.test/external.png)');
+  expect(body).toContain('**新增说明。**');
+});
+
+test('不能安全往返的正文不开放编辑，改标题仍逐字保留原 Markdown', async ({
+  page,
+}) => {
+  const body =
+    '# 订单退款 · 一期\n\n段落与原样空白。  \n\n<details>\n<summary>折叠明细</summary>\n保留这段 HTML\n</details>\n';
+  await replaceRefundBody(page, body);
+  await page.goto('/');
+  const { doc, title, save } = documentPane(page);
+  await expect(doc.getByRole('note')).toContainText('正文暂不可编辑');
+  await expect(doc.locator('[contenteditable="true"]')).toHaveCount(0);
+  await expect(save).toBeHidden();
+  await expect(title).toBeEditable();
+  await title.fill('退款需求（新版）');
+  const { request } = await interceptRefundSave(page);
+  await save.click();
+  expect((await request).postDataJSON()).toMatchObject({
+    body,
+    title: '退款需求（新版）',
+  });
+});
+
+test('从会话跳转到长文档的章节时滚动到可编辑正文对应位置', async ({ page }) => {
+  const heading = '加粗目标章节';
+  const formattedHeading = '**加粗**目标章节';
+  const body = `# 需求文档\n\n${'很长的一行文字，用于验证窄栏中文字自动换行。'.repeat(40)}\n\n## ${formattedHeading}\n\n${'后续正文\n\n'.repeat(50)}`;
+  await replaceRefundBody(page, body, formattedHeading);
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await page.goto('/');
+  const { doc, editor, save } = documentPane(page);
+  const section = editor.getByRole('heading', { name: heading, exact: true });
+  const scroll = doc.locator('.document-scroll');
+  await page.getByRole('button', { name: '跳转到目标章节' }).click();
+  await expect(section).toBeInViewport();
+  expect(await scroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(
+    300,
+  );
+  await expect(save).toBeHidden();
+});
+
+test('新建文档直接打开，标题、项目资料分类和正文保存后仍可编辑', async ({
+  page,
+}) => {
   await page.goto('/');
   await page.getByRole('button', { name: '新建文档', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '新建文档' })).toHaveCount(0);
-  const doc = page.getByRole('region', { name: '文档', exact: true });
-  const title = doc.getByRole('textbox', { name: '文档标题' });
+  const { doc, title, editor, save } = documentPane(page);
   await expect(title).toHaveValue('未命名文档');
   await expect(title).toHaveAttribute('autocomplete', 'off');
-  await title.focus();
-  expect(
-    await title.evaluate((element) => getComputedStyle(element).boxShadow),
-  ).toContain('inset');
-  await title.click();
-  expect(
-    await title.evaluate((element) => getComputedStyle(element).boxShadow),
-  ).toContain('inset');
+  await expect(title).toBeFocused();
   await title.fill('新的商业化方案');
   await doc.getByRole('combobox', { name: '文件类型' }).click();
   await page.getByRole('option', { name: '产品规划' }).click();
-  await doc
-    .getByRole('textbox', { name: '文档正文（Markdown）' })
-    .fill('方案正文');
-  const body = doc.getByRole('textbox', { name: '文档正文（Markdown）' });
-  await body.focus();
-  expect(
-    await body.evaluate((element) => getComputedStyle(element).boxShadow),
-  ).toContain('inset');
-  await body.click();
-  expect(
-    await body.evaluate((element) => getComputedStyle(element).boxShadow),
-  ).toContain('inset');
-  await doc.getByRole('button', { name: '保存' }).click();
-  await expect(doc.getByRole('button', { name: '保存' })).toHaveCount(0);
+  await editor.focus();
+  await page.keyboard.insertText('方案正文');
+  await save.click();
+  await expect(save).toBeHidden();
   await page.reload();
   await expect(title).toHaveValue('新的商业化方案');
-  await expect(doc.getByRole('combobox', { name: '文件类型' })).toHaveText(
-    '产品规划',
+  await expect(doc.locator('.doc-breadcrumb')).toHaveText('文档 / 产品规划');
+  await expect(editor.getByText('方案正文', { exact: true })).toBeVisible();
+  await expect(editor).toBeEditable();
+});
+
+test('选中文字才显示格式工具，点标题或滚离选区就收起', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await page.goto('/');
+  const { doc, title, editor } = documentPane(page);
+  const tools = doc.getByRole('group', { name: '文字格式' });
+  await expect(tools).toBeHidden();
+  await editor.focus();
+  await editor.press(
+    process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home',
   );
-  await expect(
-    doc.getByRole('textbox', { name: '文档正文（Markdown）' }),
-  ).toHaveValue('方案正文');
+  await editor.press('Shift+ArrowRight');
+  await expect(tools).toBeVisible();
+  await tools.getByRole('button', { name: '加粗', exact: true }).click();
+  await expect(editor.locator('h2 strong').first()).toHaveText('背');
+  await title.click();
+  await expect(tools).toBeHidden();
+
+  await editor.focus();
+  await editor.press(
+    process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home',
+  );
+  await editor.press('Shift+ArrowRight');
+  await expect(tools).toBeVisible();
+  await doc.locator('.document-scroll').evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(tools).toBeHidden();
+});
+
+test('改名同步原本重复的首行标题，不重排其余正文', async ({ page }) => {
+  const body = '# 订单退款 · 一期\n\n## 原有章节\n\n保留空格  \n下一行\n';
+  await replaceRefundBody(page, body);
+  const { request } = await interceptRefundSave(page);
+  await page.goto('/');
+  const { title, editor, save } = documentPane(page);
+  await expect(editor.getByRole('heading', { level: 1 })).toHaveCount(0);
+  await title.fill('退款需求（新版）');
+  await save.click();
+  expect((await request).postDataJSON()).toMatchObject({
+    title: '退款需求（新版）',
+    body: body.replace('订单退款 · 一期', '退款需求（新版）'),
+  });
 });

@@ -84,6 +84,7 @@ export function App() {
   const [editorViews, setEditorViews] = useState<
     Record<string, DocumentEditorView>
   >({});
+  const [newDocumentKey, setNewDocumentKey] = useState<string>();
   const [composerFocus, setComposerFocus] = useState(0);
   const [jump, setJump] = useState<Jump>();
   const [drafts, setDrafts] = useState<Record<string, ChatInput>>({});
@@ -525,6 +526,8 @@ export function App() {
           targetId,
         );
         if (projectSelection.current === targetId) {
+          setNewDocumentKey(`${targetId}/${created.id}`);
+          setJump(undefined);
           showPanel('document');
         }
       }
@@ -707,6 +710,8 @@ export function App() {
               focused={focus === 'document'}
               feishuConnected={connections.feishu}
               jump={jump}
+              newDocumentKey={newDocumentKey}
+              onNewDocumentOpened={() => setNewDocumentKey(undefined)}
               editorViews={editorViews}
               setEditorViews={setEditorViews}
               readPositions={positions}
@@ -718,7 +723,6 @@ export function App() {
               }
               onFocus={() => setFocus(focus === 'document' ? null : 'document')}
               onNewDocument={() => void createDocument()}
-              onReference={() => reference({ documentId: doc?.id })}
               onNewConversation={() => createConversation(doc?.id)}
               onPublish={() => setDialog('publish')}
               onReviewComments={() => setDialog('comments')}

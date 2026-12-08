@@ -307,6 +307,23 @@ test('deletions can replay their journal after an interrupted write', async (t) 
   await assert.rejects(readFile(store.journal), { code: 'ENOENT' });
 });
 
+test('renaming a document and its mirrored Markdown heading does not trigger prototype sync', async (t) => {
+  const { write, project } = await launch(t);
+  const before = await project();
+  const doc = before.documents.find((item) => item.id === 'refund');
+  const title = '退款需求（新版）';
+  const body = doc.body.replace('# 订单退款 · 一期', `# ${title}`);
+  const response = await write(
+    '/api/projects/shop/documents/refund',
+    { title, body, revision: doc.revision },
+    'PUT',
+  );
+  assert.equal(response.status, 200);
+  const after = await project();
+  assert.equal(after.documents.find((item) => item.id === 'refund').body, body);
+  assert.equal(after.conversations.length, before.conversations.length);
+});
+
 test('origin protections, stale revision rejection and independent Markdown/device storage', async (t) => {
   const { get, write, project } = await launch(t);
   assert.equal(

@@ -7,12 +7,13 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type {
-  Conversation,
-  Doc,
-  Message,
-  Project,
-  Workspace,
+import {
+  type Conversation,
+  type Doc,
+  type Message,
+  mirroredDocumentHeading,
+  type Project,
+  type Workspace,
 } from '@pm-copilot/workbench-domain';
 import { chromium } from 'playwright';
 import {
@@ -951,9 +952,13 @@ const server = createServer(async (req, res) => {
         const priority =
           b.priority === undefined ? d.priority : str(b.priority, 50);
         const hasPrototype = p.prototype.surfaces.length > 0;
+        const before = d.body.slice(
+          mirroredDocumentHeading(d.body, d.title).length,
+        );
+        const after = body.slice(mirroredDocumentHeading(body, title).length);
         const semantic =
-          /退款|预约|按钮|资格|跳转|状态|到期/.test(body) &&
-          body.replace(/\s+/g, '') !== d.body.replace(/\s+/g, '');
+          /退款|预约|按钮|资格|跳转|状态|到期/.test(after) &&
+          after.replace(/\s+/g, '') !== before.replace(/\s+/g, '');
         const need =
           bodyChanged && semantic && d.category === '需求文档' && hasPrototype;
         const doc = withBody(

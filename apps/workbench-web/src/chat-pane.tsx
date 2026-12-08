@@ -7,19 +7,24 @@ import {
   CircleAlert,
   FileText,
   ImagePlus,
-  Maximize2,
   MessageSquare,
-  Minimize2,
   PanelBottomClose,
   Paperclip,
   Square,
   SquarePen,
   X,
 } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
-import { IconButton } from './controls';
+import {
+  type KeyboardEvent,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { IconButton, PanelFullscreenButton } from './controls';
 import { Markdown } from './markdown';
-import { SelectMenu } from './select-menu';
+import { OptionPopup, SelectMenu } from './select-menu';
 import './chat-pane.css';
 
 export interface ChatInput {
@@ -27,6 +32,26 @@ export interface ChatInput {
   documentId?: string | undefined;
   prototypeRef?: string | undefined;
   image?: string | undefined;
+}
+
+interface DocumentMention {
+  start: number;
+  end: number;
+  query: string;
+}
+
+function readDocumentMention(
+  input: HTMLTextAreaElement,
+): DocumentMention | null {
+  const end = input.selectionEnd;
+  if (input.selectionStart !== end) return null;
+  const before = input.value.slice(0, end);
+  const start = Math.max(before.lastIndexOf('@'), before.lastIndexOf('＠'));
+  // Don't offer a document in the middle of an email address.
+  if (start < 0 || /[\w.%+@＠-]/.test(before.charAt(start - 1))) return null;
+  const query = before.slice(start + 1);
+  if (/[\r\n]/.test(query)) return null;
+  return { start, end, query: query.trim().toLocaleLowerCase() };
 }
 
 interface ChatPaneProps {
@@ -77,14 +102,36 @@ export function ChatPane({
   }>({ chatId: undefined, lastMessage: undefined });
   const fileInput = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const caretAfterMention = useRef<number | null>(null);
+  const composing = useRef(false);
+  const dismissedAt = useRef<number | null>(null);
+  const mentionId = useId();
+  const [mention, setMention] = useState<DocumentMention | null>(null);
+  const [highlightedOption, setHighlightedOption] = useState(0);
   const lastFocusRequest = useRef(focusRequest);
   const lastMessage = chat?.messages.at(-1)?.id;
   const busy = chat?.status === 'running';
   const referenced = documents.find((doc) => doc.id === input.documentId);
   const attachedDoc = documents.find((doc) => doc.id === chat?.documentId);
   const chatId = chat?.id;
+  const visibleMention = active && !busy ? mention : null;
+  const mentionOptions = visibleMention
+    ? documents
+        .filter((doc) =>
+          doc.title.toLocaleLowerCase().includes(visibleMention.query),
+        )
+        .map((doc) => ({ value: doc.id, label: doc.title }))
+    : [];
+  const activeOption = Math.min(highlightedOption, mentionOptions.length - 1);
   const canSend =
     status !== 'unavailable' && Boolean(input.text.trim()) && !sending;
+  useLayoutEffect(() => {
+    const caret = caretAfterMention.current;
+    if (caret === null) return;
+    caretAfterMention.current = null;
+    inputRef.current?.focus();
+    inputRef.current?.setSelectionRange(caret, caret);
+  });
   useLayoutEffect(() => {
     if (lastFocusRequest.current === focusRequest) return;
     lastFocusRequest.current = focusRequest;
@@ -102,6 +149,75 @@ export function ChatPane({
       area.scrollTop = area.scrollHeight;
     content.current = { chatId, lastMessage };
   }, [chatId, lastMessage]);
+
+  const dismissMention = useCallback(() => {
+    if (mention) dismissedAt.current = mention.start;
+    setMention(null);
+  }, [mention]);
+
+  function updateMention(element: HTMLTextAreaElement) {
+    const next = busy ? null : readDocumentMention(element);
+    if (next?.start === dismissedAt.current) return;
+    dismissedAt.current = null;
+    setMention(next);
+    setHighlightedOption(0);
+  }
+
+  function chooseMention(index: number) {
+    const option = mentionOptions[index];
+    if (!option || !visibleMention) return;
+    const { start, end } = visibleMention;
+    const from =
+      input.text[start - 1] === ' ' && input.text[end] === ' '
+        ? start - 1
+        : start;
+    caretAfterMention.current = start;
+    setMention(null);
+    onInput({
+      text: input.text.slice(0, from) + input.text.slice(end),
+      documentId: option.value,
+    });
+  }
+
+  function composerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (
+      composing.current ||
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229
+    )
+      return;
+    if (visibleMention) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        dismissMention();
+        return;
+      }
+      if (
+        (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
+        !event.shiftKey &&
+        !event.altKey &&
+        !event.metaKey &&
+        !event.ctrlKey
+      ) {
+        if (activeOption < 0) return;
+        event.preventDefault();
+        const direction = event.key === 'ArrowDown' ? 1 : -1;
+        setHighlightedOption(
+          Math.max(
+            0,
+            Math.min(activeOption + direction, mentionOptions.length - 1),
+          ),
+        );
+        return;
+      }
+    }
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      if (visibleMention) chooseMention(activeOption);
+      else if (canSend) onSend();
+    }
+  }
 
   function selectImage(file?: File) {
     if (!file || busy) return;
@@ -139,13 +255,7 @@ export function ChatPane({
               <SquarePen size={15} />
             </IconButton>
           )}
-          <IconButton
-            label={focused ? '退出会话聚焦' : '聚焦会话'}
-            onClick={onFocus}
-            aria-pressed={focused}
-          >
-            {focused ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-          </IconButton>
+          <PanelFullscreenButton active={focused} onToggle={onFocus} />
           <IconButton
             label="折叠会话栏"
             onClick={onCollapse}
@@ -257,14 +367,43 @@ export function ChatPane({
             )}
             <Textarea
               aria-label="会话消息"
+              aria-autocomplete={busy ? undefined : 'list'}
+              aria-controls={activeOption >= 0 ? mentionId : undefined}
+              aria-activedescendant={
+                activeOption >= 0 ? `${mentionId}-${activeOption}` : undefined
+              }
               name="message"
               autoComplete="off"
               ref={inputRef}
               value={input.text}
               rows={2}
               spellCheck={false}
-              onChange={(event) => onInput({ text: event.target.value })}
-              placeholder={busy ? '补充说明…' : '输入消息…'}
+              onChange={(event) => {
+                onInput({ text: event.currentTarget.value });
+                if (!composing.current) updateMention(event.currentTarget);
+              }}
+              placeholder={busy ? '补充说明…' : '输入消息，@ 引用文档…'}
+              onCompositionStart={() => {
+                composing.current = true;
+                setMention(null);
+              }}
+              onCompositionEnd={(event) => {
+                composing.current = false;
+                updateMention(event.currentTarget);
+              }}
+              onBlur={() => {
+                composing.current = false;
+                dismissMention();
+              }}
+              onSelect={(event) => {
+                if (!visibleMention || composing.current) return;
+                const { selectionStart, selectionEnd } = event.currentTarget;
+                if (
+                  selectionStart !== selectionEnd ||
+                  selectionEnd !== visibleMention.end
+                )
+                  setMention(null);
+              }}
               onPaste={(event) => {
                 const image = Array.from(event.clipboardData.files).find(
                   (file) => file.type.startsWith('image/'),
@@ -273,18 +412,26 @@ export function ChatPane({
                 event.preventDefault();
                 selectImage(image);
               }}
-              onKeyDown={(event) => {
-                if (
-                  event.key === 'Enter' &&
-                  !event.shiftKey &&
-                  !event.nativeEvent.isComposing &&
-                  event.keyCode !== 229
-                ) {
-                  event.preventDefault();
-                  if (canSend) onSend();
-                }
-              }}
+              onKeyDown={composerKeyDown}
             />
+            {visibleMention && (
+              <OptionPopup
+                id={mentionId}
+                anchor={inputRef}
+                label="引用文档候选"
+                options={mentionOptions}
+                active={activeOption}
+                placement="above"
+                maxWidth={320}
+                optionIcon={<FileText size={14} aria-hidden="true" />}
+                emptyMessage={
+                  documents.length ? '没有匹配的文档' : '当前项目还没有文档'
+                }
+                onHighlight={setHighlightedOption}
+                onChoose={chooseMention}
+                onDismiss={dismissMention}
+              />
+            )}
             <div className="composer-toolbar">
               <Input
                 ref={fileInput}
