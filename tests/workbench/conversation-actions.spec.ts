@@ -1,5 +1,45 @@
 import { expect, test } from '@playwright/test';
 
+test('会话可重命名并持久化，手动标题不会被首条消息覆盖', async ({ page }) => {
+  await page.goto('/');
+  const sidebar = page.getByRole('complementary', { name: '项目与资料' });
+  await sidebar.getByRole('button', { name: '拾光预约', exact: true }).click();
+  await sidebar.getByRole('button', { name: '新建会话' }).click();
+  await sidebar.getByRole('button', { name: '重命名会话：新会话' }).click();
+  const name = sidebar.getByRole('textbox', { name: '会话名称' });
+  await name.fill('新会话');
+  await sidebar.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(name).toBeHidden();
+  await page.reload();
+  await sidebar.getByRole('button', { name: '新会话', exact: true }).click();
+  const input = page.getByRole('textbox', { name: '会话消息' });
+  await input.fill('手动名称不应被覆盖');
+  await input.press('Enter');
+  await expect(
+    sidebar.getByRole('button', { name: '新会话', exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    sidebar.getByRole('button', { name: '新会话', exact: true }),
+  ).toBeVisible();
+
+  await sidebar.getByRole('button', { name: '重命名会话：新会话' }).click();
+  await name.fill('需求讨论');
+  await sidebar.getByRole('button', { name: '保存', exact: true }).click();
+  await page.reload();
+  await expect(
+    sidebar.getByRole('button', { name: '需求讨论', exact: true }),
+  ).toBeVisible();
+
+  await sidebar.getByRole('button', { name: '新建会话' }).click();
+  await expect(input).toBeFocused();
+  await input.fill('自动生成的会话标题');
+  await input.press('Enter');
+  await expect(
+    sidebar.getByRole('button', { name: '自动生成的会话标题', exact: true }),
+  ).toBeVisible();
+});
+
 test('新建会话打开并聚焦输入框，原会话草稿不受影响', async ({ page }) => {
   await page.goto('/');
   const chat = page.getByRole('region', { name: 'AI 会话' });
@@ -12,7 +52,9 @@ test('新建会话打开并聚焦输入框，原会话草稿不受影响', async
   await expect(chat.getByRole('heading', { name: '新会话' })).toBeVisible();
   await expect(input).toBeFocused();
   await expect(input).toHaveValue('');
-  await sidebar.getByRole('button', { name: '退款流程改版' }).click();
+  await sidebar
+    .getByRole('button', { name: '退款流程改版', exact: true })
+    .click();
   await expect(input).toHaveValue('原会话还没发送的内容');
 });
 
@@ -78,6 +120,6 @@ test('飞书评论单独打开并带入新会话，不覆盖原会话草稿', as
   await comments.getByRole('button', { name: '带入新会话' }).click();
   await expect(input).toHaveValue(/测试：超时后如何提示？/);
   await expect(input).toBeFocused();
-  await page.getByRole('button', { name: '退款流程改版' }).click();
+  await page.getByRole('button', { name: '退款流程改版', exact: true }).click();
   await expect(input).toHaveValue('原来写到一半的消息');
 });

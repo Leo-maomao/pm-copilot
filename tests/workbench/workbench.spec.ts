@@ -65,14 +65,16 @@ test('文档、会话和原型独立切换，恢复本地选择和布局', async
     prototype.getByRole('button', { name: '运营后台' }),
   ).toHaveAttribute('aria-pressed', 'true');
 
-  await page.getByRole('button', { name: '商业化方案 1' }).click();
+  await page.getByRole('button', { name: /^商业化方案 \d+$/ }).click();
   await page.getByRole('button', { name: '会员商业化方案' }).click();
   await expect(
     document.getByRole('heading', { name: '会员商业化方案' }),
   ).toBeVisible();
   await expect(chat.getByText('退款流程改版', { exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: '产品规划与评审' }).click();
+  await page
+    .getByRole('button', { name: '产品规划与评审', exact: true })
+    .click();
   await expect(
     document.getByRole('heading', { name: '会员商业化方案' }),
   ).toBeVisible();
@@ -251,16 +253,8 @@ test('非 Web 设备整屏缩放，分辨率是真实视口并能恢复', async 
   await expect(prototype.locator('iframe')).toHaveCount(1);
 });
 
-test('弹窗里的自定义选项可操作，导入不显示原生文件控件', async ({ page }) => {
+test('导入资料使用自定义文件选择控件', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '新建文档', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '新建文档' });
-  await dialog.getByRole('combobox', { name: '文件类型' }).click();
-  await dialog.getByRole('option', { name: '商业化方案' }).click();
-  await expect(dialog.getByRole('combobox', { name: '文件类型' })).toHaveText(
-    '商业化方案',
-  );
-  await dialog.getByRole('button', { name: '取消' }).click();
   await page.getByRole('button', { name: '导入项目资料', exact: true }).click();
   const importer = page.getByRole('dialog', { name: '导入项目资料' });
   await expect(

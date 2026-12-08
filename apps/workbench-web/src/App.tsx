@@ -6,6 +6,7 @@ import {
   FolderOpen,
   Layers3,
   MessageSquare,
+  PanelLeftOpen,
   RefreshCw,
   Settings2,
   X,
@@ -80,6 +81,7 @@ export function App() {
   const mutations = useRef(0);
   const projectSelection = useRef<string | undefined>(undefined);
   const creatingConversation = useRef(new Set<string>());
+  const creatingDocument = useRef(new Set<string>());
   const layoutControls = useRef<
     Partial<Record<Panel, HTMLButtonElement | null>>
   >({});
@@ -368,6 +370,42 @@ export function App() {
     }
   }
 
+  async function createDocument() {
+    if (!project || creatingDocument.current.has(project.id)) return;
+    const targetId = project.id;
+    const prior = new Set(project.documents.map((item) => item.id));
+    creatingDocument.current.add(targetId);
+    projectSelection.current = targetId;
+    try {
+      const next = await mutate(`${apiProject(targetId)}/documents`, {
+        title: '未命名文档',
+        category: '需求文档',
+      });
+      const created = next.projects
+        .find((item) => item.id === targetId)
+        ?.documents.find((item) => !prior.has(item.id));
+      if (created) {
+        changeView(
+          {
+            documentId: created.id,
+            folderVisibility: {
+              ...view.folderVisibility,
+              [created.category]: true,
+            },
+          },
+          targetId,
+        );
+        if (projectSelection.current === targetId) {
+          showPanel('document');
+        }
+      }
+    } catch (error) {
+      setNotice(showError(error));
+    } finally {
+      creatingDocument.current.delete(targetId);
+    }
+  }
+
   function reference(update: Partial<ChatInput>) {
     setInput(update);
     if (mobile || !visible('chat')) showPanel('chat');
@@ -456,13 +494,14 @@ export function App() {
               className="collapsed-panel collapsed-panel--vertical"
               type="button"
               aria-controls="panel-files"
+              aria-label="展开项目"
               title="展开项目"
               ref={(node) => {
                 layoutControls.current.files = node;
               }}
               onClick={() => showPanel('files')}
             >
-              展开项目
+              <PanelLeftOpen size={18} aria-hidden="true" />
             </button>
           )}
           <Sidebar
@@ -486,8 +525,12 @@ export function App() {
               })
             }
             onNewProject={() => setDialog('project')}
-            onNewDocument={() => setDialog('document')}
+            onNewDocument={() => void createDocument()}
             onNewConversation={() => createConversation()}
+            onRenameConversation={async (id, title) => {
+              if (!projectId) throw new Error('未找到项目');
+              await mutate(apiConversation(projectId, id), { title }, 'PUT');
+            }}
             onImport={() => setDialog('import')}
             onSettings={() => setDialog('settings')}
             onCollapse={
@@ -539,7 +582,7 @@ export function App() {
                   : undefined
               }
               onFocus={() => setFocus(focus === 'document' ? null : 'document')}
-              onNewDocument={() => setDialog('document')}
+              onNewDocument={() => void createDocument()}
               onReference={() => reference({ documentId: doc?.id })}
               onNewConversation={() => createConversation(doc?.id)}
               onPublish={() => setDialog('publish')}
@@ -569,7 +612,7 @@ export function App() {
                   const saved = result.projects
                     .find((p) => p.id === projectId)
                     ?.documents.find((d) => d.id === doc.id);
-                  if (saved?.body === payload.body) setNotice('正文已保存');
+                  if (saved?.body === payload.body) setNotice('文档已保存');
                 }
               }}
             />
@@ -722,28 +765,6 @@ export function App() {
               showPanel('chat');
             }
             setNotice('项目已创建');
-          }}
-          onDocument={async (payload) => {
-            if (!project) return;
-            const prior = new Set(project.documents.map((item) => item.id));
-            const next = await mutate(
-              `${apiProject(project.id)}/documents`,
-              payload,
-            );
-            const created = next.projects
-              .find((item) => item.id === project.id)
-              ?.documents.find((item) => !prior.has(item.id));
-            if (created) {
-              changeView({
-                documentId: created.id,
-                folderVisibility: {
-                  ...view.folderVisibility,
-                  [created.category]: true,
-                },
-              });
-              showPanel('document');
-            }
-            setNotice('文档已创建');
           }}
           onImport={async (payload) => {
             if (projectId) {

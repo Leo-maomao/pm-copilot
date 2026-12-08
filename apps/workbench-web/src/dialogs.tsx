@@ -1,9 +1,4 @@
-import {
-  categories,
-  type Doc,
-  type Project,
-  type Workspace,
-} from '@pm-copilot/workbench-domain';
+import type { Doc, Project, Workspace } from '@pm-copilot/workbench-domain';
 import {
   ArrowUpRight,
   Check,
@@ -26,12 +21,10 @@ import {
 } from 'react';
 import { IconButton, Modal } from './controls';
 import { Markdown } from './markdown';
-import { SelectMenu } from './select-menu';
 import { apiDocument, request, showError } from './state';
 
 export type DialogMode =
   | 'project'
-  | 'document'
   | 'import'
   | 'publish'
   | 'comments'
@@ -51,13 +44,7 @@ interface DialogProps {
   onClose: () => void;
   onProject: (payload: {
     name: string;
-    description?: string | undefined;
-    repository?: string | undefined;
-  }) => Promise<void>;
-  onDocument: (payload: {
-    title: string;
-    category: string;
-    body?: string | undefined;
+    links?: string[] | undefined;
   }) => Promise<void>;
   onImport: (payload: ImportPayload) => Promise<void>;
   onPublish: (payload: {
@@ -73,7 +60,6 @@ interface DialogProps {
 
 const labels: Record<DialogMode, string> = {
   project: '新建项目',
-  document: '新建文档',
   import: '导入项目资料',
   publish: '发布到飞书',
   comments: '飞书评论',
@@ -88,7 +74,6 @@ export function WorkspaceDialog({
   connections,
   onClose,
   onProject,
-  onDocument,
   onImport,
   onPublish,
   onSync,
@@ -102,7 +87,6 @@ export function WorkspaceDialog({
   const filePicker = useRef<HTMLInputElement>(null);
   const [localFiles, setLocalFiles] = useState<File[]>([]);
   const [links, setLinks] = useState('');
-  const [category, setCategory] = useState('需求文档');
 
   async function submit(task: () => Promise<void>, close = true) {
     if (pending.current) return;
@@ -138,8 +122,7 @@ export function WorkspaceDialog({
           form(event, (data) =>
             onProject({
               name: field(data, 'name'),
-              description: field(data, 'description') || undefined,
-              repository: field(data, 'repository') || undefined,
+              links: field(data, 'links').split(/\s+/).filter(Boolean),
             }),
           )
         }
@@ -154,63 +137,13 @@ export function WorkspaceDialog({
           />
         </label>
         <label>
-          背景 <span>可选</span>
-          <textarea name="description" rows={3} />
-        </label>
-        <label>
-          业务仓库链接 <span>可选、只读</span>
-          <input name="repository" placeholder="https://…" />
+          项目链接 <span>可选，每行一个，最多 20 个</span>
+          <textarea name="links" rows={3} placeholder="https://…" />
         </label>
         <FormEnd
           working={working}
           error={error}
           label="创建项目"
-          onClose={onClose}
-        />
-      </form>
-    );
-  } else if (mode === 'document' && project) {
-    content = (
-      <form
-        className="modal-body form-stack"
-        onSubmit={(event) =>
-          form(event, (data) =>
-            onDocument({
-              title: field(data, 'title'),
-              category,
-              body: field(data, 'body') || undefined,
-            }),
-          )
-        }
-      >
-        <label>
-          标题
-          <input
-            name="title"
-            placeholder="例如：订单退款需求"
-            maxLength={120}
-            required
-          />
-        </label>
-        <div className="form-field">
-          <span>文件类型</span>
-          <SelectMenu
-            label="文件类型"
-            value={category}
-            options={categories
-              .filter((item) => item !== '设计稿')
-              .map((item) => ({ value: item, label: item }))}
-            onChange={setCategory}
-          />
-        </div>
-        <label>
-          正文 <span>可选，支持 Markdown</span>
-          <textarea name="body" rows={4} />
-        </label>
-        <FormEnd
-          working={working}
-          error={error}
-          label="创建文档"
           onClose={onClose}
         />
       </form>

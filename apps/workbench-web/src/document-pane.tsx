@@ -1,4 +1,4 @@
-import type { Doc } from '@pm-copilot/workbench-domain';
+import { categories, type Doc } from '@pm-copilot/workbench-domain';
 import {
   ArrowUpRight,
   Ellipsis,
@@ -32,7 +32,10 @@ export interface Jump {
   section?: string | undefined;
 }
 
-type DocumentDraft = Pick<Doc, 'body' | 'revision' | 'status' | 'priority'>;
+type DocumentDraft = Pick<
+  Doc,
+  'title' | 'category' | 'body' | 'revision' | 'status' | 'priority'
+>;
 type DocumentOperation = 'save' | 'refresh';
 
 interface DocumentEditorView {
@@ -92,6 +95,8 @@ export function DocumentPane({
     changedDraft ??
     (doc
       ? {
+          title: doc.title,
+          category: doc.category,
           body: doc.body,
           revision: doc.revision,
           status: doc.status,
@@ -289,9 +294,9 @@ export function DocumentPane({
                       type="submit"
                       form={editorId}
                       className="primary-button"
-                      disabled={saving}
+                      disabled={saving || !draft?.title.trim()}
                     >
-                      {saving ? '正在保存…' : '保存正文'}
+                      {saving ? '正在保存…' : '保存'}
                     </button>
                   </>
                 ) : (
@@ -348,7 +353,41 @@ export function DocumentPane({
           }}
         >
           <article className="document-article">
-            <h1 className="doc-heading">{doc.title}</h1>
+            <h1 className="doc-heading" aria-label={draft?.title ?? doc.title}>
+              <input
+                className="document-title-input"
+                aria-label="文档标题"
+                value={draft?.title ?? doc.title}
+                maxLength={180}
+                disabled={Boolean(
+                  operation || (error && canRefresh && !changedDraft),
+                )}
+                onChange={(event) =>
+                  draft &&
+                  setView({ draft: { ...draft, title: event.target.value } })
+                }
+              />
+            </h1>
+            {draft && (
+              <div className="editor-field document-category">
+                <span>文件类型</span>
+                <SelectMenu
+                  label="文件类型"
+                  value={draft.category}
+                  disabled={Boolean(operation)}
+                  options={categories
+                    .filter(
+                      (item) => item !== '设计稿' || item === draft.category,
+                    )
+                    .map((item) => ({ value: item, label: item }))}
+                  onChange={(value) =>
+                    setView({
+                      draft: { ...draft, category: value as Doc['category'] },
+                    })
+                  }
+                />
+              </div>
+            )}
             <DocumentMetadata doc={doc} />
             {error && (
               <p className="inline-error" role="alert">
@@ -364,7 +403,7 @@ export function DocumentPane({
               <DocumentEditor
                 id={editorId}
                 textarea={textarea}
-                metadata={doc.category === '需求文档'}
+                metadata={draft.category === '需求文档'}
                 draft={draft}
                 saving={Boolean(
                   operation || (error && canRefresh && !changedDraft),

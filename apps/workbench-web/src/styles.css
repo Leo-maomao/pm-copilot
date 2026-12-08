@@ -296,6 +296,15 @@ button,
   min-height: 0;
   padding: 10px 6px;
 }
+.collapsed-panel--vertical[aria-controls="panel-files"] {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: 40px;
+  padding: 12px 0;
+  writing-mode: horizontal-tb;
+  border-width: 0 1px 0 0;
+}
 .divider {
   border: 0;
   margin: 0;
@@ -455,6 +464,37 @@ button,
 .side-chat > span:first-of-type {
   flex: 1;
 }
+.side-chat-row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}
+.side-chat-row.is-active {
+  background: var(--selected);
+}
+.side-chat-row .side-chat {
+  flex: 1;
+}
+.side-chat-row > .icon-button {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+}
+.side-chat-edit {
+  padding: 4px 8px;
+}
+.side-chat-edit input {
+  width: 100%;
+  min-width: 0;
+}
+.side-chat-edit-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  margin-top: 4px;
+  font-size: 12px;
+}
 .side-footer {
   border-top: 1px solid var(--line);
   padding: 6px 8px;
@@ -470,6 +510,16 @@ button,
   padding-inline: 9px;
   font-size: 12px;
   color: var(--muted);
+}
+.repo-state {
+  text-decoration: none;
+  min-width: 0;
+}
+.repo-state span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .connections-link {
   text-align: left;
@@ -811,9 +861,15 @@ input:not([type="file"], [type="checkbox"]),
 .doc-editor textarea,
 .form-stack textarea,
 .form-stack select {
+  box-shadow: none;
   border: 1px solid var(--line);
   border-radius: 5px;
   padding: 7px 9px;
+}
+input:not([type="file"], [type="checkbox"]),
+.doc-editor textarea,
+.form-stack textarea {
+  appearance: none;
 }
 .doc-editor textarea {
   min-height: 150px;

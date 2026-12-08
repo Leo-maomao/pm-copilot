@@ -10,7 +10,7 @@
   min-width: 0;
   min-height: 29px;
   padding: 0 8px;
-  border: 1px solid transparent;
+  border: 1px solid var(--line, #dce0e7);
   border-radius: 6px;
   background: transparent;
   color: var(--muted, #555d6a);

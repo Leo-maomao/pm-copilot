@@ -57,8 +57,51 @@ async function launch(t) {
     }
     throw new Error('chat did not settle');
   };
-  return { get, write, snapshot, project, settle, origin };
+  return { get, write, snapshot, project, settle, origin, root };
 }
+
+test('project links are optional, validated and persist across reloads', async (t) => {
+  const { write, root } = await launch(t);
+  const links = [
+    'http://localhost:3000/project',
+    'https://github.com/example/project',
+  ];
+  const created = await write('/api/projects', { name: '多链接项目', links });
+  assert.equal(created.status, 200);
+  assert.deepEqual(
+    (await created.json()).projects.find((p) => p.name === '多链接项目').links,
+    links,
+  );
+  const reloaded = new Store(root);
+  await reloaded.init(false);
+  assert.deepEqual(
+    reloaded.projects.find((p) => p.name === '多链接项目').links,
+    links,
+  );
+  assert.notEqual(
+    (
+      await write('/api/projects', {
+        name: '无效链接',
+        links: ['javascript:alert(1)'],
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await write('/api/projects', { name: '无链接项目' })).status,
+    200,
+  );
+  const legacy = await write('/api/projects', {
+    name: '旧仓库项目',
+    repository: 'https://github.com/example/legacy',
+  });
+  assert.equal(legacy.status, 200);
+  await reloaded.reload();
+  assert.equal(
+    reloaded.projects.find((p) => p.name === '旧仓库项目').repository,
+    'https://github.com/example/legacy',
+  );
+});
 
 test('origin protections, stale revision rejection and independent Markdown/device storage', async (t) => {
   const { get, write, project } = await launch(t);

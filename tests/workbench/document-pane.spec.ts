@@ -32,7 +32,7 @@ test('文档操作集中在标题栏；跨文档保留草稿且编辑中不可�
   await editor.fill(editedText);
   await expect(publish).toHaveCount(0);
   await expect(more).toHaveCount(0);
-  await expect(header.getByRole('button', { name: '保存正文' })).toBeVisible();
+  await expect(header.getByRole('button', { name: '保存' })).toBeVisible();
 
   await page.getByRole('button', { name: '商业化方案 1' }).click();
   await page.getByRole('button', { name: '会员商业化方案' }).click();
@@ -62,7 +62,7 @@ test('保存失败时保留草稿，成功后恢复发布入口', async ({ page 
   const original = await editor.inputValue();
   const draft = `${original.trimEnd()}\n\n保存后的补充文字。\n`;
   await editor.fill(draft);
-  const save = header.getByRole('button', { name: '保存正文' });
+  const save = header.getByRole('button', { name: '保存' });
   await save.click();
   await expect(doc.getByRole('alert')).toHaveText('保存失败，请重试。');
   await expect(editor).toHaveValue(draft);
@@ -111,4 +111,29 @@ test('从会话跳转到长文档的章节时滚动到正文对应位置', async
       editor.evaluate((element: HTMLTextAreaElement) => element.selectionStart),
     )
     .toBe(body.indexOf(heading));
+});
+
+test('新建文档直接打开，标题和分类可编辑并保存', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '新建文档', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '新建文档' })).toHaveCount(0);
+  const doc = page.getByRole('region', { name: '文档', exact: true });
+  const title = doc.getByRole('textbox', { name: '文档标题' });
+  await expect(title).toHaveValue('未命名文档');
+  await title.fill('新的商业化方案');
+  await doc.getByRole('combobox', { name: '文件类型' }).click();
+  await page.getByRole('option', { name: '产品规划' }).click();
+  await doc
+    .getByRole('textbox', { name: '文档正文（Markdown）' })
+    .fill('方案正文');
+  await doc.getByRole('button', { name: '保存' }).click();
+  await expect(doc.getByRole('button', { name: '保存' })).toHaveCount(0);
+  await page.reload();
+  await expect(title).toHaveValue('新的商业化方案');
+  await expect(doc.getByRole('combobox', { name: '文件类型' })).toHaveText(
+    '产品规划',
+  );
+  await expect(
+    doc.getByRole('textbox', { name: '文档正文（Markdown）' }),
+  ).toHaveValue('方案正文');
 });

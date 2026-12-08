@@ -24,6 +24,7 @@ import {
   makeDoc,
   now,
   object,
+  projectLink,
   readProjects,
   repositoryLink,
   Store,
@@ -348,9 +349,15 @@ function schedule(projectId: string, chatId: string, input: JobInput) {
               .filter((p) => p.id !== base.id && input.text.includes(p.name))
               .slice(0, 3)
           : [];
+        const repository =
+          base.repository ??
+          base.links?.find((link) => {
+            const url = new URL(link);
+            return url.hostname === 'github.com';
+          });
         const repo =
-          base.repository && /仓库|代码|现状|还原|产品架构/.test(input.text)
-            ? await readPublicRepository(base.repository)
+          repository && /仓库|代码|现状|还原|产品架构/.test(input.text)
+            ? await readPublicRepository(repository)
             : undefined;
         for (;;) {
           const version = box.version;
@@ -745,6 +752,9 @@ const server = createServer(async (req, res) => {
         description:
           typeof b.description === 'string' ? b.description.slice(0, 5000) : '',
         ...(b.repository ? { repository: repositoryLink(b.repository) } : {}),
+        ...(b.links !== undefined
+          ? { links: list(b.links, 20).map(projectLink) }
+          : {}),
         prototype: { revision: 'empty', surfaces: [] },
         history: [],
         documents: [],
@@ -774,6 +784,20 @@ const server = createServer(async (req, res) => {
           ...p,
           conversations: [...p.conversations, c],
         });
+      });
+      return send(res, workspace());
+    }
+    if (method === 'PUT' && parts.length === 5 && topic === 'conversations') {
+      const b = await params(req);
+      const title = str(b.title, 150).trim();
+      const chatId = ident(key);
+      await store.exclusive(async () => {
+        const p = store.get(projectId);
+        requireWrite(p);
+        const chat = findChat(p, chatId);
+        await store.saveDevice(
+          withChat(p, { ...chat, title, titleEdited: true }),
+        );
       });
       return send(res, workspace());
     }
@@ -815,7 +839,10 @@ const server = createServer(async (req, res) => {
         await store.saveDevice(
           withChat(p, {
             ...c,
-            title: c.title === '新会话' ? text.slice(0, 42) : c.title,
+            title:
+              !c.titleEdited && c.title === '新会话'
+                ? text.slice(0, 42)
+                : c.title,
             status: 'running',
             messages: [...c.messages, message('user', text)],
           }),
@@ -878,6 +905,9 @@ const server = createServer(async (req, res) => {
           typeof b.body === 'string' && b.body.length <= 300000
             ? b.body
             : reject(400, '正文内容无效或过长');
+        const title = b.title === undefined ? d.title : str(b.title, 180);
+        const documentCategory =
+          b.category === undefined ? d.category : category(b.category);
         const bodyChanged = body !== d.body;
         const status = b.status === undefined ? d.status : str(b.status, 80);
         const priority =
@@ -889,7 +919,14 @@ const server = createServer(async (req, res) => {
         const need =
           bodyChanged && semantic && d.category === '需求文档' && hasPrototype;
         const doc = withBody(
-          { ...d, status, priority, ...(need ? { needsSync: true } : {}) },
+          {
+            ...d,
+            title,
+            category: documentCategory,
+            status,
+            priority,
+            ...(need ? { needsSync: true } : {}),
+          },
           body,
         );
         let next = replaceDoc(p, doc);

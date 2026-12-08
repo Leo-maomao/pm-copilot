@@ -133,7 +133,9 @@ export function withBody(doc: Doc, body: string): Doc {
   return {
     ...doc,
     body,
-    revision: hash(json([body, doc.status, doc.priority])).slice(0, 24),
+    revision: hash(
+      json([body, doc.status, doc.priority, doc.title, doc.category]),
+    ).slice(0, 24),
   };
 }
 export function category(value: unknown): Doc['category'] {
@@ -196,6 +198,16 @@ function checkedFeishuUrl(s: unknown) {
 export function repositoryLink(s: unknown) {
   return checkedUrl(s);
 }
+export function projectLink(s: unknown) {
+  const url = new URL(str(s, 2000));
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.username ||
+    url.password
+  )
+    throw new Error('项目链接须为 HTTP 或 HTTPS 地址');
+  return url.href;
+}
 
 function safeMetadata(d: ProjectDisk, slug: string): ProjectDisk {
   if (d.id !== slug) throw new Error('项目目录和标识不一致');
@@ -239,6 +251,7 @@ function safeMetadata(d: ProjectDisk, slug: string): ProjectDisk {
     description:
       typeof d.description === 'string' ? d.description.slice(0, 5000) : '',
     ...(d.repository ? { repository: repositoryLink(d.repository) } : {}),
+    ...(d.links ? { links: list(d.links, 20).map(projectLink) } : {}),
     ...(d.index
       ? {
           index: {

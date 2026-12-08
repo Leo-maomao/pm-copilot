@@ -1,4 +1,8 @@
-import { categories, type Project } from '@pm-copilot/workbench-domain';
+import {
+  type Conversation,
+  categories,
+  type Project,
+} from '@pm-copilot/workbench-domain';
 import {
   ArrowUpRight,
   ChevronDown,
@@ -7,15 +11,17 @@ import {
   FileText,
   Folder,
   FolderInput,
-  GitBranch,
   Link,
   MessageSquare,
   PanelLeftClose,
+  Pencil,
   Plus,
   Settings2,
 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { IconButton } from './controls';
 import type { ProjectView } from './state';
+import { showError } from './state';
 
 interface SidebarProps {
   projects: Project[];
@@ -30,6 +36,7 @@ interface SidebarProps {
   onNewProject: () => void;
   onNewDocument: () => void;
   onNewConversation: () => void;
+  onRenameConversation: (id: string, title: string) => Promise<void>;
   onCollapse?: (() => void) | undefined;
   onImport: () => void;
   onSettings: () => void;
@@ -67,6 +74,7 @@ export function Sidebar({
   onNewProject,
   onNewDocument,
   onNewConversation,
+  onRenameConversation,
   onCollapse,
   onImport,
   onSettings,
@@ -195,33 +203,13 @@ export function Sidebar({
               </div>
               <div className="side-chats">
                 {project.conversations.map((chat) => (
-                  <button
-                    type="button"
+                  <ConversationRow
                     key={chat.id}
-                    className={`tree-row side-chat ${chat.id === conversationId ? 'is-active' : ''}`}
-                    aria-current={
-                      chat.id === conversationId ? 'true' : undefined
-                    }
-                    title={chat.title}
-                    onClick={() => onConversation(chat.id)}
-                  >
-                    <MessageSquare size={14} />
-                    <span>{chat.title}</span>
-                    {chat.status === 'running' && (
-                      <span
-                        className="running-dot"
-                        role="img"
-                        aria-label="正在执行"
-                      />
-                    )}
-                    {chat.status === 'waiting' && (
-                      <CircleDot
-                        size={13}
-                        className="task-await"
-                        aria-label="等待你回答"
-                      />
-                    )}
-                  </button>
+                    chat={chat}
+                    active={chat.id === conversationId}
+                    onSelect={() => onConversation(chat.id)}
+                    onRename={(title) => onRenameConversation(chat.id, title)}
+                  />
                 ))}
               </div>
             </section>
@@ -229,17 +217,137 @@ export function Sidebar({
         )}
       </div>
       <div className="side-footer">
-        {project?.repository && (
-          <div className="repo-state" title="关联仓库只读">
-            <GitBranch size={14} />
-            <span>业务仓库</span>
-          </div>
-        )}
+        {[
+          ...new Set([
+            ...(project?.links ?? []),
+            ...(project?.repository ? [project.repository] : []),
+          ]),
+        ].map((url) => (
+          <a
+            className="repo-state"
+            key={url}
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            title={url}
+          >
+            <Link size={14} />
+            <span>{url}</span>
+            <ArrowUpRight size={12} />
+          </a>
+        ))}
         <button className="connections-link" type="button" onClick={onSettings}>
           <Settings2 size={15} />
           <span>连接设置</span>
         </button>
       </div>
     </aside>
+  );
+}
+
+function ConversationRow({
+  chat,
+  active,
+  onSelect,
+  onRename,
+}: {
+  chat: Conversation;
+  active: boolean;
+  onSelect: () => void;
+  onRename: (title: string) => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(chat.title);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (editing) input.current?.focus();
+  }, [editing]);
+  async function save() {
+    if (saving) return;
+    if (!title.trim()) {
+      setError('请输入会话名称');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await onRename(title.trim());
+      setEditing(false);
+    } catch (reason) {
+      setError(showError(reason));
+    } finally {
+      setSaving(false);
+    }
+  }
+  if (editing)
+    return (
+      <form
+        className="side-chat-edit"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <input
+          aria-label="会话名称"
+          ref={input}
+          maxLength={150}
+          value={title}
+          disabled={saving}
+          onChange={(event) => setTitle(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !saving) setEditing(false);
+          }}
+        />
+        <div className="side-chat-edit-actions">
+          <button type="submit" disabled={saving}>
+            保存
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => setEditing(false)}
+          >
+            取消
+          </button>
+        </div>
+        {error && (
+          <p className="inline-error" role="alert">
+            {error}
+          </p>
+        )}
+      </form>
+    );
+  return (
+    <div className={`side-chat-row ${active ? 'is-active' : ''}`}>
+      <button
+        type="button"
+        className="tree-row side-chat"
+        aria-current={active ? 'true' : undefined}
+        title={chat.title}
+        onClick={onSelect}
+      >
+        <MessageSquare size={14} />
+        <span>{chat.title}</span>
+        {chat.status === 'running' && (
+          <span className="running-dot" role="img" aria-label="正在执行" />
+        )}
+        {chat.status === 'waiting' && (
+          <CircleDot size={13} className="task-await" aria-label="等待你回答" />
+        )}
+      </button>
+      <IconButton
+        label={`重命名会话：${chat.title}`}
+        onClick={() => {
+          setTitle(chat.title);
+          setError('');
+          setEditing(true);
+        }}
+      >
+        <Pencil size={13} />
+      </IconButton>
+    </div>
   );
 }

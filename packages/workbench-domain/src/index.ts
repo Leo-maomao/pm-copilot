@@ -51,6 +51,7 @@ export interface Message {
 export interface Conversation {
   id: string;
   title: string;
+  titleEdited?: boolean;
   documentId?: string;
   messages: Message[];
   status: 'idle' | 'running' | 'waiting' | 'failed';
@@ -81,6 +82,7 @@ export interface Project {
   name: string;
   description: string;
   repository?: string;
+  links?: string[];
   documents: Doc[];
   conversations: Conversation[];
   prototype: Prototype;
