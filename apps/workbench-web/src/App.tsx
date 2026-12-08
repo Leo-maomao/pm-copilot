@@ -1,7 +1,6 @@
 import type { Project, Workspace } from '@pm-copilot/workbench-domain';
 import {
   AppWindow,
-  ArrowLeft,
   Check,
   FileText,
   FolderOpen,
@@ -231,7 +230,9 @@ export function App() {
     if (hidden && !canCollapsePanel(layout, panel)) return;
     changeLayout({ hidden: { ...layout.hidden, [panel]: hidden } });
     if (focus === panel) setFocus(null);
-    if (fromPane && !mobile) layoutControls.current[panel]?.focus();
+    if (fromPane && !mobile) {
+      requestAnimationFrame(() => layoutControls.current[panel]?.focus());
+    }
     if (mobile && mobilePanel === panel) {
       setMobilePanel(
         panels.find((item) => item !== panel && !layout.hidden[item]) ??
@@ -382,67 +383,23 @@ export function App() {
   const visible = (panel: Panel) =>
     !layout.hidden[panel] && (!focus || focus === panel);
   const centerVisible = visible('document') || visible('chat');
+  const centerPresent = centerVisible || (!mobile && !focus);
   return (
     <div className="app" style={columnStyle}>
-      <header
-        className="app-header"
-        data-rail={Boolean(workspace) && visible('files')}
-      >
-        {(!workspace || visible('files') || mobile) && (
-          <div className="app-identity">
-            <Layers3 size={20} strokeWidth={1.8} aria-hidden="true" />
-            <span className="brand-text">产品工作台</span>
-          </div>
-        )}
-        <div className="header-stage">
-          {project && <span className="active-project">{project.name}</span>}
-          {!mobile && workspace && (
-            <fieldset className="view-switcher">
-              <legend className="sr-only">面板布局</legend>
-              {panels.map((panel) => {
-                const open = visible(panel);
-                return (
-                  <button
-                    aria-controls={`panel-${panel}`}
-                    aria-pressed={open}
-                    className="view-toggle"
-                    disabled={
-                      open && !focus && !canCollapsePanel(layout, panel)
-                    }
-                    title={
-                      focus
-                        ? `返回工作区并显示${panelNames[panel]}`
-                        : `${open ? '收起' : '展开'}${panelNames[panel]}`
-                    }
-                    key={panel}
-                    ref={(control) => {
-                      layoutControls.current[panel] = control;
-                    }}
-                    onClick={() => {
-                      if (focus) setFocus(null);
-                      if (focus || !open) showPanel(panel);
-                      else collapse(panel);
-                    }}
-                    type="button"
-                  >
-                    {panelNames[panel]}
-                  </button>
-                );
-              })}
-            </fieldset>
+      {(mobile || !workspace) && (
+        <header
+          className="app-header"
+          data-rail={Boolean(workspace) && visible('files')}
+        >
+          {(!workspace || visible('files') || mobile) && (
+            <div className="app-identity">
+              <Layers3 size={20} strokeWidth={1.8} aria-hidden="true" />
+              <span className="brand-text">产品工作台</span>
+            </div>
           )}
-          <div className="header-controls">
-            {focus && (
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setFocus(null)}
-              >
-                <ArrowLeft size={14} />
-                退出聚焦
-              </button>
-            )}
-            {(!visible('files') || mobile) && (
+          <div className="header-stage">
+            {project && <span className="active-project">{project.name}</span>}
+            {mobile && (
               <IconButton
                 label="连接设置"
                 onClick={() => setDialog('settings')}
@@ -451,8 +408,8 @@ export function App() {
               </IconButton>
             )}
           </div>
-        </div>
-      </header>
+        </header>
+      )}
       {mobile && (
         <nav className="mobile-tabs" aria-label="工作区面板">
           {panels.map((panel) => {
@@ -489,11 +446,25 @@ export function App() {
           className="workspace"
           data-mobile-panel={focus ?? mobilePanel}
           data-files={visible('files')}
-          data-center={centerVisible}
+          data-center={centerPresent}
           data-document={visible('document')}
           data-chat={visible('chat')}
           data-prototype={visible('prototype')}
         >
+          {!mobile && !focus && layout.hidden.files && (
+            <button
+              className="collapsed-panel collapsed-panel--vertical"
+              type="button"
+              aria-controls="panel-files"
+              title="展开项目"
+              ref={(node) => {
+                layoutControls.current.files = node;
+              }}
+              onClick={() => showPanel('files')}
+            >
+              展开项目
+            </button>
+          )}
           <Sidebar
             projects={workspace.projects}
             project={project}
@@ -519,6 +490,11 @@ export function App() {
             onNewConversation={() => createConversation()}
             onImport={() => setDialog('import')}
             onSettings={() => setDialog('settings')}
+            onCollapse={
+              canCollapsePanel(layout, 'files')
+                ? () => collapse('files', true)
+                : undefined
+            }
           />
           {visible('files') &&
             !mobile &&
@@ -533,7 +509,21 @@ export function App() {
                 onChange={(value) => changeLayout({ left: value })}
               />
             )}
-          <div className="workspace-center">
+          <div className="workspace-center" data-empty={!centerVisible}>
+            {!mobile && !focus && layout.hidden.document && (
+              <button
+                className="collapsed-panel"
+                type="button"
+                aria-controls="panel-document"
+                title="展开文档"
+                ref={(node) => {
+                  layoutControls.current.document = node;
+                }}
+                onClick={() => showPanel('document')}
+              >
+                展开文档
+              </button>
+            )}
             <DocumentPane
               doc={doc}
               projectId={projectId}
@@ -636,6 +626,20 @@ export function App() {
                 }))
               }
             />
+            {!mobile && !focus && layout.hidden.chat && (
+              <button
+                className="collapsed-panel"
+                type="button"
+                aria-controls="panel-chat"
+                title="展开会话"
+                ref={(node) => {
+                  layoutControls.current.chat = node;
+                }}
+                onClick={() => showPanel('chat')}
+              >
+                展开会话
+              </button>
+            )}
           </div>
           {visible('prototype') && !mobile && centerVisible && (
             <Divider
@@ -663,6 +667,20 @@ export function App() {
             onFocus={() => setFocus(focus === 'prototype' ? null : 'prototype')}
             onReference={(prototypeRef) => reference({ prototypeRef })}
           />
+          {!mobile && !focus && layout.hidden.prototype && (
+            <button
+              className="collapsed-panel collapsed-panel--vertical"
+              type="button"
+              aria-controls="panel-prototype"
+              title="展开原型"
+              ref={(node) => {
+                layoutControls.current.prototype = node;
+              }}
+              onClick={() => showPanel('prototype')}
+            >
+              展开原型
+            </button>
+          )}
         </main>
       ) : (
         <div className="app-loading" role="status">

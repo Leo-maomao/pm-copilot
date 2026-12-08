@@ -217,7 +217,7 @@ export function ChatPane({
                   <button
                     type="button"
                     className="reference-chip"
-                    title="移除文档引用"
+                    data-tooltip="移除文档引用"
                     aria-label={`移除文档引用：${referenced.title}`}
                     onClick={() => onInput({ documentId: undefined })}
                   >
@@ -230,7 +230,7 @@ export function ChatPane({
                   <button
                     type="button"
                     className="reference-chip"
-                    title="移除原型引用"
+                    data-tooltip="移除原型引用"
                     aria-label={`移除原型引用：${input.prototypeRef}`}
                     onClick={() => onInput({ prototypeRef: undefined })}
                   >
@@ -243,7 +243,7 @@ export function ChatPane({
                   <button
                     type="button"
                     className="reference-chip screenshot-chip"
-                    title="移除截图"
+                    data-tooltip="移除截图"
                     aria-label="移除截图"
                     onClick={() => onInput({ image: undefined })}
                   >

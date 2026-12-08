@@ -1,7 +1,6 @@
 import type { Doc } from '@pm-copilot/workbench-domain';
 import {
   ArrowUpRight,
-  Edit3,
   Ellipsis,
   FilePlus2,
   FileText,
@@ -16,13 +15,14 @@ import {
 } from 'lucide-react';
 import {
   type RefObject,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
 } from 'react';
 import { IconButton } from './controls';
-import { Markdown, sectionId } from './markdown';
+import { Markdown } from './markdown';
 import { SelectMenu } from './select-menu';
 import { showError } from './state';
 import './document-pane.css';
@@ -33,7 +33,7 @@ export interface Jump {
 }
 
 type DocumentDraft = Pick<Doc, 'body' | 'revision' | 'status' | 'priority'>;
-type DocumentOperation = 'edit' | 'save' | 'refresh';
+type DocumentOperation = 'save' | 'refresh';
 
 interface DocumentEditorView {
   draft?: DocumentDraft;
@@ -81,18 +81,42 @@ export function DocumentPane({
   onSave,
 }: DocumentPaneProps) {
   const reader = useRef<HTMLDivElement>(null);
-  const editButton = useRef<HTMLButtonElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const editorId = useId();
   const key = doc ? `${projectId ?? 'unknown'}/${doc.id}` : '';
-  const focusRequest = useRef<{ key: string; target: 'edit' | 'body' }>(null);
   const [editorViews, setEditorViews] = useState<
     Record<string, DocumentEditorView>
   >({});
-  const { draft, operation, error } = editorViews[key] ?? {};
-  const editing = Boolean(draft);
+  const { draft: changedDraft, operation, error } = editorViews[key] ?? {};
+  const draft =
+    changedDraft ??
+    (doc
+      ? {
+          body: doc.body,
+          revision: doc.revision,
+          status: doc.status,
+          priority: doc.priority,
+        }
+      : undefined);
+  const editing = Boolean(changedDraft);
   const saving = operation === 'save';
   const isFeishuBound = Boolean(doc?.publication || doc?.source?.owned);
+  const canRefresh = Boolean(isFeishuBound && onRefresh);
+  const automaticRefresh = useRef({
+    key: '',
+    canRefresh: false,
+    pending: false,
+  });
+  if (
+    automaticRefresh.current.key !== key ||
+    automaticRefresh.current.canRefresh !== canRefresh
+  ) {
+    automaticRefresh.current = {
+      key,
+      canRefresh,
+      pending: Boolean(key && canRefresh && !changedDraft),
+    };
+  }
   const publicationLabel = !feishuConnected
     ? '发布预览'
     : isFeishuBound
@@ -101,28 +125,98 @@ export function DocumentPane({
 
   useLayoutEffect(() => {
     if (reader.current && key)
-      reader.current.scrollTop = editing ? 0 : (readPositions.get(key) ?? 0);
-  }, [editing, key, readPositions]);
+      reader.current.scrollTop = readPositions.get(key) ?? 0;
+  }, [key, readPositions]);
+  const completedJump = useRef<Jump | undefined>(undefined);
   useLayoutEffect(() => {
-    const element = reader.current;
-    if (!jump || !element) return;
-    const block =
-      jump.section &&
-      element.querySelector(`#${CSS.escape(sectionId(jump.section))}`);
-    if (block && element.contains(block))
-      block.scrollIntoView({ block: 'start', behavior: 'instant' });
-    else element.scrollTop = 0;
-  }, [jump]);
-  useLayoutEffect(() => {
-    const request = focusRequest.current;
-    if (!request || request.key !== key || operation) return;
-    if (editing !== (request.target === 'body')) return;
-    const control = editing ? textarea.current : editButton.current;
-    if (control && !control.disabled) {
-      focusRequest.current = null;
-      control.focus({ preventScroll: true });
+    if (
+      !jump ||
+      completedJump.current === jump ||
+      !textarea.current ||
+      automaticRefresh.current.pending ||
+      operation
+    )
+      return;
+    const field = textarea.current;
+    if (field.disabled) return;
+    completedJump.current = jump;
+    const position = jump.section ? field.value.indexOf(jump.section) : 0;
+    if (position >= 0) {
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(position, position);
+      const container = reader.current;
+      if (!container) return;
+      const style = getComputedStyle(field);
+      const mirror = document.createElement('div');
+      Object.assign(mirror.style, {
+        position: 'fixed',
+        visibility: 'hidden',
+        top: '0',
+        left: '0',
+        boxSizing: style.boxSizing,
+        width: `${field.getBoundingClientRect().width}px`,
+        padding: style.padding,
+        border: style.border,
+        font: style.font,
+        letterSpacing: style.letterSpacing,
+        lineHeight: style.lineHeight,
+        whiteSpace: 'pre-wrap',
+        overflowWrap: 'break-word',
+      });
+      mirror.textContent = field.value.slice(0, position);
+      const marker = document.createElement('span');
+      marker.textContent = '\u200b';
+      mirror.appendChild(marker);
+      document.body.appendChild(mirror);
+      const offset =
+        marker.getBoundingClientRect().top - mirror.getBoundingClientRect().top;
+      mirror.remove();
+      container.scrollTop +=
+        field.getBoundingClientRect().top -
+        container.getBoundingClientRect().top +
+        offset -
+        20;
     }
-  }, [key, editing, operation]);
+  }, [jump, operation]);
+
+  const refreshRef = useRef(onRefresh);
+  refreshRef.current = onRefresh;
+  const viewsRef = useRef(editorViews);
+  viewsRef.current = editorViews;
+  useEffect(() => {
+    if (!key || !canRefresh || viewsRef.current[key]?.draft) return;
+    let active = true;
+    setEditorViews((previous) => ({
+      ...previous,
+      [key]: { operation: 'refresh' },
+    }));
+    void refreshRef
+      .current?.()
+      .then(() => {
+        if (active) {
+          automaticRefresh.current.pending = false;
+          setEditorViews((previous) => ({ ...previous, [key]: {} }));
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          automaticRefresh.current.pending = false;
+          setEditorViews((previous) => ({
+            ...previous,
+            [key]: { error: showError(error) },
+          }));
+        }
+      });
+    return () => {
+      active = false;
+      setEditorViews((previous) => {
+        if (previous[key]?.operation !== 'refresh') return previous;
+        const next = { ...previous };
+        delete next[key];
+        return next;
+      });
+    };
+  }, [key, canRefresh]);
 
   function setView(view: DocumentEditorView) {
     if (!key) return;
@@ -135,7 +229,7 @@ export function DocumentPane({
   }
 
   async function refreshDocument() {
-    if (!onRefresh || operation || draft) return;
+    if (!onRefresh || operation || changedDraft) return;
     setView({ operation: 'refresh' });
     try {
       await onRefresh();
@@ -145,40 +239,18 @@ export function DocumentPane({
     }
   }
 
-  async function startEdit() {
-    if (!doc || operation || draft) return;
-    setView({ operation: 'edit' });
-    try {
-      const current = isFeishuBound && onRefresh ? await onRefresh() : doc;
-      if (!current) throw new Error('未能读取最新正文，请重试。');
-      focusRequest.current = { key, target: 'body' };
-      setView({
-        draft: {
-          body: current.body,
-          revision: current.revision,
-          status: current.status,
-          priority: current.priority,
-        },
-      });
-    } catch (error) {
-      focusRequest.current = { key, target: 'edit' };
-      setView({ error: showError(error) });
-    }
-  }
-
   function closeEditor() {
-    focusRequest.current = { key, target: 'edit' };
     setView({});
   }
 
   async function save() {
-    if (!draft || operation) return;
-    setView({ draft, operation: 'save' });
+    if (!changedDraft || operation) return;
+    setView({ draft: changedDraft, operation: 'save' });
     try {
-      await onSave(draft);
+      await onSave(changedDraft);
       closeEditor();
     } catch (error) {
-      setView({ draft, error: showError(error) });
+      setView({ draft: changedDraft, error: showError(error) });
     }
   }
 
@@ -226,15 +298,6 @@ export function DocumentPane({
                   <>
                     <button
                       type="button"
-                      ref={editButton}
-                      className="secondary-button"
-                      disabled={Boolean(operation)}
-                      onClick={() => void startEdit()}
-                    >
-                      <Edit3 size={13} aria-hidden="true" /> 编辑
-                    </button>
-                    <button
-                      type="button"
                       className="primary-button"
                       disabled={Boolean(operation)}
                       onClick={onPublish}
@@ -279,21 +342,20 @@ export function DocumentPane({
           className="document-scroll"
           ref={reader}
           onScroll={(event) => {
-            if (!key || editing) return;
+            if (!key) return;
             readPositions.set(key, event.currentTarget.scrollTop);
             onReadPosition();
           }}
         >
           <article className="document-article">
             <h1 className="doc-heading">{doc.title}</h1>
-            {!draft && <DocumentMetadata doc={doc} />}
+            <DocumentMetadata doc={doc} />
             {error && (
               <p className="inline-error" role="alert">
                 {error}
               </p>
             )}
-            {operation === 'refresh' ||
-            (operation === 'edit' && isFeishuBound && onRefresh) ? (
+            {operation === 'refresh' ? (
               <p className="doc-reading-status muted" role="status">
                 正在读取飞书正文…
               </p>
@@ -304,12 +366,23 @@ export function DocumentPane({
                 textarea={textarea}
                 metadata={doc.category === '需求文档'}
                 draft={draft}
-                saving={saving}
+                saving={Boolean(
+                  operation || (error && canRefresh && !changedDraft),
+                )}
                 onChange={(draft) => setView({ draft })}
                 onSave={() => void save()}
               />
-            ) : (
-              <Markdown text={doc.body} omitTitle projectId={projectId} />
+            ) : null}
+            {draft && /!\[[^\]]*\]\([^)]+\)/.test(draft.body) && (
+              <section className="document-image-preview" aria-label="正文图片">
+                <Markdown
+                  text={
+                    draft.body.match(/!\[[^\]]*\]\([^)]+\)/g)?.join('\n\n') ??
+                    ''
+                  }
+                  projectId={projectId}
+                />
+              </section>
             )}
           </article>
         </div>
@@ -376,7 +449,7 @@ function DocumentActionMenu({
       <button
         type="button"
         className="icon-button doc-more-trigger"
-        title="更多文档操作"
+        data-tooltip="更多文档操作"
         aria-label="更多文档操作"
         popoverTarget={menuId}
         disabled={disabled}

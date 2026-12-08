@@ -10,9 +10,9 @@ import {
   GitBranch,
   Link,
   MessageSquare,
+  PanelLeftClose,
   Plus,
   Settings2,
-  SquarePen,
 } from 'lucide-react';
 import { IconButton } from './controls';
 import type { ProjectView } from './state';
@@ -30,6 +30,7 @@ interface SidebarProps {
   onNewProject: () => void;
   onNewDocument: () => void;
   onNewConversation: () => void;
+  onCollapse?: (() => void) | undefined;
   onImport: () => void;
   onSettings: () => void;
 }
@@ -66,6 +67,7 @@ export function Sidebar({
   onNewProject,
   onNewDocument,
   onNewConversation,
+  onCollapse,
   onImport,
   onSettings,
 }: SidebarProps) {
@@ -73,21 +75,18 @@ export function Sidebar({
   return (
     <aside className="sidebar" id="panel-files" aria-label="项目与资料">
       <div className="sidebar-scroll">
-        {project && (
-          <button
-            type="button"
-            className="tree-row sidebar-new"
-            onClick={onNewConversation}
-          >
-            <SquarePen size={16} />
-            新建会话
-          </button>
-        )}
         <div className="side-heading">
           <h2>项目</h2>
-          <IconButton label="新建项目" onClick={onNewProject}>
-            <Plus size={16} />
-          </IconButton>
+          <div className="icon-row">
+            <IconButton label="新建项目" onClick={onNewProject}>
+              <Plus size={16} />
+            </IconButton>
+            {onCollapse && (
+              <IconButton label="收起项目" onClick={onCollapse}>
+                <PanelLeftClose size={15} />
+              </IconButton>
+            )}
+          </div>
         </div>
         <div className="side-projects">
           {projects.map((item) => (
@@ -190,6 +189,9 @@ export function Sidebar({
             <section className="side-group" aria-label="项目会话">
               <div className="side-heading">
                 <h2>会话</h2>
+                <IconButton label="新建会话" onClick={onNewConversation}>
+                  <Plus size={16} />
+                </IconButton>
               </div>
               <div className="side-chats">
                 {project.conversations.map((chat) => (

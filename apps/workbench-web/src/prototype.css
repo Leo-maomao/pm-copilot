@@ -62,10 +62,6 @@
   background-size: 16px 16px;
 }
 
-.prototype-board--compare {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 .prototype-board--empty {
   place-items: center;
   padding: 12px;
@@ -91,9 +87,10 @@
 .preview-controls {
   min-width: 0;
   align-self: start;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 7px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
 }
 
 .preview-page-controls,
@@ -107,7 +104,7 @@
 }
 
 .preview-page-controls {
-  border-bottom: 1px solid var(--line);
+  flex: 1 1 200px;
 }
 
 .preview-page-controls .select-menu:first-child,
@@ -135,20 +132,15 @@
   flex: none;
 }
 
-.preview-page-name > span,
-.preview-device-platform,
-.history-banner > span {
+.preview-page-name > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.preview-device-platform {
-  padding: 5px 10px 1px;
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
+.preview-device-bar {
+  flex: 1 1 220px;
 }
 
 .preview-device-bar .select-menu-trigger {
@@ -250,70 +242,4 @@
 
 .preview-column[data-device-kind="tablet"] .device-scaled {
   border-radius: 10px;
-}
-
-.prototype-popover-anchor {
-  position: relative;
-  flex: none;
-}
-
-.prototype-popover {
-  position: absolute;
-  z-index: 3;
-  inset: calc(100% + 5px) 0 auto auto;
-  width: 230px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--panel);
-  box-shadow: var(--menu-shadow);
-}
-
-.prototype-header .prototype-popover {
-  width: 208px;
-}
-.popover-heading {
-  border-bottom: 1px solid var(--line);
-  padding: 7px 10px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.popover-list {
-  display: flex;
-  flex-direction: column;
-  max-height: 160px;
-  overflow: auto;
-  padding: 5px;
-}
-.popover-list button {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 5px;
-  text-align: left;
-  padding: 6px 8px;
-  border-radius: 4px;
-}
-.popover-list button:hover,
-.popover-list button[aria-pressed="true"] {
-  background: var(--tint);
-}
-.popover-list small {
-  color: var(--muted);
-  min-width: max-content;
-}
-.history-banner {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
-  background: #faf1de;
-  color: #6b4d23;
-  font-size: 11px;
-}
-.history-banner button {
-  color: inherit;
-  margin-left: auto;
-  white-space: nowrap;
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }

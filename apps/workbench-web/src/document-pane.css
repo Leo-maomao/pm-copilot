@@ -78,3 +78,13 @@
     display: none;
   }
 }
+
+.doc-editor textarea {
+  field-sizing: content;
+  min-height: 300px;
+  resize: none;
+  border-color: transparent;
+  padding: 0;
+  line-height: 1.7;
+  font-family: inherit;
+}

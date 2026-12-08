@@ -5,9 +5,8 @@ test('新建会话打开并聚焦输入框，原会话草稿不受影响', async
   const chat = page.getByRole('region', { name: 'AI 会话' });
   const input = chat.getByRole('textbox', { name: '会话消息' });
   const sidebar = page.getByRole('complementary', { name: '项目与资料' });
-  const layout = page.getByRole('group', { name: '面板布局' });
   await input.fill('原会话还没发送的内容');
-  await layout.getByRole('button', { name: '会话', exact: true }).click();
+  await chat.getByRole('button', { name: '折叠会话栏' }).click();
   await expect(chat).toBeHidden();
   await sidebar.getByRole('button', { name: '新建会话' }).click();
   await expect(chat.getByRole('heading', { name: '新会话' })).toBeVisible();

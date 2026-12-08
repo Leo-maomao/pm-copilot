@@ -38,7 +38,6 @@
 .chat-pane .chat-content {
   display: flex;
   flex-direction: column;
-  justify-content: safe flex-end;
   gap: 16px;
   min-height: 100%;
   padding-block: 18px 12px;
@@ -136,12 +135,22 @@
   margin-bottom: 5px;
 }
 
+.chat-pane .composer {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 1px 4px #2424230d;
+  padding: 4px 6px 3px;
+}
+
+.chat-pane .composer:focus-within {
+  border-color: var(--quiet);
+}
+
 .chat-pane .composer textarea {
   display: block;
   width: 100%;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  box-shadow: 0 1px 3px #2424230a;
+  border: 0;
   min-height: 40px;
   max-height: 112px;
   field-sizing: content;
@@ -152,9 +161,13 @@
   line-height: 1.55;
 }
 
-.chat-pane .composer textarea:focus-visible {
+.chat-pane .composer:has(textarea:focus-visible) {
   outline: 2px solid var(--focus-ring);
-  outline-offset: -1px;
+  outline-offset: 1px;
+}
+
+.chat-pane .composer textarea:focus-visible {
+  outline: none;
 }
 
 .chat-pane .composer textarea::placeholder {
@@ -233,7 +246,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  padding-block: 0 5px;
+  padding: 3px 5px 0;
 }
 
 .chat-pane .reference-chip {

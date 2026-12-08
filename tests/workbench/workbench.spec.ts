@@ -127,45 +127,36 @@ test('折叠时保留至少一个工作面板，恢复面板不丢弃未保存�
   page,
 }) => {
   await page.goto('/');
-  const layout = page.getByRole('group', { name: '面板布局' });
   const doc = documentArea(page);
-  await doc.getByRole('button', { name: '编辑', exact: true }).click();
   const draft = doc.getByRole('textbox', { name: '文档正文（Markdown）' });
   await draft.fill('保留未保存的内容');
 
   await doc.getByRole('button', { name: '折叠文档栏' }).click();
-  await expect(layout.getByRole('button', { name: '文档' })).toBeFocused();
+  const expandDocument = page.getByRole('button', { name: '展开文档' });
+  await expect(expandDocument).toBeFocused();
   await chatArea(page).getByRole('button', { name: '折叠会话栏' }).click();
-  const prototypeControl = layout.getByRole('button', { name: '原型' });
-  const filesControl = layout.getByRole('button', { name: '项目' });
-  await expect(prototypeControl).toHaveAttribute('aria-pressed', 'true');
-  await expect(prototypeControl).toBeDisabled();
   await expect(
     prototypeArea(page).getByRole('button', { name: '折叠原型栏' }),
   ).toBeDisabled();
-  await filesControl.click();
+  const files = page.getByRole('complementary', { name: '项目与资料' });
+  await files.getByRole('button', { name: '收起项目' }).click();
   await expect(prototypeArea(page)).toBeVisible();
-  await filesControl.click();
-  for (const name of ['文档', '会话']) {
-    const control = layout.getByRole('button', { name, exact: true });
-    await expect(control).toHaveAttribute('aria-pressed', 'false');
-    await control.click();
-    await expect(control).toHaveAttribute('aria-pressed', 'true');
-  }
+  await page.getByRole('button', { name: '展开项目' }).click();
+  await expandDocument.click();
+  await page.getByRole('button', { name: '展开会话' }).click();
   await expect(draft).toHaveValue('保留未保存的内容');
   await prototypeArea(page).getByRole('button', { name: '聚焦原型' }).click();
   await expect(doc).toBeHidden();
-  await layout.getByRole('button', { name: '文档' }).click();
+  await prototypeArea(page)
+    .getByRole('button', { name: '退出原型聚焦' })
+    .click();
   await expect(draft).toBeVisible();
   await expect(chatArea(page)).toBeVisible();
 
-  await filesControl.click();
+  await files.getByRole('button', { name: '收起项目' }).click();
   await page.reload();
-  await expect(filesControl).toHaveAttribute('aria-pressed', 'false');
-  await filesControl.click();
-  await expect(
-    page.getByRole('complementary', { name: '项目与资料' }),
-  ).toBeVisible();
+  await page.getByRole('button', { name: '展开项目' }).click();
+  await expect(files).toBeVisible();
 });
 
 test('旧版仅打开项目栏的布局自动恢复，保留项目内的选中项', async ({ page }) => {
@@ -255,15 +246,9 @@ test('非 Web 设备整屏缩放，分辨率是真实视口并能恢复', async 
   await expect(picker).toHaveAttribute('data-value', 'iphone-se');
   await expect(frame).toHaveAttribute('height', '667');
   await prototype.getByRole('button', { name: '运营后台' }).click();
-  await prototype.getByRole('button', { name: '并排比较不同端' }).click();
-  await prototype
-    .locator('.prototype-popover')
-    .getByRole('button', { name: '微信小程序', exact: true })
-    .click();
-  await expect(
-    prototype.getByRole('combobox', { name: '微信小程序设备分辨率' }),
-  ).toHaveAttribute('data-value', 'iphone-se');
-  await expect(prototype.locator('iframe')).toHaveCount(2);
+  await prototype.getByRole('button', { name: '微信小程序' }).click();
+  await expect(picker).toHaveAttribute('data-value', 'iphone-se');
+  await expect(prototype.locator('iframe')).toHaveCount(1);
 });
 
 test('弹窗里的自定义选项可操作，导入不显示原生文件控件', async ({ page }) => {
@@ -334,10 +319,9 @@ test('已有项目：真实预览还原、确认基线、开始退款迭代', as
   await expect(
     prototype.getByRole('combobox', { name: '原型页面' }),
   ).toHaveAttribute('data-value', 'order-detail');
-  await prototype.getByRole('button', { name: '原型版本历史' }).click();
-  await prototype.getByRole('button', { name: /已确认的现状基线/ }).click();
-  await expect(prototype.getByText(/历史回看/)).toBeVisible();
-  await expectPageCount(page, 2);
+  await expect(
+    prototype.getByRole('button', { name: '原型版本历史' }),
+  ).toHaveCount(0);
 });
 
 test('全新项目：先确认方案，再生成原型与一份带截图的需求', async ({ page }) => {

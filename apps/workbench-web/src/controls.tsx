@@ -10,13 +10,14 @@ export function IconButton({
   children,
   type = 'button',
   className = '',
+  title,
   ...props
 }: IconButtonProps) {
   return (
     <button
       type={type}
       aria-label={label}
-      title={label}
+      data-tooltip={title ?? label}
       className={`icon-button ${className}`}
       {...props}
     >
