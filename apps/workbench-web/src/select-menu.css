@@ -1,0 +1,93 @@
+.select-menu {
+  min-width: 0;
+}
+
+.select-menu > .select-menu-trigger {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  min-height: 29px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted, #555d6a);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.select-menu > .select-menu-trigger:hover:not(:disabled),
+.select-menu > .select-menu-trigger[aria-expanded="true"] {
+  border-color: var(--line, #dce0e7);
+  background: var(--soft-line, #eef0f4);
+  color: var(--ink, #222733);
+}
+
+.select-menu-icon {
+  flex: none;
+  display: inline-flex;
+}
+
+.select-menu-value {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.select-menu-chevron {
+  flex: none;
+  opacity: 0.75;
+}
+
+.select-menu-list {
+  position: fixed;
+  z-index: 30;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--ink, #222733);
+  background: var(--panel, #fff);
+  border: 1px solid var(--line, #dce0e7);
+  border-radius: 8px;
+  box-shadow:
+    0 10px 30px #17264024,
+    0 2px 5px #17264014;
+  padding: 4px;
+  font-size: 12px;
+}
+
+.select-menu-list > [role="option"] {
+  display: flex;
+  position: relative;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 29px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.select-menu-list > [role="option"][data-highlighted="true"] {
+  background: var(--tint, #eff2fa);
+}
+
+.select-menu-list > [aria-selected="true"] {
+  color: var(--accent, #365aaf);
+}
+
+.select-menu-list > [role="option"] > svg {
+  flex: none;
+}

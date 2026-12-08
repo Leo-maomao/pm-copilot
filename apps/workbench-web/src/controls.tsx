@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { useEffect, useRef } from 'react';
 
 type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -129,24 +129,4 @@ export function Modal({
       {children}
     </dialog>
   );
-}
-
-export interface Size {
-  width: number;
-  height: number;
-}
-
-export function PreviewSize({
-  viewport,
-  available,
-}: {
-  viewport: Size;
-  available: number;
-}): CSSProperties {
-  const scale = Math.max(0.01, Math.min(1, available / viewport.width));
-  return {
-    width: viewport.width * scale,
-    height: viewport.height * scale,
-    '--preview-scale': scale,
-  } as CSSProperties;
 }

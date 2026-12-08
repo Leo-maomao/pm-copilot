@@ -2,26 +2,100 @@ import type { Project } from '@pm-copilot/workbench-domain';
 import {
   AppWindow,
   ArrowUpRight,
-  ChevronDown,
   Columns2,
   Crosshair,
   Expand,
+  FileText,
   History,
   Maximize2,
   Minimize2,
   Monitor,
   PanelRightClose,
   RotateCcw,
+  ScanLine,
   Smartphone,
   Tablet,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { IconButton, PreviewSize } from './controls';
+import {
+  type CSSProperties,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { IconButton } from './controls';
+import { SelectMenu } from './select-menu';
 import type { ProjectView } from './state';
+import './prototype.css';
 
 type Surface = Project['prototype']['surfaces'][number];
 type Page = Surface['pages'][number];
+type DeviceKind = 'phone' | 'tablet' | 'desktop' | 'web';
+type Viewport = {
+  id: string;
+  label: string;
+  width: number;
+  height: number;
+};
+
+const devices: Record<Exclude<DeviceKind, 'desktop'>, readonly Viewport[]> = {
+  phone: [
+    { id: 'iphone-se', label: 'iPhone SE', width: 375, height: 667 },
+    { id: 'iphone-15', label: 'iPhone 15', width: 393, height: 852 },
+    { id: 'iphone-15-plus', label: 'iPhone 15 Plus', width: 430, height: 932 },
+    { id: 'pixel-8', label: 'Pixel 8', width: 412, height: 915 },
+  ],
+  tablet: [
+    { id: 'ipad-mini', label: 'iPad mini', width: 744, height: 1133 },
+    { id: 'ipad-air', label: 'iPad Air', width: 820, height: 1180 },
+    { id: 'ipad-landscape', label: 'iPad Air 横屏', width: 1180, height: 820 },
+  ],
+  web: [
+    { id: 'laptop', label: '笔记本', width: 1366, height: 768 },
+    { id: 'desktop', label: '桌面', width: 1440, height: 900 },
+    { id: 'full-hd', label: '全高清', width: 1920, height: 1080 },
+  ],
+};
+
+function deviceKind(surface: Surface): DeviceKind {
+  const name = `${surface.id} ${surface.name}`;
+  if (/\b(?:tablet|ipad)\b|平板/i.test(name)) return 'tablet';
+  if (
+    /\b(?:macos|windows|linux)\b|桌面端|桌面客户端|桌面应用|windows客户端|mac客户端/i.test(
+      name,
+    )
+  )
+    return 'desktop';
+  if (/\b(?:web|admin|pc|h5)\b|后台|网页|浏览器|网站/i.test(name)) return 'web';
+  if (
+    /\b(?:mobile|phone|android|ios|app|miniapp)\b|移动端|手机|小程序|客户端/i.test(
+      name,
+    )
+  )
+    return 'phone';
+  if (/\bdesktop\b/.test(name)) return 'desktop';
+  return surface.width < 600 ? 'phone' : surface.width < 900 ? 'tablet' : 'web';
+}
+
+function viewportOptions(surface: Surface) {
+  const original: Viewport = {
+    id: 'default',
+    label: '原始尺寸',
+    width: surface.width,
+    height: surface.height,
+  };
+  const kind = deviceKind(surface);
+  return [original, ...devices[kind === 'desktop' ? 'web' : kind]];
+}
+
+function resolutionLabel(viewport: Viewport) {
+  return `${viewport.width} × ${viewport.height}`;
+}
+
+function iconFor(kind: DeviceKind) {
+  return kind === 'phone' ? Smartphone : kind === 'tablet' ? Tablet : Monitor;
+}
 
 export function getPreviewPath(
   projectId: string,
@@ -89,6 +163,9 @@ export function PrototypePane({
       prototype?.revision,
     );
   const canCompare = surfaces.length > 1;
+  function resizeSurface(surfaceId: string, viewportId: string) {
+    onView({ viewportIds: { ...view.viewportIds, [surfaceId]: viewportId } });
+  }
 
   return (
     <section
@@ -153,8 +230,7 @@ export function PrototypePane({
                   setControls(null);
                 }}
               >
-                最新版本{' '}
-                {prototype && !selectedHistory && <small>当前查看</small>}
+                最新版本
               </button>
               {project?.history.map((entry) => (
                 <button
@@ -172,7 +248,7 @@ export function PrototypePane({
                   </small>
                 </button>
               ))}
-              {!project?.history.length && <p>已确认的历史版本会留在这里。</p>}
+              {!project?.history.length && <p>暂无历史</p>}
             </div>
           ) : (
             <div className="popover-list">
@@ -209,32 +285,28 @@ export function PrototypePane({
       {surface && project ? (
         <>
           <div className="prototype-toolbar">
-            <fieldset className="segmented device-tabs">
+            <fieldset className="device-tabs">
               <legend className="sr-only">原型演示端</legend>
               {surfaces.map((item) => {
-                const Device =
-                  item.width <= 500
-                    ? Smartphone
-                    : item.width < 900
-                      ? Tablet
-                      : Monitor;
+                const Device = iconFor(deviceKind(item));
                 return (
                   <button
                     type="button"
                     key={item.id}
                     title={item.name}
                     aria-pressed={item.id === surface.id}
-                    onClick={() =>
+                    onClick={() => {
+                      if (item.id === surface.id) return;
                       onView({
                         surfaceId: item.id,
                         pageId: undefined,
                         previewState: undefined,
                         comparingSurface:
-                          comparison?.id !== item.id
-                            ? comparison?.id
-                            : undefined,
-                      })
-                    }
+                          comparison?.id === item.id
+                            ? undefined
+                            : comparison?.id,
+                      });
+                    }}
                   >
                     <Device size={13} />
                     <span>{item.name}</span>
@@ -287,6 +359,9 @@ export function PrototypePane({
             <DeviceFrame
               projectId={project.id}
               surface={surface}
+              showSurfaceName={!!comparison}
+              viewportId={view.viewportIds?.[surface.id]}
+              resize={(next) => resizeSurface(surface.id, next)}
               page={page}
               state={state}
               historyId={selectedHistory?.id}
@@ -313,6 +388,9 @@ export function PrototypePane({
                 ])}
                 projectId={project.id}
                 surface={comparison}
+                showSurfaceName
+                viewportId={view.viewportIds?.[comparison.id]}
+                resize={(next) => resizeSurface(comparison.id, next)}
                 page={
                   comparison.pages.find((item) => item.id === page?.id) ??
                   comparison.pages[0]
@@ -330,50 +408,31 @@ export function PrototypePane({
             )}
           </div>
           <footer className="prototype-footer">
-            <label className="inline-select" title="选择页面">
-              <span className="sr-only">原型页面</span>
-              <select
-                value={page?.id ?? ''}
-                onChange={(event) =>
-                  onView({
-                    pageId: event.target.value,
-                    previewState: undefined,
-                  })
-                }
-              >
-                {surface.pages.map((item) => (
-                  <option value={item.id} key={item.id}>
-                    {item.title}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={12} />
-            </label>
+            <SelectMenu
+              label="原型页面"
+              value={page?.id ?? ''}
+              options={surface.pages.map((item) => ({
+                value: item.id,
+                label: item.title,
+              }))}
+              onChange={(next) =>
+                onView({ pageId: next, previewState: undefined })
+              }
+              placement="above"
+              icon={<FileText size={14} />}
+            />
             {page && page.states.length > 0 && (
-              <label
-                className="inline-select variant-select"
-                title="选择演示状态"
-              >
-                <span className="sr-only">演示状态</span>
-                <select
-                  value={state ?? ''}
-                  onChange={(event) =>
-                    onView({ previewState: event.target.value || undefined })
-                  }
-                >
-                  <option value="">默认状态</option>
-                  {page.states.map((item) => (
-                    <option value={item} key={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={12} />
-              </label>
+              <SelectMenu
+                label="演示状态"
+                value={state ?? ''}
+                options={[
+                  { value: '', label: '默认状态' },
+                  ...page.states.map((value) => ({ value, label: value })),
+                ]}
+                onChange={(next) => onView({ previewState: next || undefined })}
+                placement="above"
+              />
             )}
-            <span className="prototype-stamp">
-              <i /> 仅本地预览
-            </span>
           </footer>
         </>
       ) : (
@@ -383,7 +442,6 @@ export function PrototypePane({
               <Expand size={21} />
             </div>
             <strong>还没有可预览的原型</strong>
-            <p>在会话中确认核心流程后，让 AI 生成交互原型。</p>
           </div>
         </div>
       )}
@@ -395,6 +453,9 @@ interface DeviceProps {
   onSelect?: (label: string, location?: string | undefined) => void;
   projectId: string;
   surface: Surface;
+  showSurfaceName?: boolean;
+  viewportId?: string | undefined;
+  resize: (id: string) => void;
   page?: Page | undefined;
   state?: string | undefined;
   historyId?: string | undefined;
@@ -408,6 +469,9 @@ interface DeviceProps {
 function DeviceFrame({
   projectId,
   surface,
+  showSurfaceName = false,
+  viewportId,
+  resize,
   page,
   state,
   historyId,
@@ -415,19 +479,33 @@ function DeviceFrame({
   onFrameNavigate,
   onSelect,
 }: DeviceProps) {
-  const wrap = useRef<HTMLDivElement>(null);
+  const slot = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
-  const [available, setAvailable] = useState(420);
+  const [available, setAvailable] = useState<{
+    width: number;
+    height: number;
+  }>();
   const [reload, setReload] = useState(0);
   const [localPageId, setLocalPageId] = useState<string>();
+  const kind = deviceKind(surface);
+  const options = viewportOptions(surface);
+  const viewport = options.find(({ id }) => id === viewportId) ?? options[0];
   const currentPage = onFrameNavigate
     ? page
     : (surface.pages.find((item) => item.id === localPageId) ?? page);
-  useEffect(() => {
-    const element = wrap.current;
+  useLayoutEffect(() => {
+    const element = slot.current;
     if (!element) return;
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) setAvailable(entry.contentRect.width);
+      if (entry) {
+        const { width, height } = entry.contentRect;
+        if (!width || !height) return;
+        setAvailable((prev) =>
+          prev?.width === width && prev.height === height
+            ? prev
+            : { width, height },
+        );
+      }
     });
     observer.observe(element);
     return () => observer.disconnect();
@@ -463,7 +541,21 @@ function DeviceFrame({
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
   }, [onFrameNavigate, onSelect, surface.pages]);
-  const size = PreviewSize({ viewport: surface, available });
+  if (!viewport) return null;
+  const rim = kind === 'phone' ? 12 : kind === 'tablet' ? 14 : 2;
+  const scale = Math.max(
+    0,
+    Math.min(
+      1,
+      ((available?.width ?? 0) - rim) / viewport.width,
+      kind === 'web' ? 1 : ((available?.height ?? 0) - rim) / viewport.height,
+    ),
+  );
+  const size = {
+    width: viewport.width * scale,
+    height: viewport.height * scale,
+    '--preview-scale': scale,
+  } as CSSProperties;
   const path = getPreviewPath(
     projectId,
     surface.id,
@@ -474,47 +566,52 @@ function DeviceFrame({
     true,
   );
   return (
-    <div
-      ref={wrap}
-      className={`device-card ${surface.width <= 500 ? 'device-card--mobile' : ''}`}
-      style={{ maxWidth: surface.width + 2 }}
-    >
-      <div className="device-chrome">
-        <span className="window-dots" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </span>
-        <span className="device-chrome-title">{surface.name}</span>
-        <IconButton
-          label="重新加载原型画面"
-          onClick={() => setReload((value) => value + 1)}
-        >
-          <RotateCcw size={12} />
-        </IconButton>
-      </div>
-      <div className="device-scaled" style={size}>
-        <iframe
-          ref={frame}
-          key={`${path}:${reload}`}
-          src={path}
-          title={`${surface.name}交互原型`}
-          sandbox="allow-scripts"
-          referrerPolicy="no-referrer"
-          width={surface.width}
-          height={surface.height}
+    <div className="preview-column" data-device-kind={kind}>
+      <div className="preview-device-bar">
+        {showSurfaceName && (
+          <span className="preview-device-platform">{surface.name}</span>
+        )}
+        <SelectMenu
+          label={onFrameNavigate ? '设备分辨率' : `${surface.name}设备分辨率`}
+          value={viewport.id}
+          options={options.map((preset) => ({
+            value: preset.id,
+            label: `${preset.label} · ${resolutionLabel(preset)}`,
+          }))}
+          onChange={resize}
+          icon={<ScanLine size={13} />}
         />
+        <div className="preview-device-tools">
+          <span className="preview-device-scale">
+            {Math.round(scale * 100)}%
+          </span>
+          <IconButton
+            label={
+              onFrameNavigate ? '重新加载原型画面' : `重新加载${surface.name}`
+            }
+            onClick={() => setReload((value) => value + 1)}
+          >
+            <RotateCcw size={13} />
+          </IconButton>
+        </div>
       </div>
-      <div className="device-caption">
-        <span>
-          {surface.width} × {surface.height}
-        </span>
-        <span>
-          {Math.round(
-            Number((size as Record<string, unknown>)['--preview-scale']) * 100,
-          )}
-          %
-        </span>
+      <div className="preview-slot" ref={slot}>
+        {scale > 0 && (
+          <div className="preview-device">
+            <div className="device-scaled" style={size}>
+              <iframe
+                ref={frame}
+                key={`${path}:${reload}`}
+                src={path}
+                title={`${surface.name}交互原型`}
+                sandbox="allow-scripts"
+                referrerPolicy="no-referrer"
+                width={viewport.width}
+                height={viewport.height}
+              />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

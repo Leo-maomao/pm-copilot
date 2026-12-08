@@ -2,21 +2,25 @@ import type { Conversation, Doc } from '@pm-copilot/workbench-domain';
 import {
   ArrowRight,
   ArrowUp,
-  Bot,
-  ChevronDown,
+  BoxSelect,
+  CircleAlert,
   FileText,
   ImagePlus,
   Maximize2,
   MessageSquare,
   Minimize2,
   PanelBottomClose,
-  Plus,
+  Paperclip,
+  Sparkles,
   Square,
+  SquarePen,
   X,
 } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import { IconButton } from './controls';
 import { Markdown } from './markdown';
+import { SelectMenu } from './select-menu';
+import './chat-pane.css';
 
 export interface ChatInput {
   text: string;
@@ -76,6 +80,7 @@ export function ChatPane({
   const referenced = documents.find((doc) => doc.id === input.documentId);
   const attachedDoc = documents.find((doc) => doc.id === chat?.documentId);
   const chatId = chat?.id;
+  const canSend = Boolean(input.text.trim()) && !sending;
   useLayoutEffect(() => {
     const area = messages.current;
     if (!area) return;
@@ -106,24 +111,23 @@ export function ChatPane({
 
   return (
     <section className="chat-pane pane" id="panel-chat" aria-label="AI 会话">
-      <header className="pane-header">
+      <header className="pane-header chat-header">
         <div className="pane-title">
-          <MessageSquare size={16} />
-          <h2>AI 会话</h2>
-          {chat && (
-            <>
-              <span className="path-divider">/</span>
-              <span className="pane-breadcrumb" title={chat.title}>
-                {chat.title}
-              </span>
-            </>
+          <MessageSquare size={15} aria-hidden="true" />
+          <h2 title={chat?.title}>{chat?.title ?? 'AI 会话'}</h2>
+          {attachedDoc && (
+            <IconButton
+              label={`打开关联文档：${attachedDoc.title}`}
+              onClick={() => onJump(attachedDoc.id)}
+            >
+              <FileText size={14} />
+            </IconButton>
           )}
         </div>
         <div className="icon-row">
           <IconButton label="新建会话" disabled={!active} onClick={onNew}>
-            <Plus size={16} />
+            <SquarePen size={15} />
           </IconButton>
-          <span className="tool-rule" />
           <IconButton
             label={focused ? '退出会话聚焦' : '聚焦会话'}
             onClick={onFocus}
@@ -137,38 +141,17 @@ export function ChatPane({
       </header>
       <div className="chat-scroll" ref={messages}>
         <div className="chat-content">
-          {attachedDoc && (
-            <button
-              type="button"
-              className="chat-scope"
-              onClick={() => onJump(attachedDoc.id)}
-            >
-              <FileText size={13} />
-              需求会话：{attachedDoc.title}
-              <ArrowRight size={12} />
-            </button>
-          )}
           {chat?.messages.map((message) => (
-            <div
+            <article
               className={`chat-message chat-message--${message.role}`}
               key={message.id}
+              aria-label={message.role === 'user' ? '你' : 'AI 助手'}
             >
-              <div className="chat-message-heading">
-                {message.role === 'assistant' ? (
-                  <span className="chat-avatar">
-                    <Bot size={15} />
-                  </span>
-                ) : (
-                  <span className="chat-avatar chat-avatar--human">我</span>
-                )}
-                <strong>
-                  {message.role === 'assistant'
-                    ? status === 'demo'
-                      ? '演示助手'
-                      : 'AI 助手'
-                    : '你'}
-                </strong>
-              </div>
+              {message.role === 'assistant' && (
+                <span className="chat-assistant-mark" aria-hidden="true">
+                  <Sparkles size={15} strokeWidth={1.8} />
+                </span>
+              )}
               <div className="chat-message-body">
                 <Markdown text={message.text} />
                 {message.links?.map((link) => (
@@ -184,25 +167,8 @@ export function ChatPane({
                   </button>
                 ))}
               </div>
-            </div>
+            </article>
           ))}
-          {!chat?.messages.length && (
-            <div className="chat-welcome">
-              <div className="chat-welcome-title">
-                <span className="chat-avatar">
-                  <Bot size={15} />
-                </span>
-                <strong>
-                  {status === 'demo'
-                    ? '试试用自然语言推进项目'
-                    : '你想推进什么？'}
-                </strong>
-              </div>
-              <p>
-                讲讲背景、你要找的资料，或者想改动的流程。项目会话不会自动引用打开的文档。
-              </p>
-            </div>
-          )}
           {active && !busy && starter && starter.length > 0 && (
             <div className="chat-suggestions">
               {starter.map((item) => (
@@ -223,7 +189,7 @@ export function ChatPane({
           {busy && (
             <p className="inline-task" role="status">
               <span className="running-dot" />
-              正在执行，切换项目不会中断。
+              正在处理
             </p>
           )}
           {chat?.status === 'waiting' && (
@@ -233,7 +199,7 @@ export function ChatPane({
           )}
           {chat?.status === 'failed' && (
             <p className="inline-error" role="status">
-              这轮未完成。可根据会话中的原因调整后重试。
+              本轮未完成
             </p>
           )}
         </div>
@@ -243,7 +209,7 @@ export function ChatPane({
           className="composer-wrap"
           onSubmit={(event) => {
             event.preventDefault();
-            onSend();
+            if (canSend) onSend();
           }}
         >
           {error && (
@@ -259,6 +225,7 @@ export function ChatPane({
                     type="button"
                     className="reference-chip"
                     title="移除文档引用"
+                    aria-label={`移除文档引用：${referenced.title}`}
                     onClick={() => onInput({ documentId: undefined })}
                   >
                     <FileText size={12} />
@@ -271,8 +238,10 @@ export function ChatPane({
                     type="button"
                     className="reference-chip"
                     title="移除原型引用"
+                    aria-label={`移除原型引用：${input.prototypeRef}`}
                     onClick={() => onInput({ prototypeRef: undefined })}
                   >
+                    <BoxSelect size={12} />
                     <span>{input.prototypeRef}</span>
                     <X size={12} />
                   </button>
@@ -280,12 +249,13 @@ export function ChatPane({
                 {input.image && (
                   <button
                     type="button"
-                    className="reference-chip"
+                    className="reference-chip screenshot-chip"
                     title="移除截图"
+                    aria-label="移除截图"
                     onClick={() => onInput({ image: undefined })}
                   >
-                    <ImagePlus size={12} />
-                    已附截图
+                    <img src={input.image} alt="" />
+                    <span>截图</span>
                     <X size={12} />
                   </button>
                 )}
@@ -296,12 +266,9 @@ export function ChatPane({
               ref={inputRef}
               value={input.text}
               rows={2}
+              spellCheck={false}
               onChange={(event) => onInput({ text: event.target.value })}
-              placeholder={
-                busy
-                  ? '任务进行中，可补充说明…'
-                  : '描述你要讨论、查找或修改的内容…'
-              }
+              placeholder={busy ? '补充说明…' : '输入消息…'}
               onPaste={(event) => {
                 const image = Array.from(event.clipboardData.files).find(
                   (file) => file.type.startsWith('image/'),
@@ -318,7 +285,7 @@ export function ChatPane({
                   event.keyCode !== 229
                 ) {
                   event.preventDefault();
-                  if (input.text.trim() && !sending) onSend();
+                  if (canSend) onSend();
                 }
               }}
             />
@@ -343,35 +310,36 @@ export function ChatPane({
               >
                 <ImagePlus size={15} />
               </IconButton>
-              <label
-                className="inline-select composer-reference"
-                title="引用项目文档"
-              >
-                <span className="sr-only">引用项目文档</span>
-                <select
-                  value={referenced?.id ?? ''}
-                  onChange={(event) =>
-                    onInput({ documentId: event.target.value || undefined })
-                  }
-                >
-                  <option value="">引用文档</option>
-                  {documents.map((doc) => (
-                    <option key={doc.id} value={doc.id}>
-                      {doc.title}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={11} />
-              </label>
+              <SelectMenu
+                className={`composer-reference${referenced ? ' composer-reference--selected' : ''}`}
+                label="引用项目文档"
+                icon={<Paperclip size={14} />}
+                value={referenced?.id ?? ''}
+                options={[
+                  { value: '', label: '引用文档' },
+                  ...documents.map((doc) => ({
+                    value: doc.id,
+                    label: doc.title,
+                  })),
+                ]}
+                onChange={(value) =>
+                  onInput({ documentId: value || undefined })
+                }
+                disabled={!documents.length}
+                placement="above"
+              />
               <div className="composer-end">
-                <span className={`model-label model-label--${status}`}>
-                  <i />
-                  {status === 'connected'
-                    ? 'SeaWork 已连接'
-                    : status === 'demo'
-                      ? '本地演示'
-                      : '模型未连接'}
-                </span>
+                {status === 'demo' ? (
+                  <span className="model-label model-label--demo">
+                    <i />
+                    演示
+                  </span>
+                ) : status === 'unavailable' ? (
+                  <span className="model-label model-label--unavailable">
+                    <CircleAlert size={12} />
+                    未连接模型
+                  </span>
+                ) : null}
                 {busy && (
                   <IconButton label="停止当前任务" onClick={onStop}>
                     <Square size={13} />
@@ -381,7 +349,7 @@ export function ChatPane({
                   label={busy ? '发送补充说明' : '发送消息'}
                   type="submit"
                   className="send-button"
-                  disabled={!input.text.trim() || sending}
+                  disabled={!canSend}
                 >
                   <ArrowUp size={17} />
                 </IconButton>

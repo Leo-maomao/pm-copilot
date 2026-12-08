@@ -8,8 +8,6 @@ import {
   FolderOpen,
   Layers3,
   MessageSquare,
-  PanelLeftClose,
-  PanelLeftOpen,
   RefreshCw,
   X,
 } from 'lucide-react';
@@ -102,7 +100,7 @@ export function App() {
       item.conversations.some((item) => item.status === 'running'),
     ),
   );
-  const mobile = viewport <= 900;
+  const mobile = viewport <= 760;
   const connections = workspace?.connections ?? disabledConnections;
   const demo = Boolean(project && isDemo(project));
   const layout = preferences.layout;
@@ -315,8 +313,7 @@ export function App() {
 
   function reference(update: Partial<ChatInput>) {
     setInput(update);
-    if (!mobile && layout.hidden.chat) showPanel('chat');
-    setNotice('已加到会话草稿，发送后才会引用。');
+    if (!mobile && !visible('chat')) showPanel('chat');
   }
 
   const columnStyle = {
@@ -328,18 +325,14 @@ export function App() {
   const visible = (panel: Panel) =>
     !layout.hidden[panel] && (!focus || focus === panel);
   const centerVisible = visible('document') || visible('chat');
+  const visibleCount = panels.filter(visible).length;
   const title = project && (
     <>
       <span className="header-divider" />
       <span className="active-project" title={project.description}>
         {project.name}
       </span>
-      {demo && (
-        <span className="sample-label">
-          <i />
-          虚构样例
-        </span>
-      )}
+      {demo && <span className="sample-label">样例</span>}
     </>
   );
   return (
@@ -352,6 +345,34 @@ export function App() {
           <span className="brand-text">产品工作台</span>
           {title}
         </div>
+        {!mobile && workspace && (
+          <fieldset className="view-switcher">
+            <legend className="sr-only">面板布局</legend>
+            {panels.map((panel) => {
+              const PanelIcon = panelIcons[panel];
+              const open = visible(panel);
+              const last = !focus && visibleCount === 1;
+              return (
+                <button
+                  aria-controls={`panel-${panel}`}
+                  aria-pressed={open}
+                  className="view-toggle"
+                  disabled={open && last}
+                  key={panel}
+                  onClick={() => {
+                    if (focus) setFocus(null);
+                    if (!open) showPanel(panel);
+                    else if (!focus) collapse(panel);
+                  }}
+                  type="button"
+                >
+                  <PanelIcon size={14} aria-hidden="true" />
+                  {panelNames[panel]}
+                </button>
+              );
+            })}
+          </fieldset>
+        )}
         <div className="header-controls">
           {focus && (
             <button
@@ -363,51 +384,6 @@ export function App() {
               退出聚焦
             </button>
           )}
-          <div className="restoration">
-            {!focus &&
-              (layout.hidden.files ? (
-                <IconButton
-                  label="展开项目栏"
-                  onClick={() => showPanel('files')}
-                >
-                  <PanelLeftOpen size={16} />
-                </IconButton>
-              ) : (
-                <IconButton
-                  label="折叠项目栏"
-                  className="desktop-only"
-                  onClick={() => collapse('files')}
-                >
-                  <PanelLeftClose size={16} />
-                </IconButton>
-              ))}
-            {!focus &&
-              panels
-                .filter((panel) => panel !== 'files' && layout.hidden[panel])
-                .map((panel) => {
-                  const PanelIcon = panelIcons[panel];
-                  return (
-                    <IconButton
-                      label={`展开${panelNames[panel]}栏`}
-                      key={panel}
-                      onClick={() => showPanel(panel)}
-                    >
-                      <PanelIcon size={16} />
-                    </IconButton>
-                  );
-                })}
-          </div>
-          <div
-            className="live-state"
-            title={
-              connections.agent
-                ? '本地服务已加载模型配置'
-                : '项目资料和会话保存在本机'
-            }
-          >
-            <i />
-            {workspace ? '本地工作空间' : '连接本地服务'}
-          </div>
           <button
             type="button"
             className="secondary-button header-sync"
@@ -452,38 +428,41 @@ export function App() {
       )}
       {workspace ? (
         <main
-          className={`workspace ${focus ? 'workspace--focus' : ''}`}
+          className={`workspace ${visibleCount === 1 ? 'workspace--single' : ''}`}
           style={columnStyle}
           data-mobile-panel={focus ?? mobilePanel}
+          data-files={visible('files')}
+          data-center={centerVisible}
+          data-document={visible('document')}
+          data-chat={visible('chat')}
+          data-prototype={visible('prototype')}
         >
-          {visible('files') && (
-            <Sidebar
-              projects={workspace.projects}
-              project={project}
-              view={view}
-              documentId={doc?.id}
-              conversationId={chat?.id}
-              onProject={openProject}
-              onDocument={(id) => openDocument(id)}
-              onConversation={(id) => {
-                changeView({ conversationId: id });
-                showPanel('chat');
-              }}
-              onFolder={(category, open) =>
-                changeView({
-                  folderVisibility: {
-                    ...view.folderVisibility,
-                    [category]: open,
-                  },
-                })
-              }
-              onNewProject={() => setDialog('project')}
-              onNewDocument={() => setDialog('document')}
-              onNewConversation={() => createConversation()}
-              onImport={() => setDialog('import')}
-              onSettings={() => setDialog('settings')}
-            />
-          )}
+          <Sidebar
+            projects={workspace.projects}
+            project={project}
+            view={view}
+            documentId={doc?.id}
+            conversationId={chat?.id}
+            onProject={openProject}
+            onDocument={(id) => openDocument(id)}
+            onConversation={(id) => {
+              changeView({ conversationId: id });
+              showPanel('chat');
+            }}
+            onFolder={(category, open) =>
+              changeView({
+                folderVisibility: {
+                  ...view.folderVisibility,
+                  [category]: open,
+                },
+              })
+            }
+            onNewProject={() => setDialog('project')}
+            onNewDocument={() => setDialog('document')}
+            onNewConversation={() => createConversation()}
+            onImport={() => setDialog('import')}
+            onSettings={() => setDialog('settings')}
+          />
           {visible('files') && !mobile && centerVisible && (
             <Divider
               label="调整项目栏宽度"
@@ -495,111 +474,99 @@ export function App() {
               onChange={(value) => changeLayout({ left: value })}
             />
           )}
-          {centerVisible && (
-            <div className="workspace-center">
-              {visible('document') && (
-                <DocumentPane
-                  doc={doc}
-                  projectId={projectId}
-                  enabled={Boolean(projectId)}
-                  focused={focus === 'document'}
-                  jump={jump}
-                  readPositions={positions}
-                  onReadPosition={() => saveReadPositions(positions)}
-                  onCollapse={() => collapse('document')}
-                  onFocus={() =>
-                    setFocus(focus === 'document' ? null : 'document')
-                  }
-                  onNewDocument={() => setDialog('document')}
-                  onReference={() => reference({ documentId: doc?.id })}
-                  onNewConversation={() => createConversation(doc?.id)}
-                  onPublish={() => setDialog('publish')}
-                  onRefresh={
-                    connections.feishu && (doc?.source || doc?.publication)
-                      ? async () => {
-                          if (projectId && doc) {
-                            const result = await mutate(
-                              `${apiDocument(projectId, doc.id)}/refresh`,
-                              {},
-                            );
-                            return result.projects
-                              .find((p) => p.id === projectId)
-                              ?.documents.find((d) => d.id === doc.id);
-                          }
-                        }
-                      : undefined
-                  }
-                  onSave={async (payload) => {
-                    if (projectId && doc) {
-                      const result = await mutate(
-                        apiDocument(projectId, doc.id),
-                        payload,
-                        'PUT',
-                      );
-                      const saved = result.projects
-                        .find((p) => p.id === projectId)
-                        ?.documents.find((d) => d.id === doc.id);
-                      if (saved?.body === payload.body) setNotice('正文已保存');
+          <div className="workspace-center">
+            <DocumentPane
+              doc={doc}
+              projectId={projectId}
+              enabled={Boolean(projectId)}
+              focused={focus === 'document'}
+              jump={jump}
+              readPositions={positions}
+              onReadPosition={() => saveReadPositions(positions)}
+              onCollapse={() => collapse('document')}
+              onFocus={() => setFocus(focus === 'document' ? null : 'document')}
+              onNewDocument={() => setDialog('document')}
+              onReference={() => reference({ documentId: doc?.id })}
+              onNewConversation={() => createConversation(doc?.id)}
+              onPublish={() => setDialog('publish')}
+              onRefresh={
+                connections.feishu && (doc?.source || doc?.publication)
+                  ? async () => {
+                      if (projectId && doc) {
+                        const result = await mutate(
+                          `${apiDocument(projectId, doc.id)}/refresh`,
+                          {},
+                        );
+                        return result.projects
+                          .find((p) => p.id === projectId)
+                          ?.documents.find((d) => d.id === doc.id);
+                      }
                     }
-                  }}
-                />
-              )}
-              {visible('document') && visible('chat') && !mobile && (
-                <Divider
-                  label="调整文档与会话高度"
-                  primary="panel-document"
-                  orientation="horizontal"
-                  value={layout.docPercent}
-                  min={24}
-                  max={76}
-                  multiplier={0.13}
-                  onChange={(docPercent) => changeLayout({ docPercent })}
-                />
-              )}
-              {visible('chat') && (
-                <ChatPane
-                  chat={chat}
-                  active={Boolean(projectId)}
-                  documents={project?.documents ?? []}
-                  input={input}
-                  focused={focus === 'chat'}
-                  status={
-                    connections.agent
-                      ? 'connected'
-                      : demo
-                        ? 'demo'
-                        : 'unavailable'
-                  }
-                  error={sendErrors[chatKey]}
-                  sending={Boolean(sending[chatKey])}
-                  starter={
-                    !connections.agent && demo
-                      ? getStarters(project, chat)
-                      : undefined
-                  }
-                  onInput={setInput}
-                  onSend={() => void sendMessage()}
-                  onStop={() => {
-                    if (projectId && chat)
-                      void mutate(
-                        `${apiConversation(projectId, chat.id)}/stop`,
-                        {},
-                      ).catch((error) => setNotice(showError(error)));
-                  }}
-                  onNew={() => createConversation()}
-                  onCollapse={() => collapse('chat')}
-                  onFocus={() => setFocus(focus === 'chat' ? null : 'chat')}
-                  onJump={(id, section) => openDocument(id, section, true)}
-                  onError={(error) =>
-                    setSendErrors((previous) => ({
-                      ...previous,
-                      [chatKey]: error,
-                    }))
-                  }
-                />
-              )}
-            </div>
-          )}
+                  : undefined
+              }
+              onSave={async (payload) => {
+                if (projectId && doc) {
+                  const result = await mutate(
+                    apiDocument(projectId, doc.id),
+                    payload,
+                    'PUT',
+                  );
+                  const saved = result.projects
+                    .find((p) => p.id === projectId)
+                    ?.documents.find((d) => d.id === doc.id);
+                  if (saved?.body === payload.body) setNotice('正文已保存');
+                }
+              }}
+            />
+            {visible('document') && visible('chat') && !mobile && (
+              <Divider
+                label="调整文档与会话高度"
+                primary="panel-document"
+                orientation="horizontal"
+                value={layout.docPercent}
+                min={24}
+                max={76}
+                multiplier={0.13}
+                onChange={(docPercent) => changeLayout({ docPercent })}
+              />
+            )}
+            <ChatPane
+              chat={chat}
+              active={Boolean(projectId)}
+              documents={project?.documents ?? []}
+              input={input}
+              focused={focus === 'chat'}
+              status={
+                connections.agent ? 'connected' : demo ? 'demo' : 'unavailable'
+              }
+              error={sendErrors[chatKey]}
+              sending={Boolean(sending[chatKey])}
+              starter={
+                !connections.agent && demo
+                  ? getStarters(project, chat)
+                  : undefined
+              }
+              onInput={setInput}
+              onSend={() => void sendMessage()}
+              onStop={() => {
+                if (projectId && chat)
+                  void mutate(
+                    `${apiConversation(projectId, chat.id)}/stop`,
+                    {},
+                  ).catch((error) => setNotice(showError(error)));
+              }}
+              onNew={() => createConversation()}
+              onCollapse={() => collapse('chat')}
+              onFocus={() => setFocus(focus === 'chat' ? null : 'chat')}
+              onJump={(id, section) => openDocument(id, section, true)}
+              onError={(error) =>
+                setSendErrors((previous) => ({
+                  ...previous,
+                  [chatKey]: error,
+                }))
+              }
+            />
+          </div>
           {visible('prototype') &&
             !mobile &&
             (centerVisible || visible('files')) && (
@@ -614,20 +581,16 @@ export function App() {
                 onChange={(value) => changeLayout({ right: value })}
               />
             )}
-          {visible('prototype') && (
-            <PrototypePane
-              key={projectId}
-              project={project}
-              view={view}
-              focused={focus === 'prototype'}
-              onView={changeView}
-              onCollapse={() => collapse('prototype')}
-              onFocus={() =>
-                setFocus(focus === 'prototype' ? null : 'prototype')
-              }
-              onReference={(prototypeRef) => reference({ prototypeRef })}
-            />
-          )}
+          <PrototypePane
+            key={projectId}
+            project={project}
+            view={view}
+            focused={focus === 'prototype'}
+            onView={changeView}
+            onCollapse={() => collapse('prototype')}
+            onFocus={() => setFocus(focus === 'prototype' ? null : 'prototype')}
+            onReference={(prototypeRef) => reference({ prototypeRef })}
+          />
         </main>
       ) : (
         <div className="app-loading" role="status">
@@ -752,15 +715,12 @@ function getStarters(
       .map((item) => item.text)
       .join(' ') ?? '';
   if (/预约|booking|appointment/.test(project.name + project.id)) {
-    if (!/规划/.test(messages))
-      return ['规划一个摄影工作室到店预约项目的 MVP。'];
-    if (!/确认方案/.test(messages))
-      return ['确认方案：MVP 范围、核心流程和主页面。'];
+    if (!/规划/.test(messages)) return ['规划摄影预约 MVP'];
+    if (!/确认方案/.test(messages)) return ['确认方案'];
     return ['把预约流程整理成需求。'];
   }
-  if (!/还原|现状/.test(messages))
-    return ['先还原现在的订单流程，让我试一下。'];
-  if (!/确认现状/.test(messages)) return ['确认现状，保留一份订单流程基线。'];
-  if (!/退款/.test(messages)) return ['在已确认的原型上增加退款流程。'];
+  if (!/还原|现状/.test(messages)) return ['先还原订单现状'];
+  if (!/确认现状/.test(messages)) return ['确认现状'];
+  if (!/退款/.test(messages)) return ['增加退款流程'];
   return ['把退款流程整理成需求。'];
 }

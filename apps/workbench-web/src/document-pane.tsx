@@ -1,7 +1,6 @@
 import type { Doc } from '@pm-copilot/workbench-domain';
 import {
   ArrowUpRight,
-  BadgeCheck,
   Edit3,
   FilePlus2,
   FileText,
@@ -17,6 +16,7 @@ import {
 import { useLayoutEffect, useRef, useState } from 'react';
 import { IconButton } from './controls';
 import { Markdown, sectionId } from './markdown';
+import { SelectMenu } from './select-menu';
 import { showError } from './state';
 
 export interface Jump {
@@ -142,8 +142,7 @@ export function DocumentPane({
           <div className="empty-mark">
             <FileText size={21} />
           </div>
-          <strong>还没有打开文档</strong>
-          <p>从左侧项目目录打开已有资料，或建一份新文档。</p>
+          <strong>未打开文档</strong>
           {enabled && (
             <button
               className="secondary-button"
@@ -224,23 +223,7 @@ function DocumentBody({
   return (
     <article className="document-article">
       <div className="document-toolbar">
-        <div className="document-meta">
-          {doc.status && (
-            <span className="badge badge--status">
-              <i />
-              {doc.status}
-            </span>
-          )}
-          {doc.priority && (
-            <span className="badge badge--priority">{doc.priority}</span>
-          )}
-          {doc.needsSync && (
-            <span className="badge badge--warning">
-              <TriangleAlert size={12} />
-              原型待同步
-            </span>
-          )}
-        </div>
+        <h1>{doc.title}</h1>
         <div className="document-actions">
           {!draft && (
             <button
@@ -262,47 +245,64 @@ function DocumentBody({
           </button>
         </div>
       </div>
-      <h1>{doc.title}</h1>
-      <div className="document-detail">
-        <span>
-          <BadgeCheck size={13} /> 已在本地保存
-        </span>
-        {doc.source && (
-          <a
-            href={
-              doc.source.url.startsWith('https://') ? doc.source.url : undefined
-            }
-            target="_blank"
-            rel="noreferrer"
-          >
-            查看来源 <ArrowUpRight size={12} />
-          </a>
+      <div className="document-meta">
+        {doc.status && (
+          <span className="badge badge--status">
+            <i />
+            {doc.status}
+          </span>
         )}
-        {onRefresh && !draft && (
-          <button
-            type="button"
-            className="document-detail-action"
-            disabled={saving}
-            onClick={() => void refreshDocument()}
-          >
-            <RotateCw size={12} />
-            读取飞书最新正文
-          </button>
+        {doc.priority && doc.priority !== '普通' && (
+          <span className="badge badge--priority">{doc.priority}</span>
         )}
-        {doc.publication && (
-          <a
-            href={
-              doc.publication.url.startsWith('https://')
-                ? doc.publication.url
-                : undefined
-            }
-            target="_blank"
-            rel="noreferrer"
-          >
-            打开飞书文档 <ArrowUpRight size={12} />
-          </a>
+        {doc.needsSync && (
+          <span className="badge badge--warning">
+            <TriangleAlert size={12} />
+            原型待同步
+          </span>
         )}
       </div>
+      {(doc.source || doc.publication) && (
+        <div className="document-detail">
+          {doc.source && (
+            <a
+              href={
+                doc.source.url.startsWith('https://')
+                  ? doc.source.url
+                  : undefined
+              }
+              target="_blank"
+              rel="noreferrer"
+            >
+              查看来源 <ArrowUpRight size={12} />
+            </a>
+          )}
+          {onRefresh && !draft && (
+            <button
+              type="button"
+              className="document-detail-action"
+              disabled={saving}
+              onClick={() => void refreshDocument()}
+            >
+              <RotateCw size={12} />
+              读取飞书正文
+            </button>
+          )}
+          {doc.publication && (
+            <a
+              href={
+                doc.publication.url.startsWith('https://')
+                  ? doc.publication.url
+                  : undefined
+              }
+              target="_blank"
+              rel="noreferrer"
+            >
+              打开飞书文档 <ArrowUpRight size={12} />
+            </a>
+          )}
+        </div>
+      )}
       {error && !draft && (
         <p className="inline-error" role="alert">
           {error}
@@ -318,15 +318,13 @@ function DocumentBody({
         >
           {doc.category === '需求文档' && (
             <div className="editor-meta">
-              <label>
-                进展
-                <select
+              <div className="editor-field">
+                <span>进展</span>
+                <SelectMenu
+                  label="进展"
                   value={draft.status}
-                  onChange={(event) =>
-                    setDraft({ ...draft, status: event.target.value })
-                  }
-                >
-                  {[
+                  onChange={(status) => setDraft({ ...draft, status })}
+                  options={[
                     ...new Set([
                       draft.status,
                       '规划中',
@@ -337,30 +335,20 @@ function DocumentBody({
                       '待开发',
                       '已上线',
                     ]),
-                  ].map((status) => (
-                    <option key={status} value={status}>
-                      {status}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                优先级
-                <select
+                  ].map((status) => ({ value: status, label: status }))}
+                />
+              </div>
+              <div className="editor-field">
+                <span>优先级</span>
+                <SelectMenu
+                  label="优先级"
                   value={draft.priority}
-                  onChange={(event) =>
-                    setDraft({ ...draft, priority: event.target.value })
-                  }
-                >
-                  {[...new Set([draft.priority, '普通', '高', '低'])].map(
-                    (priority) => (
-                      <option key={priority} value={priority}>
-                        {priority}
-                      </option>
-                    ),
-                  )}
-                </select>
-              </label>
+                  onChange={(priority) => setDraft({ ...draft, priority })}
+                  options={[
+                    ...new Set([draft.priority, '普通', '高', '低']),
+                  ].map((priority) => ({ value: priority, label: priority }))}
+                />
+              </div>
             </div>
           )}
           <label className="sr-only" htmlFor="document-edit">

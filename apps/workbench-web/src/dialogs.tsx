@@ -10,15 +10,23 @@ import {
   Circle,
   CloudUpload,
   FileText,
+  FileUp,
   GitBranch,
   HardDrive,
   Link,
   Plug,
   X,
 } from 'lucide-react';
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { IconButton, Modal } from './controls';
 import { Markdown } from './markdown';
+import { SelectMenu } from './select-menu';
 import { apiDocument, request, showError } from './state';
 
 export type DialogMode =
@@ -66,7 +74,7 @@ const labels: Record<DialogMode, string> = {
   document: '新建文档',
   import: '导入项目资料',
   publish: '发布到飞书',
-  settings: '连接与本地存储',
+  settings: '连接设置',
   sync: '同步设计资料',
 };
 
@@ -86,8 +94,10 @@ export function WorkspaceDialog({
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
   const label = labels[mode];
+  const filePicker = useRef<HTMLInputElement>(null);
   const [localFiles, setLocalFiles] = useState<File[]>([]);
   const [links, setLinks] = useState('');
+  const [category, setCategory] = useState('需求文档');
 
   async function submit(task: () => Promise<void>, close = true) {
     setWorking(true);
@@ -137,19 +147,12 @@ export function WorkspaceDialog({
         </label>
         <label>
           背景 <span>可选</span>
-          <textarea
-            name="description"
-            rows={3}
-            placeholder="哪类用户遇到了什么问题？也可以稍后在会话里说。"
-          />
+          <textarea name="description" rows={3} />
         </label>
         <label>
           业务仓库链接 <span>可选、只读</span>
           <input name="repository" placeholder="https://…" />
         </label>
-        <p className="muted">
-          没有仓库也可以创建项目。添加链接不会修改业务代码。
-        </p>
         <FormEnd
           working={working}
           error={error}
@@ -166,7 +169,7 @@ export function WorkspaceDialog({
           form(event, (data) =>
             onDocument({
               title: field(data, 'title'),
-              category: field(data, 'category'),
+              category,
               body: field(data, 'body') || undefined,
             }),
           )
@@ -181,23 +184,20 @@ export function WorkspaceDialog({
             required
           />
         </label>
-        <label>
-          文件类型
-          <select name="category" defaultValue="需求文档">
-            {categories
-              .filter((category) => category !== '设计稿')
-              .map((category) => (
-                <option key={category}>{category}</option>
-              ))}
-          </select>
-        </label>
+        <div className="form-field">
+          <span>文件类型</span>
+          <SelectMenu
+            label="文件类型"
+            value={category}
+            options={categories
+              .filter((item) => item !== '设计稿')
+              .map((item) => ({ value: item, label: item }))}
+            onChange={setCategory}
+          />
+        </div>
         <label>
           正文 <span>可选，支持 Markdown</span>
-          <textarea
-            name="body"
-            rows={4}
-            placeholder="可留空，随后在会话中让 AI 起草。"
-          />
+          <textarea name="body" rows={4} />
         </label>
         <FormEnd
           working={working}
@@ -230,32 +230,41 @@ export function WorkspaceDialog({
           })
         }
       >
-        <p>
-          文件作为项目参考保存，不改动原始资料。设计图会放入「设计稿」，不是交互原型。
-        </p>
-        <label>
-          本地文件<span> · Markdown、文本、PNG、JPEG、WebP、GIF</span>
+        <div className="form-field">
           <input
+            ref={filePicker}
             type="file"
-            name="files"
+            hidden
             multiple
             accept=".md,.markdown,.txt,.png,.jpeg,.jpg,.webp,.gif"
             onChange={(event) =>
               setLocalFiles(Array.from(event.target.files ?? []))
             }
           />
-        </label>
-        <p className="muted">单次最多 6 份，每份不超过 1 MB。</p>
-        {!connections.feishu && (
-          <div className="callout">
-            <Plug size={16} />
+          <button
+            className="file-pick"
+            type="button"
+            onClick={() => filePicker.current?.click()}
+          >
+            <FileUp size={17} />
             <span>
-              飞书尚未连接。配置本地服务的飞书授权后，才能读取真实文档和图片。
+              <strong>选择本地文件</strong>
+              <small>Markdown、文本或图片 · 最多 6 份，每份 1 MB</small>
             </span>
-          </div>
-        )}
+          </button>
+          {localFiles.length > 0 && (
+            <ul className="import-file-list" aria-label="已选择的文件">
+              {localFiles.map((file) => (
+                <li key={`${file.name}-${file.size}-${file.lastModified}`}>
+                  <FileText size={14} />
+                  {file.name}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <label>
-          飞书文档链接 <span>每行一个，仅导入有权限的文档</span>
+          飞书文档链接 <span>{connections.feishu ? '每行一个' : '未连接'}</span>
           <textarea
             name="urls"
             rows={3}
@@ -296,11 +305,10 @@ export function WorkspaceDialog({
           <GitBranch size={17} />
           <span>
             {connections.git
-              ? '将可入库的设计资料和原型同步至已验证的私有仓库。会话、凭据及本机路径不参与同步。'
-              : '没有可用的私有设计资料仓库。未确认私库及入库权限前，不会上传任何项目资料。'}
+              ? '同步项目资料和原型，不包含会话和凭据。'
+              : '没有已验证的私有仓库，项目资料不会上传。'}
           </span>
         </div>
-        <p>同步与飞书发布相互独立，不会修改项目关联的业务仓库。</p>
         <FormEnd
           working={working}
           error={error}
@@ -316,38 +324,13 @@ export function WorkspaceDialog({
     content = (
       <div className="modal-body form-stack">
         <div className="connection-list">
-          <Connection
-            label="SeaWork 模型"
-            connected={connections.agent}
-            description={
-              connections.agent
-                ? '通过本地代理处理会话和资料修改。'
-                : '未连接真实模型。虚构样例中的本地演示为固定交互，不会调用 AI。'
-            }
-          />
-          <Connection
-            label="飞书文档"
-            connected={connections.feishu}
-            description={
-              connections.feishu
-                ? '可导入有权访问的资料，手动发布自己的文档，并按需读取评论。'
-                : '需要在本地服务配置飞书授权。未连接时仍可检查发布预览，不会创建文档或分享链接。'
-            }
-          />
-          <Connection
-            label="私有 Git 同步"
-            connected={connections.git}
-            description={
-              connections.git
-                ? '仅同步允许入库的设计资料。'
-                : '必须先确认仓库私有和入库范围，才允许同步。'
-            }
-          />
+          <Connection label="SeaWork 模型" connected={connections.agent} />
+          <Connection label="飞书文档" connected={connections.feishu} />
+          <Connection label="私有 Git 同步" connected={connections.git} />
           <div className="connection-row">
             <HardDrive size={18} />
             <div>
               <strong>本地存储</strong>
-              <p>项目内容和会话保存在本机。会话和运行状态不同步。</p>
             </div>
           </div>
         </div>
@@ -391,11 +374,9 @@ function field(data: FormData, name: string) {
 
 function Connection({
   label,
-  description,
   connected,
 }: {
   label: string;
-  description: string;
   connected: boolean;
 }) {
   return (
@@ -403,7 +384,6 @@ function Connection({
       <Plug size={18} />
       <div>
         <strong>{label}</strong>
-        <p>{description}</p>
       </div>
       <span
         className={`connection-state ${connected ? 'connection-state--on' : ''}`}
@@ -570,13 +550,13 @@ function Publication({
       </p>
       <p>
         {doc.publication || doc.source?.owned
-          ? '更新自己的原文，沿用原飞书链接。'
-          : '创建属于你的飞书文档，不修改导入资料的原文。'}
+          ? '更新原文，保留链接'
+          : '创建新的飞书文档'}
       </p>
       {!connected && (
         <div className="callout">
           <Plug size={16} />
-          <span>飞书未连接。这里是本地发布预览，不会发送给同事。</span>
+          <span>飞书未连接，仅预览</span>
         </div>
       )}
       {preview?.blocked && (
@@ -618,19 +598,22 @@ function Publication({
             checked={publicRead}
             onChange={(event) => setPublicRead(event.target.checked)}
           />
-          <span>请求任何获得链接的人可阅读（不可编辑）</span>
+          <span className="checkbox-face" aria-hidden="true">
+            <Check size={12} />
+          </span>
+          <span>获得链接的人可阅读（需飞书授权）</span>
         </label>
       )}
-      <p className="muted">
-        实际权限依飞书授权而定；调整或关闭分享请前往飞书。
-      </p>
       <label className="checkbox-line">
         <input
           type="checkbox"
           checked={indexed}
           onChange={(event) => setIndexed(event.target.checked)}
         />
-        <span>将这份文档加入项目分享目录</span>
+        <span className="checkbox-face" aria-hidden="true">
+          <Check size={12} />
+        </span>
+        <span>加入项目分享目录</span>
       </label>
       {doc.publication && (
         <div className="publication-comments">

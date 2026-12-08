@@ -155,9 +155,6 @@ export function Sidebar({
                     </button>
                     {expanded && (
                       <div className="folder-content">
-                        {docs.length === 0 && (
-                          <span className="folder-empty">暂无资料</span>
-                        )}
                         {docs.map((doc) => (
                           <button
                             type="button"
@@ -199,9 +196,6 @@ export function Sidebar({
                 </IconButton>
               </div>
               <div className="side-chats">
-                {project.conversations.length === 0 && (
-                  <span className="folder-empty">暂无会话</span>
-                )}
                 {project.conversations.map((chat) => (
                   <button
                     type="button"
@@ -237,23 +231,15 @@ export function Sidebar({
         )}
       </div>
       <div className="side-footer">
-        {project && (
-          <div
-            className="repo-state"
-            title={project.repository ? '关联仓库只读' : '项目没有关联业务仓库'}
-          >
+        {project?.repository && (
+          <div className="repo-state" title="关联仓库只读">
             <GitBranch size={14} />
-            {project.repository ? (
-              <span>已关联业务仓库 · 只读</span>
-            ) : (
-              <span>未关联业务仓库</span>
-            )}
+            <span>业务仓库</span>
           </div>
         )}
         <button className="connections-link" type="button" onClick={onSettings}>
           <Settings2 size={15} />
-          <span>连接与本地存储</span>
-          <ArrowUpRight size={13} />
+          <span>连接设置</span>
         </button>
       </div>
     </aside>

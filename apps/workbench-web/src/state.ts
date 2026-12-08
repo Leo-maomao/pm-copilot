@@ -10,6 +10,7 @@ export interface ProjectView {
   previewState?: string | undefined;
   historyId?: string | undefined;
   comparingSurface?: string | undefined;
+  viewportIds?: Record<string, string | undefined>;
   folderVisibility: Record<string, boolean>;
 }
 
