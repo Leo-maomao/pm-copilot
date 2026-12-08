@@ -5,6 +5,7 @@ import {
   type RequirementStatus,
   requirementStatuses,
 } from '@pm-copilot/core';
+import { Input, Textarea } from '@pm-copilot/ui';
 import DOMPurify from 'dompurify';
 import {
   Check,
@@ -747,7 +748,7 @@ function RequirementBody({
                   )}
                 {isEditing ? (
                   <div className="requirement-body-editor-shell">
-                    <textarea
+                    <Textarea
                       aria-label={`需求正文：${(isChild ? sectionLabel : '') || topic.label || '内容'}`}
                       className="requirement-body-editor"
                       onChange={(event) =>
@@ -969,7 +970,7 @@ function NewProjectDialog({
             <X {...controlIconProps} size={18} />
           </button>
         </header>
-        <input
+        <Input
           aria-label="项目名称"
           disabled={isCreating}
           onChange={(event) => setProjectName(event.target.value)}
@@ -977,7 +978,7 @@ function NewProjectDialog({
           ref={inputRef}
           value={projectName}
         />
-        <input
+        <Input
           aria-label="Git 仓库名"
           disabled={isCreating}
           onChange={(event) => setOrigin(event.target.value)}
@@ -1075,7 +1076,7 @@ function RenameProjectDialog({
             <X {...controlIconProps} size={18} />
           </button>
         </header>
-        <input
+        <Input
           aria-label="项目名称"
           disabled={isSaving}
           onChange={(event) => setProjectName(event.target.value)}
@@ -1676,9 +1677,9 @@ function RequirementCard({
           </div>
           {isTitleEditing && (
             <div className="requirement-title-editor">
-              <input
+              <Input
                 aria-label="需求标题"
-                className="requirement-title-input"
+                className="requirement-title-input ui-input--borderless"
                 disabled={isTitleSaving}
                 onChange={(event) => {
                   const content = event.target.value;
@@ -2868,7 +2869,7 @@ export function App(): React.JSX.Element {
             <header className="detail-toolbar">
               <div className="toolbar-search">
                 <Search {...controlIconProps} />
-                <input
+                <Input
                   aria-label="搜索需求"
                   aria-autocomplete="list"
                   aria-controls={

@@ -1,6 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
-  "references": [{ "path": "../../packages/workbench-domain" }],
+  "references": [
+    { "path": "../../packages/workbench-domain" },
+    { "path": "../../packages/ui" }
+  ],
   "compilerOptions": {
     "composite": true,
     "noEmit": true,

@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@pm-copilot/core": "workspace:*",
+    "@pm-copilot/ui": "workspace:*",
     "dompurify": "3.3.3",
     "lucide-react": "0.468.0",
     "marked": "17.0.3",

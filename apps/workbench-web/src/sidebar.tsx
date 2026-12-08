@@ -1,3 +1,4 @@
+import { Input } from '@pm-copilot/ui';
 import {
   type Conversation,
   categories,
@@ -291,7 +292,7 @@ function ConversationRow({
           void save();
         }}
       >
-        <input
+        <Input
           aria-label="会话名称"
           autoComplete="off"
           ref={input}

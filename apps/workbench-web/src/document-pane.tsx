@@ -1,3 +1,4 @@
+import { Input, Textarea } from '@pm-copilot/ui';
 import { categories, type Doc } from '@pm-copilot/workbench-domain';
 import {
   ArrowUpRight,
@@ -354,8 +355,8 @@ export function DocumentPane({
         >
           <article className="document-article">
             <h1 className="doc-heading" aria-label={draft?.title ?? doc.title}>
-              <input
-                className="document-title-input"
+              <Input
+                className="document-title-input ui-input--borderless"
                 aria-label="文档标题"
                 autoComplete="off"
                 value={draft?.title ?? doc.title}
@@ -662,7 +663,8 @@ function DocumentEditor({
       <label className="sr-only" htmlFor={textareaId}>
         文档正文（Markdown）
       </label>
-      <textarea
+      <Textarea
+        className="ui-textarea--borderless"
         ref={textarea}
         id={textareaId}
         name="body"

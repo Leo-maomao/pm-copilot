@@ -1,3 +1,4 @@
+import { Input } from '@pm-copilot/ui';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EditorMatrixRain } from './editor-matrix-rain.js';
 import { RequirementRequestError, unlockEditor } from './requirement-source.js';
@@ -179,7 +180,7 @@ export function EditorUnlockDialog({
               </span>
             ))}
           </div>
-          <input
+          <Input
             aria-describedby={failure ? 'editor-unlock-feedback' : undefined}
             aria-invalid={invalid || undefined}
             autoComplete="current-password"

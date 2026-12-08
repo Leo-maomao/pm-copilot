@@ -1,3 +1,4 @@
+import { Input, Textarea } from '@pm-copilot/ui';
 import type { Conversation, Doc } from '@pm-copilot/workbench-domain';
 import {
   ArrowRight,
@@ -254,7 +255,7 @@ export function ChatPane({
                 )}
               </div>
             )}
-            <textarea
+            <Textarea
               aria-label="会话消息"
               name="message"
               autoComplete="off"
@@ -285,7 +286,7 @@ export function ChatPane({
               }}
             />
             <div className="composer-toolbar">
-              <input
+              <Input
                 ref={fileInput}
                 className="sr-only"
                 aria-label="选择截图文件"

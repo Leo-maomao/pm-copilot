@@ -23,6 +23,9 @@
   --accent-strong: #8e3d29;
   --signal: #d97757;
   --focus-ring: #a95037;
+  --ui-control-focus: var(--focus-ring);
+  --ui-control-border: var(--line);
+  --ui-control-background: var(--panel);
   --error: #982f34;
   --radius: 8px;
   --radius-sm: 5px;
@@ -856,15 +859,6 @@ button,
 }
 input:not([type="file"], [type="checkbox"]),
 .doc-editor textarea,
-.form-stack textarea,
-.form-stack select {
-  box-shadow: none;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  padding: 7px 9px;
-}
-input:not([type="file"], [type="checkbox"]),
-.doc-editor textarea,
 .form-stack textarea {
   appearance: none;
 }
@@ -873,18 +867,6 @@ input:not([type="file"], [type="checkbox"]),
 }
 .form-stack textarea {
   resize: vertical;
-}
-input:not([type="file"], [type="checkbox"]):focus-visible,
-.doc-editor textarea:focus-visible,
-.form-stack textarea:focus-visible,
-.form-stack select:focus-visible {
-  border-color: var(--focus-ring);
-  outline: none;
-}
-input:not([type="file"], [type="checkbox"]):focus,
-textarea:focus,
-select:focus {
-  outline: none;
 }
 .form-actions {
   display: flex;

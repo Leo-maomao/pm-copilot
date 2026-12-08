@@ -27,7 +27,7 @@
   color: var(--ink, #222733);
 }
 
-.select-menu > .select-menu-trigger:focus-visible {
+.select-menu > .select-menu-trigger:focus {
   border-color: var(--focus-ring, #a95037);
   outline: none;
 }

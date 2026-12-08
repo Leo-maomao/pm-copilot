@@ -1,3 +1,4 @@
+import { Input, Textarea } from '@pm-copilot/ui';
 import type { Doc, Project, Workspace } from '@pm-copilot/workbench-domain';
 import {
   ArrowUpRight,
@@ -128,9 +129,10 @@ export function WorkspaceDialog({
           )
         }
       >
-        <label>
+        <label htmlFor="project-name">
           项目名称
-          <input
+          <Input
+            id="project-name"
             name="name"
             autoComplete="off"
             placeholder="例如：同城运动预约"
@@ -138,9 +140,10 @@ export function WorkspaceDialog({
             required
           />
         </label>
-        <label>
+        <label htmlFor="project-links">
           项目链接 <span>可选，每行一个，最多 20 个</span>
-          <textarea
+          <Textarea
+            id="project-links"
             name="links"
             autoComplete="off"
             rows={3}
@@ -179,7 +182,7 @@ export function WorkspaceDialog({
         }
       >
         <div className="form-field">
-          <input
+          <Input
             ref={filePicker}
             type="file"
             hidden
@@ -211,9 +214,10 @@ export function WorkspaceDialog({
             </ul>
           )}
         </div>
-        <label>
+        <label htmlFor="import-links">
           飞书文档链接 <span>{connections.feishu ? '每行一个' : '未连接'}</span>
-          <textarea
+          <Textarea
+            id="import-links"
             name="urls"
             rows={3}
             placeholder="https://…feishu.cn/docx/…"
@@ -528,9 +532,10 @@ function Publication({
         </p>
       )}
       {isRequirement && (
-        <label>
+        <label htmlFor="publish-change">
           本次业务变化
-          <input
+          <Input
+            id="publish-change"
             name="change"
             autoComplete="off"
             disabled={working}
@@ -553,8 +558,9 @@ function Publication({
         )}
       </section>
       {connected && !updatesOriginal && (
-        <label className="checkbox-line">
-          <input
+        <label className="checkbox-line" htmlFor="publish-public-read">
+          <Input
+            id="publish-public-read"
             type="checkbox"
             disabled={working}
             checked={publicRead}
@@ -567,8 +573,9 @@ function Publication({
         </label>
       )}
       {connected && (
-        <label className="checkbox-line">
-          <input
+        <label className="checkbox-line" htmlFor="publish-indexed">
+          <Input
+            id="publish-indexed"
             type="checkbox"
             disabled={working}
             checked={indexed}

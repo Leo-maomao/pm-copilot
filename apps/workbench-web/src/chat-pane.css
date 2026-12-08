@@ -161,15 +161,6 @@
   line-height: 1.55;
 }
 
-.chat-pane .composer:has(textarea:focus-visible) {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
-.chat-pane .composer textarea:focus-visible {
-  outline: none;
-}
-
 .chat-pane .composer textarea::placeholder {
   color: var(--quiet);
 }

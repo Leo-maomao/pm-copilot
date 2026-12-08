@@ -1,3 +1,4 @@
+import { Input, SelectField, Textarea } from '@pm-copilot/ui';
 import {
   ImagePlus,
   Maximize2,
@@ -342,10 +343,10 @@ export function VisualEditorDialog({
       <section className="visual-editor-content">
         <header>
           {isTitleEditing ? (
-            <input
+            <Input
               aria-label="需求名称"
               autoFocus
-              className="visual-editor-title"
+              className="visual-editor-title ui-input--borderless"
               disabled={isSaving}
               onBlur={() => {
                 if (cancelTitleBlur.current) {
@@ -402,7 +403,7 @@ export function VisualEditorDialog({
             重新解锁
           </button>
         )}
-        <input
+        <Input
           accept="image/*"
           aria-label="选择图示图片"
           className="visually-hidden"
@@ -478,10 +479,10 @@ export function VisualEditorDialog({
                       src={readImageUrl(activeItem.requirement, image.path)}
                     />
                     {editingImagePath === image.path ? (
-                      <textarea
+                      <Textarea
                         aria-label={`图片名称：${image.alt}`}
                         autoFocus
-                        className="visual-group-image-name visual-group-image-name--editing"
+                        className="visual-group-image-name visual-group-image-name--editing ui-textarea--borderless"
                         value={imageNameDraft}
                         disabled={isSaving}
                         onChange={(event) =>
@@ -523,7 +524,7 @@ export function VisualEditorDialog({
                         {image.alt}
                       </button>
                     )}
-                    <select
+                    <SelectField
                       aria-label={`移动图示：${image.alt}`}
                       className="visual-group-image-move"
                       disabled={isSaving}
@@ -591,7 +592,7 @@ export function VisualEditorDialog({
                           </optgroup>
                         ),
                       )}
-                    </select>
+                    </SelectField>
                     <button
                       aria-label={`查看图示：${image.alt}`}
                       className="preview-visual"

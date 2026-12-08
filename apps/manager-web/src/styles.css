@@ -7,6 +7,9 @@
   --control-hover-ink: #15543f;
   --control-hover-fill: #eaf2ee;
   --control-focus: #28765d;
+  --ui-control-focus: var(--control-focus);
+  --ui-control-border: #d5e1dc;
+  --ui-control-background: #fff;
 }
 
 * {
@@ -26,6 +29,8 @@ body {
   overflow: hidden;
 }
 button,
+input,
+textarea,
 select {
   font: inherit;
 }
@@ -594,9 +599,8 @@ h2 {
   line-height: 1.7;
   resize: none;
 }
-.requirement-body-editor:focus-visible {
-  border-color: #71a08f;
-  outline: none;
+.requirement-body-editor:focus {
+  box-shadow: inset 0 0 0 1px var(--control-focus);
 }
 .requirement-section-header {
   display: flex;
@@ -737,7 +741,6 @@ h2 {
   min-width: 0;
   flex: 1 1 auto;
   border: 0;
-  outline: 0;
   background: transparent;
   color: #1d3345;
   font-size: 18px;
@@ -811,19 +814,11 @@ h2 {
 }
 .visual-group-image-name--editing {
   min-height: 46px;
-  border: 1px solid #cbdad3;
   border-radius: 3px;
-  background: #fff;
   color: #1d3345;
-  padding: 5px 6px;
   field-sizing: content;
   overflow: hidden;
   resize: none;
-}
-.visual-group-image-name:focus-visible {
-  border-color: #2b8a67;
-  outline: 2px solid rgb(43 138 103 / 22%);
-  outline-offset: 1px;
 }
 .visual-group-image-item:active {
   cursor: grabbing;
@@ -1230,17 +1225,10 @@ h2 {
 .new-project-surface input {
   height: 36px;
   width: 100%;
-  border: 1px solid #d3dfda;
   border-radius: 4px;
-  outline: 0;
-  background: #fbfcfb;
-  padding: 0 10px;
   color: #253d41;
   font-size: 14px;
-}
-.new-project-surface input:focus {
-  border-color: #5c9c85;
-  box-shadow: 0 0 0 3px rgb(73 139 113 / 12%);
+  padding: 0 10px;
 }
 .new-project-close {
   display: grid;
@@ -1418,16 +1406,18 @@ details:not([open]) > summary svg {
 .toolbar-search:focus-within {
   border-color: #5d9b85;
   background: #fff;
-  box-shadow: 0 0 0 3px rgb(76 139 113 / 12%);
+  box-shadow: none;
 }
 .toolbar-search input {
   min-width: 0;
   width: 100%;
-  border: 0;
   outline: 0;
-  background: transparent;
   color: #263d41;
   font-size: 13px;
+  padding: 0;
+}
+.toolbar-search input:focus {
+  box-shadow: none;
 }
 .toolbar-search input::placeholder {
   color: #61736c;
@@ -1553,15 +1543,11 @@ details:not([open]) > summary svg {
   height: max(28px, 1lh);
   border: 0;
   border-radius: 4px;
-  outline: 1px solid #71a08f;
   background: #fbfdfc;
   padding: 0 3px 0 0;
   color: inherit;
   font: inherit;
   field-sizing: content;
-}
-.requirement-title-input:focus-visible {
-  outline: 2px solid #71a08f;
 }
 .requirement-title-actions {
   display: flex;

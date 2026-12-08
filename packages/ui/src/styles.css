@@ -1,0 +1,36 @@
+.ui-input:not([type="file"], [type="checkbox"], [type="radio"]),
+.ui-textarea,
+.ui-select {
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-control-radius, 5px);
+  background: var(--ui-control-background, #fff);
+  padding: 7px 9px;
+  color: inherit;
+  font: inherit;
+}
+
+.ui-input:not([type="file"], [type="checkbox"], [type="radio"]):focus,
+.ui-textarea:focus,
+.ui-select:focus {
+  border-color: var(--ui-control-focus);
+  outline: none;
+  box-shadow: none;
+}
+
+.ui-input:focus-visible,
+.ui-textarea:focus-visible,
+.ui-select:focus-visible {
+  outline: none;
+}
+
+:is(.ui-input.ui-input--borderless):focus,
+:is(.ui-textarea.ui-textarea--borderless):focus {
+  box-shadow: inset 0 0 0 1px var(--ui-control-focus);
+}
+
+.ui-input.ui-input--borderless,
+.ui-textarea.ui-textarea--borderless {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}

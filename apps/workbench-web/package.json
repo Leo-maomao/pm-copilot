@@ -8,6 +8,7 @@
     "dev": "vite"
   },
   "dependencies": {
+    "@pm-copilot/ui": "workspace:*",
     "@pm-copilot/workbench-domain": "workspace:*",
     "dompurify": "3.3.3",
     "lucide-react": "0.468.0",

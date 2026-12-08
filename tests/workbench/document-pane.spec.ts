@@ -123,14 +123,27 @@ test('新建文档直接打开，标题和分类可编辑并保存', async ({ pa
   await expect(title).toHaveAttribute('autocomplete', 'off');
   await title.focus();
   expect(
-    await title.evaluate((element) => getComputedStyle(element).outlineStyle),
-  ).toBe('none');
+    await title.evaluate((element) => getComputedStyle(element).boxShadow),
+  ).toContain('inset');
+  await title.click();
+  expect(
+    await title.evaluate((element) => getComputedStyle(element).boxShadow),
+  ).toContain('inset');
   await title.fill('新的商业化方案');
   await doc.getByRole('combobox', { name: '文件类型' }).click();
   await page.getByRole('option', { name: '产品规划' }).click();
   await doc
     .getByRole('textbox', { name: '文档正文（Markdown）' })
     .fill('方案正文');
+  const body = doc.getByRole('textbox', { name: '文档正文（Markdown）' });
+  await body.focus();
+  expect(
+    await body.evaluate((element) => getComputedStyle(element).boxShadow),
+  ).toContain('inset');
+  await body.click();
+  expect(
+    await body.evaluate((element) => getComputedStyle(element).boxShadow),
+  ).toContain('inset');
   await doc.getByRole('button', { name: '保存' }).click();
   await expect(doc.getByRole('button', { name: '保存' })).toHaveCount(0);
   await page.reload();

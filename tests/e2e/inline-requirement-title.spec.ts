@@ -63,6 +63,13 @@ test('edits the desktop requirement title in place without moving the other head
     const controlsBefore = await Promise.all(stableControls.map(position));
     await edit.click();
     await expect(editor).toBeFocused();
+    expect(
+      await editor.evaluate((element) => getComputedStyle(element).boxShadow),
+    ).toContain('inset');
+    await editor.click();
+    expect(
+      await editor.evaluate((element) => getComputedStyle(element).boxShadow),
+    ).toContain('inset');
     await expect(editor).toHaveValue(title);
     const titleDuring = await titleTextPosition(editor);
     expect(Math.abs(titleDuring.x - titleBefore.x)).toBeLessThanOrEqual(2);
