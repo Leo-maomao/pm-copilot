@@ -14,9 +14,33 @@
   text-overflow: ellipsis;
 }
 
-.chat-pane .chat-header :where(.pane-title) .icon-button {
-  width: 24px;
-  height: 24px;
+.chat-context-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: min(155px, 40%);
+  min-height: 23px;
+  padding-inline: 6px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.chat-context-link > svg {
+  flex: none;
+}
+
+.chat-context-link > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-context-link:hover {
+  background: var(--hover);
+  color: var(--ink);
 }
 
 .chat-scroll {

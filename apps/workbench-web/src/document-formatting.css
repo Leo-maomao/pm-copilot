@@ -1,0 +1,69 @@
+.doc-formatting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 38px;
+  margin: 0;
+  padding: 4px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.doc-formatting .tool-rule {
+  margin-inline: 5px;
+}
+
+.doc-formatting .select-menu > .select-menu-trigger {
+  min-height: 28px;
+  padding-inline: 6px;
+  border-color: transparent;
+}
+
+.doc-formatting .select-menu > .select-menu-trigger:focus-visible {
+  border-color: var(--focus-ring);
+}
+
+.doc-formatting .icon-button {
+  width: 28px;
+  height: 28px;
+}
+
+.doc-formatting .icon-button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--hover);
+}
+
+.doc-formatting-host {
+  container: document-formatting / inline-size;
+}
+
+@container document-formatting (max-width: 400px) {
+  .doc-formatting {
+    gap: 1px;
+    padding-inline: 6px;
+  }
+
+  .doc-formatting .tool-rule {
+    margin-inline: 1px;
+  }
+
+  .doc-formatting .select-menu-trigger {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+
+  .doc-formatting .select-menu:first-child {
+    max-width: 80px;
+  }
+
+  .doc-formatting .select-menu-icon {
+    display: none;
+  }
+
+  .doc-formatting .icon-button {
+    width: 26px;
+  }
+}

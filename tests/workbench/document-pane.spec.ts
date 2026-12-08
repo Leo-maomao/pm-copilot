@@ -293,8 +293,11 @@ test('新建文档直接打开，标题、项目资料分类和正文保存后�
   await expect(title).toHaveAttribute('autocomplete', 'off');
   await expect(title).toBeFocused();
   await title.fill('新的商业化方案');
-  await doc.getByRole('combobox', { name: '文件类型' }).click();
-  await page.getByRole('option', { name: '产品规划' }).click();
+  await doc.getByRole('button', { name: '文档属性', exact: true }).click();
+  const details = page.getByRole('dialog', { name: '文档属性' });
+  await details.getByRole('combobox', { name: '文件类型' }).click();
+  await details.getByRole('option', { name: '产品规划' }).click();
+  await details.getByRole('button', { name: '完成' }).click();
   await editor.focus();
   await page.keyboard.insertText('方案正文');
   await save.click();

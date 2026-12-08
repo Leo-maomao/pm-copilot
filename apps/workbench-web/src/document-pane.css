@@ -49,6 +49,11 @@
   overflow-wrap: anywhere;
 }
 
+.document-article .ui-input.document-title-input:focus {
+  box-shadow: none;
+  caret-color: var(--ink);
+}
+
 .doc-source-actions {
   display: flex;
   flex-wrap: wrap;
@@ -78,22 +83,12 @@
   color: #8f959e;
 }
 
-.editor-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: 15px 0 0;
+.doc-property-field {
+  display: grid;
+  gap: 5px;
 }
 
-.editor-meta .select-menu-trigger {
-  min-height: 25px;
-  padding: 3px 7px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.editor-meta .badge--warning {
+.doc-sync-warning {
   background: #fcf0da;
   color: #765511;
 }
@@ -204,5 +199,50 @@
 @container (max-width: 420px) {
   .doc-header-actions :is(.primary-button, .secondary-button) svg {
     display: none;
+  }
+
+  .doc-sync-warning {
+    gap: 0;
+  }
+
+  .doc-sync-warning > span {
+    width: 0;
+    overflow: hidden;
+  }
+}
+
+@container (max-width: 440px) {
+  .doc-header-actions .doc-discuss-button {
+    width: 30px;
+    padding: 0;
+  }
+
+  .doc-header-actions .doc-discuss-button svg {
+    display: block;
+  }
+
+  .doc-discuss-button span {
+    display: none;
+  }
+}
+
+@container (max-width: 320px) {
+  .document-pane .pane-title {
+    gap: 4px;
+    margin-left: -4px;
+  }
+
+  .document-pane .pane-title > svg,
+  .doc-publish-button span {
+    display: none;
+  }
+
+  .doc-header-actions .doc-publish-button {
+    width: 30px;
+    padding: 0;
+  }
+
+  .doc-header-actions .doc-publish-button svg {
+    display: block;
   }
 }

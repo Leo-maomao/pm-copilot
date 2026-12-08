@@ -71,8 +71,11 @@ test('文档标题即时同步，取消回退，保存后移动到新分类并�
   await expect(project('未命名文档').and(selectedRow)).toBeVisible();
 
   await title.fill(renamed);
-  await pane.getByRole('combobox', { name: '文件类型' }).click();
-  await page.getByRole('option', { name: '调研与参考' }).click();
+  await pane.getByRole('button', { name: '文档属性' }).click();
+  const properties = page.getByRole('dialog', { name: '文档属性' });
+  await properties.getByRole('combobox', { name: '文件类型' }).click();
+  await properties.getByRole('option', { name: '调研与参考' }).click();
+  await properties.getByRole('button', { name: '完成' }).click();
   await pane.getByRole('button', { name: '保存', exact: true }).click();
   await expect(
     pane.getByRole('button', { name: '保存', exact: true }),
@@ -91,4 +94,67 @@ test('文档标题即时同步，取消回退，保存后移动到新分类并�
   await page.reload();
   await expect(title).toHaveValue('订单退款 · 一期');
   await expect(project(renamed)).toHaveCount(0);
+});
+
+test('标题可直接编辑且无焦点外框，项目属性移出正文并随文档保存', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const sidebar = page.getByRole('complementary', { name: '项目与资料' });
+  const pane = page.getByRole('region', { name: '文档', exact: true });
+  const title = pane.getByRole('textbox', { name: '文档标题' });
+  const canvas = pane.locator('article');
+  const properties = page.getByRole('dialog', { name: '文档属性' });
+  const openProperties = pane.getByRole('button', { name: '文档属性' });
+  const status = properties.getByRole('combobox', { name: '进展' });
+  const priority = properties.getByRole('combobox', { name: '优先级' });
+  const documentTitle = '文档属性保存测试';
+  await sidebar.getByRole('button', { name: '新建文档', exact: true }).click();
+  await expect(title).toHaveValue('未命名文档');
+  await title.click();
+  await expect(title).toBeFocused();
+  await expect(title).toHaveCSS('box-shadow', 'none');
+  await expect(title).toHaveCSS('outline-style', 'none');
+  await expect(title).toHaveCSS('border-top-width', '0px');
+  await title.fill(documentTitle);
+  await expect(
+    canvas.getByRole('combobox', { name: /^(文件类型|进展|优先级)$/ }),
+  ).toHaveCount(0);
+
+  await openProperties.click();
+  const fileType = properties.getByRole('combobox', { name: '文件类型' });
+  await expect(fileType).toHaveText('需求文档');
+  await expect(status).toHaveText('规划中');
+  await expect(priority).toHaveText('普通');
+  await status.click();
+  await properties.getByRole('option', { name: '待评审', exact: true }).click();
+  await priority.click();
+  await properties.getByRole('option', { name: '高', exact: true }).click();
+  await properties.getByRole('button', { name: '完成' }).click();
+  await expect(properties).toBeHidden();
+  const save = pane.getByRole('button', { name: '保存', exact: true });
+  await save.click();
+  await expect(save).toBeHidden();
+
+  await page.reload();
+  await expect(title).toHaveValue(documentTitle);
+  await openProperties.click();
+  await expect(fileType).toHaveText('需求文档');
+  await expect(status).toHaveText('待评审');
+  await expect(priority).toHaveText('高');
+  await properties.getByRole('button', { name: '完成' }).click();
+
+  await sidebar
+    .getByRole('button', { name: documentTitle, exact: true })
+    .hover();
+  await sidebar
+    .getByRole('button', { name: `删除文档：${documentTitle}` })
+    .click();
+  await page
+    .getByRole('dialog', { name: '删除文档' })
+    .getByRole('button', { name: '删除文档' })
+    .click();
+  await expect(
+    sidebar.getByRole('button', { name: documentTitle, exact: true }),
+  ).toHaveCount(0);
 });

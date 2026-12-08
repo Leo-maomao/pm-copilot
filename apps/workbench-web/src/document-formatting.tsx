@@ -1,0 +1,354 @@
+import { Input } from '@pm-copilot/ui';
+import { isInTable, selectedRect } from '@tiptap/pm/tables';
+import {
+  type ChainedCommands,
+  type Editor,
+  useEditorState,
+} from '@tiptap/react';
+import {
+  Bold,
+  Code,
+  Italic,
+  Link2,
+  Plus,
+  Strikethrough,
+  Table2,
+  Type,
+} from 'lucide-react';
+import { useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { IconButton, Modal } from './controls';
+import {
+  blockFormats,
+  insertBlocks,
+  paragraphAction,
+} from './document-format-actions';
+import { safeLink } from './markdown';
+import { SelectMenu } from './select-menu';
+import './document-formatting.css';
+
+const marks = [
+  {
+    name: 'bold',
+    label: '加粗',
+    Icon: Bold,
+    apply: (c: ChainedCommands) => c.toggleBold(),
+  },
+  {
+    name: 'italic',
+    label: '斜体',
+    Icon: Italic,
+    apply: (c: ChainedCommands) => c.toggleItalic(),
+  },
+  {
+    name: 'strike',
+    label: '删除线',
+    Icon: Strikethrough,
+    apply: (c: ChainedCommands) => c.toggleStrike(),
+  },
+  {
+    name: 'code',
+    label: '行内代码',
+    Icon: Code,
+    apply: (c: ChainedCommands) => c.toggleCode(),
+  },
+] as const;
+
+export function InlineFormatButtons({ editor }: { editor: Editor }) {
+  const activeMarks = useEditorState({
+    editor,
+    selector: ({ editor }) => marks.map(({ name }) => editor.isActive(name)),
+  });
+
+  return marks.map(({ name, label, Icon, apply }, index) => (
+    <IconButton
+      key={name}
+      label={label}
+      aria-pressed={activeMarks[index]}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => apply(editor.chain().focus()).run()}
+    >
+      <Icon size={15} aria-hidden="true" />
+    </IconButton>
+  ));
+}
+
+const paragraphFormats = [paragraphAction, ...blockFormats];
+const tableActions = [
+  {
+    value: 'addRow',
+    label: '在下方插入行',
+    apply: (c: ChainedCommands) => c.addRowAfter(),
+  },
+  {
+    value: 'addColumn',
+    label: '在右侧插入列',
+    apply: (c: ChainedCommands) => c.addColumnAfter(),
+  },
+  {
+    value: 'deleteRow',
+    label: '删除当前行',
+    apply: (c: ChainedCommands) => c.deleteRow(),
+  },
+  {
+    value: 'deleteColumn',
+    label: '删除当前列',
+    apply: (c: ChainedCommands) => c.deleteColumn(),
+  },
+  {
+    value: 'deleteTable',
+    label: '删除表格',
+    apply: (c: ChainedCommands) => c.deleteTable(),
+  },
+];
+
+export function DocumentFormatting({ editor }: { editor: Editor }) {
+  const [linkOpen, setLinkOpen] = useState(false);
+  const {
+    selectedFormat,
+    insideTable,
+    canDeleteRow,
+    canDeleteColumn,
+    linkActive,
+  } = useEditorState({
+    editor,
+    selector: ({ editor }) => {
+      const insideTable = isInTable(editor.state);
+      const rect = insideTable ? selectedRect(editor.state) : undefined;
+      const heading = [1, 2, 3].find((level) =>
+        editor.isActive('heading', { level }),
+      );
+      return {
+        selectedFormat:
+          blockFormats.find(({ value }) => editor.isActive(value))?.value ??
+          (heading
+            ? `heading${heading}`
+            : editor.isActive('paragraph')
+              ? 'paragraph'
+              : ''),
+        insideTable,
+        // GFM always has a header row and at least one column.
+        canDeleteRow: Boolean(rect && rect.top > 0),
+        canDeleteColumn: Boolean(
+          rect && rect.right - rect.left < rect.map.width,
+        ),
+        linkActive: editor.isActive('link'),
+      };
+    },
+  });
+  const availableTableActions = tableActions.filter(({ value }) =>
+    value === 'deleteRow'
+      ? canDeleteRow
+      : value === 'deleteColumn'
+        ? canDeleteColumn
+        : true,
+  );
+
+  return (
+    <fieldset className="doc-formatting" aria-label="正文格式工具">
+      <SelectMenu
+        label="段落格式"
+        placeholder="格式"
+        value={selectedFormat}
+        options={insideTable ? [paragraphAction] : paragraphFormats}
+        icon={<Type size={14} />}
+        onChange={(value) => {
+          if (value === selectedFormat) {
+            editor.commands.focus();
+            return;
+          }
+          paragraphFormats
+            .find((action) => action.value === value)
+            ?.apply(editor.chain().focus())
+            .run();
+        }}
+      />
+      <span className="tool-rule" aria-hidden="true" />
+      <InlineFormatButtons editor={editor} />
+      <IconButton
+        label="链接"
+        aria-pressed={linkActive}
+        aria-haspopup="dialog"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => setLinkOpen(true)}
+      >
+        <Link2 size={15} aria-hidden="true" />
+      </IconButton>
+      <span className="tool-rule" aria-hidden="true" />
+      {insideTable ? (
+        <SelectMenu
+          label="表格操作"
+          placeholder="表格"
+          value=""
+          options={availableTableActions}
+          icon={<Table2 size={14} />}
+          onChange={(value) => {
+            availableTableActions
+              .find((action) => action.value === value)
+              ?.apply(editor.chain().focus())
+              .run();
+          }}
+        />
+      ) : (
+        <SelectMenu
+          label="插入内容"
+          placeholder="插入"
+          value=""
+          options={insertBlocks}
+          icon={<Plus size={14} />}
+          onChange={(value) => {
+            insertBlocks
+              .find((action) => action.value === value)
+              ?.apply(editor.chain().focus())
+              .run();
+          }}
+        />
+      )}
+      {linkOpen &&
+        createPortal(
+          <DocumentLinkDialog
+            editor={editor}
+            onClose={() => setLinkOpen(false)}
+          />,
+          document.body,
+        )}
+    </fieldset>
+  );
+}
+
+function markdownLinkAddress(value: string) {
+  if (!/^(https?:\/\/|mailto:|#)/i.test(value)) return undefined;
+  const href = safeLink(value);
+  // Markdown uses parentheses and whitespace as link destination syntax.
+  return href?.replace(/[\s()\\]/g, (character) =>
+    character === '('
+      ? '%28'
+      : character === ')'
+        ? '%29'
+        : encodeURIComponent(character),
+  );
+}
+
+function DocumentLinkDialog({
+  editor,
+  onClose,
+}: {
+  editor: Editor;
+  onClose: () => void;
+}) {
+  const id = useId();
+  const addressId = `${id}-address`;
+  const textId = `${id}-text`;
+  const errorId = `${id}-error`;
+  const addressInput = useRef<HTMLInputElement>(null);
+  const [initialHref] = useState(() => {
+    const href: unknown = editor.getAttributes('link').href;
+    return typeof href === 'string' ? href : '';
+  });
+  const [needsText] = useState(
+    () => editor.state.selection.empty && !initialHref,
+  );
+  const [address, setAddress] = useState(initialHref);
+  const [text, setText] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  const label = initialHref ? '编辑链接' : '插入链接';
+
+  function close() {
+    onClose();
+    // Focus after the native modal has closed and restored its prior focus.
+    editor.commands.focus(undefined, { scrollIntoView: false });
+  }
+
+  return (
+    <Modal label={label} onClose={close} initialFocus={addressInput}>
+      <header className="modal-header">
+        <h2>{label}</h2>
+      </header>
+      <form
+        className="modal-body form-stack"
+        autoComplete="off"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          // The dialog is portalled from inside the workbench; don't submit any outer form.
+          event.stopPropagation();
+          const href = markdownLinkAddress(address.trim());
+          if (!href) {
+            setInvalid(true);
+            addressInput.current?.focus();
+            return;
+          }
+          const chain = editor.chain();
+          if (needsText) {
+            chain
+              .insertContent({
+                type: 'text',
+                text: text.trim() || href,
+                marks: [{ type: 'link', attrs: { href } }],
+              })
+              .unsetMark('link');
+          } else {
+            if (editor.state.selection.empty) chain.extendMarkRange('link');
+            chain.setLink({ href });
+          }
+          chain.run();
+          close();
+        }}
+      >
+        <label htmlFor={addressId}>
+          链接地址
+          <Input
+            id={addressId}
+            ref={addressInput}
+            autoComplete="off"
+            inputMode="url"
+            placeholder="https://example.com"
+            value={address}
+            aria-invalid={invalid || undefined}
+            aria-describedby={invalid ? errorId : undefined}
+            onChange={(event) => {
+              setAddress(event.target.value);
+              setInvalid(false);
+            }}
+          />
+        </label>
+        {invalid && (
+          <p id={errorId} className="inline-error" role="alert">
+            请输入有效的网址、邮件链接或文档锚点。
+          </p>
+        )}
+        {needsText && (
+          <label htmlFor={textId}>
+            显示文字 <span>（可选）</span>
+            <Input
+              id={textId}
+              autoComplete="off"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+            />
+          </label>
+        )}
+        <div className="form-actions">
+          {initialHref && (
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => {
+                editor.commands.unsetLink();
+                close();
+              }}
+            >
+              移除链接
+            </button>
+          )}
+          <button className="secondary-button" type="button" onClick={close}>
+            取消
+          </button>
+          <button className="primary-button" type="submit">
+            {initialHref ? '更新链接' : '插入链接'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

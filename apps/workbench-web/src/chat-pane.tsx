@@ -241,12 +241,16 @@ export function ChatPane({
           <MessageSquare size={15} aria-hidden="true" />
           <h2 title={chat?.title}>{chat?.title ?? 'AI 会话'}</h2>
           {attachedDoc && (
-            <IconButton
-              label={`打开关联文档：${attachedDoc.title}`}
+            <button
+              className="chat-context-link"
+              type="button"
+              aria-label={`打开关联文档：${attachedDoc.title}`}
+              data-tooltip={`会话默认参考：${attachedDoc.title}`}
               onClick={() => onJump(attachedDoc.id)}
             >
-              <FileText size={14} />
-            </IconButton>
+              <FileText size={12} aria-hidden="true" />
+              <span>{attachedDoc.title}</span>
+            </button>
           )}
         </div>
         <div className="icon-row">

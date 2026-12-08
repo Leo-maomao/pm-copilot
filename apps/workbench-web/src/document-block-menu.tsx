@@ -11,73 +11,12 @@ import {
   useState,
 } from 'react';
 import { IconButton } from './controls';
+import { blockMenuActions as blocks } from './document-format-actions';
 import { OptionPopup } from './select-menu';
 import './document-block-menu.css';
 
 const label = '添加内容块';
 const floatingKey = 'documentBlockMenu';
-const blocks: readonly {
-  value: string;
-  label: string;
-  insert: (editor: Editor) => boolean;
-}[] = [
-  {
-    value: 'heading1',
-    label: '一级标题',
-    insert: (editor) => editor.chain().focus().setHeading({ level: 1 }).run(),
-  },
-  {
-    value: 'heading2',
-    label: '二级标题',
-    insert: (editor) => editor.chain().focus().setHeading({ level: 2 }).run(),
-  },
-  {
-    value: 'heading3',
-    label: '三级标题',
-    insert: (editor) => editor.chain().focus().setHeading({ level: 3 }).run(),
-  },
-  {
-    value: 'bullets',
-    label: '项目符号列表',
-    insert: (editor) => editor.chain().focus().toggleBulletList().run(),
-  },
-  {
-    value: 'ordered',
-    label: '编号列表',
-    insert: (editor) => editor.chain().focus().toggleOrderedList().run(),
-  },
-  {
-    value: 'tasks',
-    label: '待办列表',
-    insert: (editor) => editor.chain().focus().toggleTaskList().run(),
-  },
-  {
-    value: 'quote',
-    label: '引用',
-    insert: (editor) => editor.chain().focus().setBlockquote().run(),
-  },
-  {
-    value: 'code',
-    label: '代码块',
-    insert: (editor) => editor.chain().focus().setCodeBlock().run(),
-  },
-  {
-    value: 'divider',
-    label: '分割线',
-    insert: (editor) => editor.chain().focus().setHorizontalRule().run(),
-  },
-  {
-    value: 'table',
-    label: '表格（2 × 2）',
-    insert: (editor) =>
-      editor
-        .chain()
-        .focus()
-        .insertTable({ rows: 2, cols: 2, withHeaderRow: true })
-        .run(),
-  },
-];
-
 function atEmptyParagraph(editor: Editor) {
   const { $anchor, empty } = editor.state.selection;
   return (
@@ -172,7 +111,8 @@ export function DocumentBlockMenu({ editor }: { editor: Editor }) {
 
   function choose(index: number) {
     dismiss();
-    if (atEmptyParagraph(editor)) blocks[index]?.insert(editor);
+    if (atEmptyParagraph(editor))
+      blocks[index]?.apply(editor.chain().focus()).run();
   }
 
   function keyDown(event: KeyboardEvent<HTMLButtonElement>) {

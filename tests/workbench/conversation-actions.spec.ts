@@ -136,7 +136,7 @@ test('从文档新建会话时，文档关联会随会话保存', async ({ page 
       item.url().endsWith('/api/projects/shop/conversations') &&
       item.request().method() === 'POST',
   );
-  await doc.getByRole('button', { name: '为此文档新建会话' }).click();
+  await doc.getByRole('button', { name: '讨论此文档' }).click();
   expect((await response).request().postDataJSON()).toEqual({
     documentId: 'refund',
   });
@@ -145,7 +145,18 @@ test('从文档新建会话时，文档关联会随会话保存', async ({ page 
   const linked = chat.getByRole('button', {
     name: '打开关联文档：订单退款 · 一期',
   });
-  await expect(linked).toBeVisible();
+  await expect(linked).toHaveText('订单退款 · 一期');
+  await page.getByRole('button', { name: '商业化方案 1' }).click();
+  await page
+    .getByRole('button', { name: '会员商业化方案', exact: true })
+    .click();
+  await expect(doc.getByRole('textbox', { name: '文档标题' })).toHaveValue(
+    '会员商业化方案',
+  );
+  await linked.click();
+  await expect(doc.getByRole('textbox', { name: '文档标题' })).toHaveValue(
+    '订单退款 · 一期',
+  );
   await page.reload();
   await expect(chat.getByRole('heading', { name: '新会话' })).toBeVisible();
   await expect(linked).toBeVisible();

@@ -3,22 +3,22 @@ import { Image } from '@tiptap/extension-image';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { TableKit } from '@tiptap/extension-table';
 import { Markdown as MarkdownExtension } from '@tiptap/markdown';
+import { isInTable } from '@tiptap/pm/tables';
 import {
   type Editor,
   EditorContent,
   type JSONContent,
   posToDOMRect,
   useEditor,
-  useEditorState,
 } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import { StarterKit } from '@tiptap/starter-kit';
 import DOMPurify from 'dompurify';
-import { Bold, Code, Italic, Strikethrough } from 'lucide-react';
 import { Lexer, walkTokens } from 'marked';
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
-import { IconButton } from './controls';
+import { createPortal } from 'react-dom';
 import { DocumentBlockMenu } from './document-block-menu';
+import { DocumentFormatting, InlineFormatButtons } from './document-formatting';
 import { Markdown, safeImage, safeLink } from './markdown';
 
 function protectsSource(body: string) {
@@ -95,6 +95,7 @@ export function DocumentBody({
   snapshot,
   onChange,
   validator,
+  toolbarHost,
 }: {
   body: string;
   title: string;
@@ -103,6 +104,7 @@ export function DocumentBody({
   snapshot?: RichBodyDraft | undefined;
   onChange: (body: RichBodyDraft | undefined) => void;
   validator: RefObject<(() => boolean) | undefined>;
+  toolbarHost?: HTMLElement | null | undefined;
 }) {
   // The pane keys by the draft's base revision, not by the live Markdown.
   const [source] = useState(() => ({
@@ -129,6 +131,7 @@ export function DocumentBody({
       locked={locked}
       onChange={onChange}
       validator={validator}
+      toolbarHost={toolbarHost}
     />
   );
 }
@@ -139,6 +142,7 @@ function RichDocumentBody({
   locked,
   onChange,
   validator,
+  toolbarHost,
 }: {
   source: {
     body: string;
@@ -149,6 +153,7 @@ function RichDocumentBody({
   locked: boolean;
   onChange: (body: RichBodyDraft | undefined) => void;
   validator: RefObject<(() => boolean) | undefined>;
+  toolbarHost?: HTMLElement | null | undefined;
 }) {
   const [extensions] = useState(() => documentExtensions(projectId));
   const original = useRef<
@@ -182,12 +187,13 @@ function RichDocumentBody({
         return true;
       },
       handleKeyDown: (view, event) => {
-        if (
-          event.key !== 'Escape' ||
-          event.isComposing ||
-          view.state.selection.empty
-        )
-          return false;
+        if (event.isComposing || event.keyCode === 229) return false;
+        // GFM table cells only support a single line. Enter never inserts a break.
+        if (event.key === 'Enter' && isInTable(view.state)) {
+          editor?.commands.goToNextCell();
+          return true;
+        }
+        if (event.key !== 'Escape' || view.state.selection.empty) return false;
         editor?.commands.setTextSelection(view.state.selection.to);
         return true;
       },
@@ -250,6 +256,8 @@ function RichDocumentBody({
       <EditorContent editor={editor} />
       {editor && !locked && (
         <>
+          {toolbarHost &&
+            createPortal(<DocumentFormatting editor={editor} />, toolbarHost)}
           <DocumentBlockMenu editor={editor} />
           <SelectionTools editor={editor} />
         </>
@@ -260,41 +268,6 @@ function RichDocumentBody({
 
 function SelectionTools({ editor }: { editor: Editor }) {
   const scrollTarget = editor.view.dom.closest<HTMLElement>('.document-scroll');
-  const { bold, italic, strike, code } = useEditorState({
-    editor,
-    selector: ({ editor }) => ({
-      bold: editor.isActive('bold'),
-      italic: editor.isActive('italic'),
-      strike: editor.isActive('strike'),
-      code: editor.isActive('code'),
-    }),
-  });
-  const tools = [
-    {
-      label: '加粗',
-      icon: Bold,
-      active: bold,
-      toggle: () => editor.chain().focus().toggleBold().run(),
-    },
-    {
-      label: '斜体',
-      icon: Italic,
-      active: italic,
-      toggle: () => editor.chain().focus().toggleItalic().run(),
-    },
-    {
-      label: '删除线',
-      icon: Strikethrough,
-      active: strike,
-      toggle: () => editor.chain().focus().toggleStrike().run(),
-    },
-    {
-      label: '行内代码',
-      icon: Code,
-      active: code,
-      toggle: () => editor.chain().focus().toggleCode().run(),
-    },
-  ];
   return (
     <BubbleMenu
       editor={editor}
@@ -328,17 +301,7 @@ function SelectionTools({ editor }: { editor: Editor }) {
         }
       }}
     >
-      {tools.map(({ label, icon: Icon, active, toggle }) => (
-        <IconButton
-          key={label}
-          label={label}
-          aria-pressed={active}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={toggle}
-        >
-          <Icon size={15} aria-hidden="true" />
-        </IconButton>
-      ))}
+      <InlineFormatButtons editor={editor} />
     </BubbleMenu>
   );
 }

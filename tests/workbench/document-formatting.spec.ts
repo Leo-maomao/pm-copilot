@@ -1,0 +1,108 @@
+import { expect, type Page, test } from '@playwright/test';
+
+async function openEditableDocument(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: '新建文档', exact: true }).click();
+  const doc = page.getByRole('region', { name: '文档', exact: true });
+  const body = doc.getByRole('textbox', { name: '正文', exact: true });
+  const title = doc.getByRole('textbox', { name: '文档标题', exact: true });
+  await expect(title).toHaveValue('未命名文档');
+  return {
+    doc,
+    body,
+    title,
+    tools: doc.getByRole('group', { name: '正文格式工具' }),
+    save: doc.getByRole('button', { name: '保存', exact: true }),
+  };
+}
+
+test('顶部工具能手动设置标题、加粗和链接，无需连接 AI', async ({ page }) => {
+  const { body, title, tools, save } = await openEditableDocument(page);
+  await title.fill('工具栏排版测试');
+  await expect(tools).toBeVisible();
+  await body.click({ position: { x: 5, y: 6 } });
+  await tools.getByRole('combobox', { name: '段落格式' }).click();
+  await page.getByRole('option', { name: '二级标题', exact: true }).click();
+  await expect(body).toBeFocused();
+  await page.keyboard.insertText('操作说明');
+  await expect(body.getByRole('heading', { level: 2 })).toHaveText('操作说明');
+
+  await body.press('Enter');
+  await tools.getByRole('button', { name: '加粗', exact: true }).click();
+  await expect(body).toBeFocused();
+  await page.keyboard.insertText('重点提示');
+  await expect(body.getByText('重点提示', { exact: true })).toHaveJSProperty(
+    'tagName',
+    'STRONG',
+  );
+
+  await body.press('Enter');
+  await page.keyboard.insertText('参考资料');
+  for (const _char of '参考资料') await body.press('Shift+ArrowLeft');
+  await tools.getByRole('button', { name: '链接', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '插入链接' });
+  const address = dialog.getByRole('textbox', { name: '链接地址' });
+  await address.fill('javascript:alert(1)');
+  await dialog.getByRole('button', { name: '插入链接' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await address.fill('https://example.test/guide)');
+  await dialog.getByRole('button', { name: '插入链接' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(body.getByRole('link', { name: '参考资料' })).toHaveAttribute(
+    'href',
+    'https://example.test/guide%29',
+  );
+
+  await save.click();
+  await expect(save).toBeHidden();
+  await page.reload();
+  await expect(title).toHaveValue('工具栏排版测试');
+  await expect(
+    body.getByRole('heading', { name: '操作说明', level: 2 }),
+  ).toBeVisible();
+  await expect(
+    body.locator('strong').filter({ hasText: '重点提示' }),
+  ).toBeVisible();
+  await expect(body.getByRole('link', { name: '参考资料' })).toHaveAttribute(
+    'href',
+    'https://example.test/guide%29',
+  );
+});
+
+test('插入表格后可编辑单元格、添加行列并保存', async ({ page }) => {
+  const { body, title, tools, save } = await openEditableDocument(page);
+  await title.fill('手动表格测试');
+  await body.click({ position: { x: 5, y: 6 } });
+  const insert = tools.getByRole('combobox', { name: '插入内容' });
+  await insert.focus();
+  await insert.press('Enter');
+  await page.getByRole('option', { name: /表格/ }).click();
+  await expect(body).toBeFocused();
+  const table = body.getByRole('table');
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await page.keyboard.insertText('条件');
+  await expect(table.getByRole('columnheader').first()).toHaveText('条件');
+  await body.press('Enter');
+  await page.keyboard.insertText('处理方式');
+  await expect(table.getByRole('columnheader').nth(1)).toHaveText('处理方式');
+  const tableTools = tools.getByRole('combobox', { name: '表格操作' });
+  await tableTools.click();
+  await page.getByRole('option', { name: '在下方插入行' }).click();
+  await expect(table.getByRole('row')).toHaveCount(3);
+  await tableTools.click();
+  await page.getByRole('option', { name: '在右侧插入列' }).click();
+  await expect(table.getByRole('columnheader')).toHaveCount(3);
+
+  await table.getByRole('cell').first().click();
+  await page.keyboard.insertText('已签收');
+  await save.click();
+  await expect(save).toBeHidden();
+  await page.reload();
+  await expect(title).toHaveValue('手动表格测试');
+  await expect(
+    table.getByRole('columnheader', { name: '处理方式' }),
+  ).toBeVisible();
+  await expect(table.getByRole('row')).toHaveCount(3);
+  await expect(table.getByRole('columnheader')).toHaveCount(3);
+  await expect(table.getByRole('cell', { name: '已签收' })).toBeVisible();
+});
