@@ -180,6 +180,40 @@ test('粘贴剪贴板图片会上传并插入到光标位置', async ({ page }) 
   );
 });
 
+test('通过浏览器真实剪贴板粘贴图片会上传并插入文档', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const { body } = await openEditableDocument(page);
+  await body.focus();
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2;
+    canvas.height = 2;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('无法创建测试图片');
+    context.fillStyle = '#5b8def';
+    context.fillRect(0, 0, 2, 2);
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(
+        (image) => (image ? resolve(image) : reject(new Error('无法生成图片'))),
+        'image/png',
+      ),
+    );
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        'image/png': blob,
+      }),
+    ]);
+  });
+  await page.keyboard.press('Meta+V');
+  await expect(body.getByRole('img', { name: 'image' })).toHaveAttribute(
+    'src',
+    /\/api\/assets\/shop\//,
+  );
+});
+
 test('粘贴 HTML 剪贴板中的内嵌图片会上传并插入文档', async ({ page }) => {
   const { body } = await openEditableDocument(page);
   await body.focus();
