@@ -13,7 +13,6 @@ import {
 import { IconButton } from './controls';
 import { blockMenuActions as blocks } from './document-format-actions';
 import { OptionPopup } from './select-menu';
-import { TableSizePicker } from './table-size-picker';
 import './document-block-menu.css';
 
 const label = '添加内容块';
@@ -34,7 +33,6 @@ export function DocumentBlockMenu({ editor }: { editor: Editor }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const [tableOpen, setTableOpen] = useState(false);
   const [active, setActive] = useState(0);
   const dismiss = useCallback(() => setOpen(false), []);
   const appendTo = useCallback(
@@ -113,10 +111,6 @@ export function DocumentBlockMenu({ editor }: { editor: Editor }) {
 
   function choose(index: number) {
     dismiss();
-    if (blocks[index]?.value === 'table') {
-      setTableOpen(true);
-      return;
-    }
     if (atEmptyParagraph(editor))
       blocks[index]?.apply(editor.chain().focus()).run();
   }
@@ -202,14 +196,6 @@ export function DocumentBlockMenu({ editor }: { editor: Editor }) {
           onChoose={choose}
           onDismiss={dismiss}
         />
-      )}
-      {tableOpen && (
-        <div className="table-size-anchor">
-          <TableSizePicker
-            editor={editor}
-            onClose={() => setTableOpen(false)}
-          />
-        </div>
       )}
     </FloatingMenu>
   );

@@ -73,11 +73,18 @@ test('插入表格后可编辑单元格、添加行列并保存', async ({ page 
   const { body, title, tools, save } = await openEditableDocument(page);
   await title.fill('手动表格测试');
   await body.click({ position: { x: 5, y: 6 } });
-  const insert = tools.getByRole('combobox', { name: '插入内容' });
-  await insert.focus();
-  await insert.press('Enter');
-  await page.getByRole('option', { name: /表格/ }).click();
-  await expect(page.getByRole('dialog', { name: '插入表格' })).toHaveCount(0);
+  const insertTable = tools.getByRole('button', { name: '插入表格' });
+  await expect(insertTable).toBeVisible();
+  await expect(tools.getByRole('combobox', { name: '插入内容' })).toHaveCount(
+    0,
+  );
+  await insertTable.hover();
+  const sizePicker = page.getByRole('group', { name: '选择表格大小' });
+  await expect(sizePicker).toBeVisible();
+  await expect(page.getByText('选择后立即插入，首行为表头')).toHaveCount(0);
+  await page.mouse.move(5, 5);
+  await expect(sizePicker).toBeHidden();
+  await insertTable.hover();
   await page.getByRole('button', { name: '3 列 × 3 行' }).hover();
   await page.getByRole('button', { name: '3 列 × 3 行' }).click();
   await expect(body).toBeFocused();
@@ -161,4 +168,26 @@ test('粘贴剪贴板图片会上传并插入到光标位置', async ({ page }) 
     'src',
     /\/api\/assets\/shop\//,
   );
+});
+
+test('可粘贴超过 4 MiB 的剪贴板图片', async ({ page }) => {
+  const { body } = await openEditableDocument(page);
+  await body.focus();
+  await page.evaluate(() => {
+    const bytes = new Uint8Array(5 * 1024 * 1024);
+    bytes.set([137, 80, 78, 71, 13, 10, 26, 10]);
+    const transfer = new DataTransfer();
+    transfer.items.add(
+      new File([bytes], 'large-paste.png', { type: 'image/png' }),
+    );
+    document.activeElement?.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true }),
+    );
+  });
+  await expect(body.getByRole('img', { name: 'large-paste' })).toHaveAttribute(
+    'src',
+    /\/api\/assets\/shop\//,
+    { timeout: 15000 },
+  );
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });

@@ -11,7 +11,6 @@ import {
   ImagePlus,
   Italic,
   Link2,
-  Plus,
   Strikethrough,
   Table2,
   Type,
@@ -19,11 +18,7 @@ import {
 import { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton, Modal } from './controls';
-import {
-  blockFormats,
-  insertBlocks,
-  paragraphAction,
-} from './document-format-actions';
+import { blockFormats, paragraphAction } from './document-format-actions';
 import { safeLink } from './markdown';
 import { SelectMenu } from './select-menu';
 import './document-formatting.css';
@@ -108,12 +103,15 @@ const tableActions = [
 export function DocumentFormatting({
   editor,
   projectId,
+  onNotice,
 }: {
   editor: Editor;
   projectId?: string | undefined;
+  onNotice: (message: string) => void;
 }) {
   const [linkOpen, setLinkOpen] = useState(false);
-  const [tableOpen, setTableOpen] = useState(false);
+  const [tableHovered, setTableHovered] = useState(false);
+  const [tableFocused, setTableFocused] = useState(false);
   const imageInput = useRef<HTMLInputElement>(null);
   const {
     selectedFormat,
@@ -168,10 +166,6 @@ export function DocumentFormatting({
             editor.commands.focus();
             return;
           }
-          if (value === 'table') {
-            setTableOpen(true);
-            return;
-          }
           paragraphFormats
             .find((action) => action.value === value)
             ?.apply(editor.chain().focus())
@@ -199,8 +193,8 @@ export function DocumentFormatting({
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (!file) return;
-          if (file.size > 4 * 1024 * 1024) {
-            window.alert('图片不能超过 4 MiB');
+          if (file.size > 6 * 1024 * 1024) {
+            onNotice('图片不能超过 6 MiB');
             return;
           }
           void (async () => {
@@ -215,8 +209,10 @@ export function DocumentFormatting({
                   alt: file.name.replace(/\.[^.]+$/, ''),
                 })
                 .run();
-            } catch {
-              window.alert('图片上传失败，请重试');
+            } catch (error) {
+              onNotice(
+                error instanceof Error ? error.message : '图片上传失败，请重试',
+              );
             }
           })();
         }}
@@ -244,23 +240,40 @@ export function DocumentFormatting({
           }}
         />
       ) : (
-        <SelectMenu
-          label="插入内容"
-          placeholder="插入"
-          value=""
-          options={insertBlocks}
-          icon={<Plus size={14} />}
-          onChange={(value) => {
-            if (value === 'table') {
-              setTableOpen(true);
-              return;
-            }
-            insertBlocks
-              .find((action) => action.value === value)
-              ?.apply(editor.chain().focus())
-              .run();
+        <fieldset
+          aria-label="表格插入"
+          className="table-size-anchor"
+          onMouseEnter={() => setTableHovered(true)}
+          onMouseLeave={() => setTableHovered(false)}
+          onFocusCapture={() => setTableFocused(true)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget))
+              setTableFocused(false);
           }}
-        />
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              setTableFocused(false);
+              setTableHovered(false);
+            }
+          }}
+        >
+          <IconButton
+            label="插入表格"
+            aria-expanded={tableFocused || tableHovered}
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            <Table2 size={15} aria-hidden="true" />
+          </IconButton>
+          {(tableFocused || tableHovered) && (
+            <TableSizePicker
+              editor={editor}
+              onClose={() => {
+                setTableFocused(false);
+                setTableHovered(false);
+              }}
+            />
+          )}
+        </fieldset>
       )}
       {linkOpen &&
         createPortal(
@@ -270,14 +283,6 @@ export function DocumentFormatting({
           />,
           document.body,
         )}
-      {tableOpen && (
-        <div className="table-size-anchor">
-          <TableSizePicker
-            editor={editor}
-            onClose={() => setTableOpen(false)}
-          />
-        </div>
-      )}
     </fieldset>
   );
 }

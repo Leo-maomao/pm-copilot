@@ -725,6 +725,7 @@ export function App() {
               onNewDocument={() => void createDocument()}
               onPublish={() => setDialog('publish')}
               onReviewComments={() => setDialog('comments')}
+              onNotice={setNotice}
               onRefresh={
                 connections.feishu && (doc?.source || doc?.publication)
                   ? async () => {

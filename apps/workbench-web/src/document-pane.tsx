@@ -70,6 +70,7 @@ interface DocumentPaneProps {
   onPublish: () => void;
   onReviewComments?: (() => void) | undefined;
   onRefresh?: (() => Promise<Doc | undefined>) | undefined;
+  onNotice: (message: string) => void;
   onSave: (draft: DocumentDraft) => Promise<void>;
 }
 
@@ -92,6 +93,7 @@ export function DocumentPane({
   onPublish,
   onReviewComments,
   onRefresh,
+  onNotice,
   onSave,
 }: DocumentPaneProps) {
   const reader = useRef<HTMLDivElement>(null);
@@ -444,6 +446,7 @@ export function DocumentPane({
                 title={base?.title ?? doc.title}
                 snapshot={richBody}
                 projectId={projectId}
+                onNotice={onNotice}
                 locked={Boolean(operation)}
                 onChange={(richBody) => updateDraft({ richBody })}
                 toolbarHost={toolbarHost}

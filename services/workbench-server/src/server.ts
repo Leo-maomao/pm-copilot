@@ -775,7 +775,7 @@ const server = createServer(async (req, res) => {
       const b = await params(req);
       const project = store.get(projectId);
       requireWrite(project);
-      const { data, kind } = imageUpload(b.image, 4 * 1024 * 1024);
+      const { data, kind } = imageUpload(b.image, 6 * 1024 * 1024);
       const extension = kind === 'jpeg' ? 'jpg' : kind;
       const filename = `${id()}.${extension}`;
       await store.asset(projectId, filename, data);

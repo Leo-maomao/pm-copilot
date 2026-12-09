@@ -3,6 +3,7 @@ import { Image } from '@tiptap/extension-image';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { TableKit } from '@tiptap/extension-table';
 import { Markdown as MarkdownExtension } from '@tiptap/markdown';
+import type { Transaction } from '@tiptap/pm/state';
 import { isInTable } from '@tiptap/pm/tables';
 import {
   type Editor,
@@ -97,6 +98,7 @@ export function DocumentBody({
   onChange,
   validator,
   toolbarHost,
+  onNotice,
 }: {
   body: string;
   title: string;
@@ -106,6 +108,7 @@ export function DocumentBody({
   onChange: (body: RichBodyDraft | undefined) => void;
   validator: RefObject<(() => boolean) | undefined>;
   toolbarHost?: HTMLElement | null | undefined;
+  onNotice: (message: string) => void;
 }) {
   // The pane keys by the draft's base revision, not by the live Markdown.
   const [source] = useState(() => ({
@@ -133,6 +136,7 @@ export function DocumentBody({
       onChange={onChange}
       validator={validator}
       toolbarHost={toolbarHost}
+      onNotice={onNotice}
     />
   );
 }
@@ -144,6 +148,7 @@ function RichDocumentBody({
   onChange,
   validator,
   toolbarHost,
+  onNotice,
 }: {
   source: {
     body: string;
@@ -155,6 +160,7 @@ function RichDocumentBody({
   onChange: (body: RichBodyDraft | undefined) => void;
   validator: RefObject<(() => boolean) | undefined>;
   toolbarHost?: HTMLElement | null | undefined;
+  onNotice: (message: string) => void;
 }) {
   const [extensions] = useState(() => documentExtensions(projectId));
   const original = useRef<
@@ -204,15 +210,33 @@ function RichDocumentBody({
           FORBID_ATTR: ['srcset', 'style'],
         }),
       handlePaste: (view, event) => {
-        const images = Array.from(event.clipboardData?.items ?? [])
+        const clipboard = event.clipboardData;
+        const images = Array.from(clipboard?.items ?? [])
           .filter(
             (item) => item.kind === 'file' && item.type.startsWith('image/'),
           )
           .map((item) => item.getAsFile())
           .filter((file): file is File => Boolean(file));
+        for (const file of Array.from(clipboard?.files ?? [])) {
+          if (
+            file.type.startsWith('image/') &&
+            !images.some(
+              (image) => image.name === file.name && image.size === file.size,
+            )
+          )
+            images.push(file);
+        }
         if (!images.length || !projectId) return false;
         event.preventDefault();
-        const position = view.state.selection.from;
+        let bookmark = view.state.selection.getBookmark();
+        const trackPosition = ({
+          transaction,
+        }: {
+          transaction: Transaction;
+        }) => {
+          bookmark = bookmark.map(transaction.mapping);
+        };
+        editor?.on('transaction', trackPosition);
         void Promise.all(
           images.map(async (file) => ({
             file,
@@ -229,15 +253,19 @@ function RichDocumentBody({
               return image ? [image] : [];
             });
             if (!imageNodes.length) return;
-            const safePosition = Math.min(
-              position,
-              view.state.doc.content.size,
-            );
+            const selection = bookmark.resolve(view.state.doc);
             view.dispatch(
-              view.state.tr.insert(safePosition, imageNodes).scrollIntoView(),
+              view.state.tr
+                .replaceWith(selection.from, selection.to, imageNodes)
+                .scrollIntoView(),
             );
           })
-          .catch(() => window.alert('图片粘贴失败，请重试'));
+          .catch((error: unknown) =>
+            onNotice(
+              error instanceof Error ? error.message : '图片粘贴失败，请重试',
+            ),
+          )
+          .finally(() => editor?.off('transaction', trackPosition));
         return true;
       },
     },
@@ -300,7 +328,11 @@ function RichDocumentBody({
         <>
           {toolbarHost &&
             createPortal(
-              <DocumentFormatting editor={editor} projectId={projectId} />,
+              <DocumentFormatting
+                editor={editor}
+                projectId={projectId}
+                onNotice={onNotice}
+              />,
               toolbarHost,
             )}
           <DocumentBlockMenu editor={editor} />

@@ -55,17 +55,19 @@ export const blockFormats: readonly FormatAction[] = [
   },
 ];
 
+export const blockMenuActions = [
+  ...blockFormats,
+  {
+    value: 'divider',
+    label: '分割线',
+    apply: (chain: ChainedCommands) => chain.setHorizontalRule(),
+  },
+];
+
 export const insertBlocks: readonly FormatAction[] = [
   {
     value: 'divider',
     label: '分割线',
     apply: (chain) => chain.setHorizontalRule(),
   },
-  {
-    value: 'table',
-    label: '表格',
-    apply: (chain) => chain,
-  },
 ];
-
-export const blockMenuActions = [...blockFormats, ...insertBlocks];

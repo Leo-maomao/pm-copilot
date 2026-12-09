@@ -101,7 +101,6 @@ export function TableSizePicker({
           }),
         )}
       </div>
-      <p className="muted">选择后立即插入，首行为表头</p>
     </fieldset>
   );
 }
