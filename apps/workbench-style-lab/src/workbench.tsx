@@ -319,7 +319,7 @@ export function Workbench({
               <span className="message-avatar">
                 {message.role === 'user' ? '林' : <Sparkles size={13} />}
               </span>
-              <div>
+              <div className="message-copy">
                 <strong>{message.role === 'user' ? '你' : '产品助手'}</strong>
                 <p>{message.text}</p>
               </div>
@@ -338,7 +338,7 @@ export function Workbench({
           value={input}
           onChange={setInput}
         />
-        <div>
+        <div className="composer-tools">
           <span>
             <FileText size={12} />
             <span>{current.title}</span>
@@ -503,50 +503,20 @@ export function Workbench({
     </section>
   );
 
-  const reviewWorkspace = (
+  const center = (
+    <Split direction="vertical" sizes={[66, 34]}>
+      {[documentPanel, chat]}
+    </Split>
+  );
+  const workspace = (
     <Split
       direction="horizontal"
-      sizes={[46, 26, 28]}
-      collapsed={[false, false, !prototypeVisible]}
+      sizes={[64, 36]}
+      collapsed={[false, !prototypeVisible]}
     >
-      {[documentPanel, chat, prototype]}
+      {[center, prototype]}
     </Split>
   );
-  const documentWorkspace = (
-    <Split direction="horizontal" sizes={[67, 33]}>
-      {[
-        documentPanel,
-        <Split
-          key="context"
-          direction="vertical"
-          sizes={[54, 46]}
-          collapsed={[false, !prototypeVisible]}
-        >
-          {[chat, prototype]}
-        </Split>,
-      ]}
-    </Split>
-  );
-  const dockWorkspace = (
-    <Split direction="vertical" sizes={[55, 45]}>
-      {[
-        documentPanel,
-        <Split
-          key="bottom-workspace"
-          direction="horizontal"
-          sizes={[58, 42]}
-          collapsed={[false, !prototypeVisible]}
-        >
-          {[chat, prototype]}
-        </Split>,
-      ]}
-    </Split>
-  );
-  const workspaces = {
-    review: reviewWorkspace,
-    document: documentWorkspace,
-    dock: dockWorkspace,
-  };
 
   return (
     <main
@@ -596,13 +566,13 @@ export function Workbench({
           </Action>
         </div>
       </header>
-      <div className="workbench-body" key={variant}>
+      <div className="workbench-body">
         <Split
           direction="horizontal"
-          sizes={[16, 84]}
+          sizes={[18, 82]}
           collapsed={[!sidebarVisible, false]}
         >
-          {[sidebar, workspaces[variant]]}
+          {[sidebar, workspace]}
         </Split>
       </div>
       <footer className="workbench-status">
@@ -650,7 +620,7 @@ export function Workbench({
           <p>{choice.detail}</p>
           <h3>共用操作</h3>
           <p>{choice.coverage}</p>
-          <h3>布局取舍</h3>
+          <h3>视觉特点</h3>
           <p>{choice.cost}</p>
           <h3>建议体验</h3>
           <p>
@@ -658,7 +628,7 @@ export function Workbench({
           </p>
           <p>保存、会话和订单状态仅保存在当前页面内存，刷新后恢复初始值。</p>
           <a href={choice.source} target="_blank" rel="noreferrer">
-            查看布局参考 ↗
+            查看设计参考 ↗
           </a>
           <div className="dialog-footer">
             <Action tone="primary" onClick={() => setGuideOpen(false)}>

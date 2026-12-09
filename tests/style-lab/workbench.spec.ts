@@ -1,9 +1,9 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const variants = [
-  { id: 'review', name: '并行评审' },
-  { id: 'document', name: '文档主线' },
-  { id: 'dock', name: '上下分区' },
+  { id: 'editorial', name: '文档纸面' },
+  { id: 'console', name: '深林工作台' },
+  { id: 'studio', name: '蓝图界面' },
 ] as const;
 
 function editor(page: Page) {
@@ -305,7 +305,7 @@ for (const variant of variants) {
     const original = await readStyles();
     for (const next of variants.filter((item) => item.id !== variant.id)) {
       await page
-        .getByRole('navigation', { name: '风格方案' })
+        .getByRole('navigation', { name: 'UI 方案' })
         .getByRole('button', { name: new RegExp(`^${next.name}`) })
         .click();
       await expect(page.locator(`.variant-${next.id}`)).toBeVisible();
@@ -313,7 +313,7 @@ for (const variant of variants) {
       await expect(page).toHaveURL(new RegExp(`style=${next.id}`));
     }
     await page
-      .getByRole('navigation', { name: '风格方案' })
+      .getByRole('navigation', { name: 'UI 方案' })
       .getByRole('button', { name: new RegExp(`^${variant.name}`) })
       .click();
     await expect(page.locator(`.variant-${variant.id}`)).toBeVisible();
@@ -323,61 +323,83 @@ for (const variant of variants) {
   });
 }
 
-test('三种布局方案使用同一内容并呈现不同面板关系', async ({ page }) => {
+test('三种 UI 方案共享工作区结构并呈现不同视觉系统', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  const layouts = new Map<
+  const presentations = new Map<
     (typeof variants)[number]['id'],
-    Record<
-      'document' | 'conversation' | 'prototype',
-      { x: number; y: number; width: number; height: number }
-    >
+    {
+      panels: Record<
+        'document' | 'conversation' | 'prototype',
+        { x: number; y: number; width: number; height: number }
+      >;
+      background: string;
+      accent: string;
+      headingFont: string;
+    }
   >();
 
   for (const variant of variants) {
     await page.goto(`/?style=${variant.id}`);
     await initialScene(page);
     await expect(
-      page.getByRole('navigation', { name: '布局方案' }),
+      page.getByRole('navigation', { name: 'UI 方案' }),
     ).toContainText(variant.name);
 
-    const panelBoxes = await page.evaluate(() => {
+    const presentation = await page.evaluate(() => {
       const bounds = (selector: string) => {
         const element = document.querySelector(selector);
         if (!element) throw new Error(`Missing panel: ${selector}`);
         const { x, y, width, height } = element.getBoundingClientRect();
         return { x, y, width, height };
       };
+      const root = document.querySelector('.workbench');
+      const heading = document.querySelector('.document-panel .tiptap h1');
+      if (!root || !heading) throw new Error('Missing style measurement');
+      const styles = getComputedStyle(root);
       return {
-        document: bounds('.document-panel'),
-        conversation: bounds('.conversation-panel'),
-        prototype: bounds('.prototype-panel'),
+        panels: {
+          document: bounds('.document-panel'),
+          conversation: bounds('.conversation-panel'),
+          prototype: bounds('.prototype-panel'),
+        },
+        background: styles.backgroundColor,
+        accent: styles.getPropertyValue('--accent').trim(),
+        headingFont: getComputedStyle(heading).fontFamily,
       };
     });
-    layouts.set(variant.id, panelBoxes);
+    presentations.set(variant.id, presentation);
   }
 
-  const review = layouts.get('review');
-  const document = layouts.get('document');
-  const dock = layouts.get('dock');
-  expect(review).toBeDefined();
-  expect(document).toBeDefined();
-  expect(dock).toBeDefined();
-  if (!review || !document || !dock) throw new Error('Missing layout geometry');
+  const editorial = presentations.get('editorial');
+  const console = presentations.get('console');
+  const studio = presentations.get('studio');
+  expect(editorial).toBeDefined();
+  expect(console).toBeDefined();
+  expect(studio).toBeDefined();
+  if (!editorial || !console || !studio)
+    throw new Error('Missing UI presentation');
 
-  expect(review.document.x).toBeLessThan(review.conversation.x);
-  expect(review.conversation.x).toBeLessThan(review.prototype.x);
-  expect(Math.abs(review.document.y - review.conversation.y)).toBeLessThan(2);
-  expect(Math.abs(review.conversation.y - review.prototype.y)).toBeLessThan(2);
-
-  expect(document.document.width).toBeGreaterThan(document.conversation.width);
-  expect(document.conversation.x).toBeCloseTo(document.prototype.x, 0);
-  expect(document.prototype.y).toBeGreaterThan(document.conversation.y);
-  expect(document.conversation.width).toBeCloseTo(document.prototype.width, 0);
-
-  expect(dock.document.y).toBeLessThan(dock.conversation.y);
-  expect(dock.document.y).toBeLessThan(dock.prototype.y);
-  expect(dock.conversation.x).toBeLessThan(dock.prototype.x);
-  expect(Math.abs(dock.conversation.y - dock.prototype.y)).toBeLessThan(2);
+  for (const variant of [console, studio]) {
+    for (const panel of ['document', 'conversation', 'prototype'] as const) {
+      expect(variant.panels[panel].x).toBeCloseTo(editorial.panels[panel].x, 0);
+      expect(variant.panels[panel].y).toBeCloseTo(editorial.panels[panel].y, 0);
+      expect(variant.panels[panel].width).toBeCloseTo(
+        editorial.panels[panel].width,
+        0,
+      );
+      expect(variant.panels[panel].height).toBeCloseTo(
+        editorial.panels[panel].height,
+        0,
+      );
+    }
+  }
+  expect(
+    new Set([editorial.background, console.background, studio.background]).size,
+  ).toBe(3);
+  expect(new Set([editorial.accent, console.accent, studio.accent]).size).toBe(
+    3,
+  );
+  expect(editorial.headingFont).not.toBe(console.headingFont);
   expect(errors).toEqual([]);
 });

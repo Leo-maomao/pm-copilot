@@ -55,4 +55,4 @@ export interface UiKit {
   }>;
 }
 
-export type VariantId = 'review' | 'document' | 'dock';
+export type VariantId = 'editorial' | 'console' | 'studio';

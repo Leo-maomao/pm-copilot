@@ -3,12 +3,13 @@ import { createRoot } from 'react-dom/client';
 import { variants } from './scene';
 import type { VariantId } from './ui';
 import './styles.css';
+import './editorial.css';
 
 const Demo = lazy(() => import('./variants/mantine'));
 
 function initialVariant(): VariantId {
   const value = new URLSearchParams(window.location.search).get('style');
-  return value === 'document' || value === 'dock' ? value : 'review';
+  return value === 'console' || value === 'studio' ? value : 'editorial';
 }
 
 function StyleLab() {
@@ -29,10 +30,10 @@ function StyleLab() {
       </a>
       <header className="comparison-bar">
         <div className="comparison-title">
-          <strong>工作台布局评审</strong>
-          <span>布局方案 · 订单结算体验优化</span>
+          <strong>工作台 UI 方向</strong>
+          <span>同一工作区 · 订单结算体验优化</span>
         </div>
-        <nav aria-label="布局方案">
+        <nav aria-label="UI 方案">
           {(Object.keys(variants) as VariantId[]).map((id) => (
             <button
               type="button"

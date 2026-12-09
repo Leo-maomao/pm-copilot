@@ -28,5 +28,5 @@
 - Use `plugin-creator` to create or update Codex plugin packages.
 - Use `frontend-design` for management-page design and `vercel-react-best-practices` for React implementation. Preserve the existing product layout and visual language unless a redesign is requested.
 - Use `web-design-guidelines` when reviewing interface quality and accessibility.
-- Use `ego-browser` for interactive browser inspection, screenshots and visual verification, following its current skill guide and reusing the current Ego space. Do not use Playwright for browser inspection or regression testing.
+- Use `ego-browser` for interactive browser inspection, screenshots and visual verification, following its current skill guide and reusing the current Ego space. Do not run Playwright. Existing Playwright tests and configuration remain in the repository but are not a required verification path.
 - Consult `openai-docs` before changing Codex-specific integration behavior.

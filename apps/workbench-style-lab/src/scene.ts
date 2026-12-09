@@ -35,28 +35,34 @@ export const projects = [
 ];
 
 export const variants = {
-  review: {
-    name: '并行评审',
-    direction: '三栏并排',
-    detail: '资料导航固定在左侧，文档、会话、原型在同一工作区并排展开。',
-    coverage: '共享同一套现有控件、会话状态、编辑动作与原型交互。',
-    cost: '并排关系便于同时核对内容，但三个主面板都需要足够宽度。',
-    source: 'https://linear.app/',
-  },
-  document: {
-    name: '文档主线',
-    direction: '编辑区优先',
-    detail: '文档占据主区域，会话与原型收纳在右侧上下文栏，可单独调整。',
-    coverage: '资料、编辑器、会话和原型继续使用共享业务组件与真实操作。',
-    cost: '长文阅读空间更稳定，右侧上下文需要在较窄区域内保持可用。',
+  editorial: {
+    name: '文档纸面',
+    direction: '纸面编辑',
+    detail:
+      '参考长文编辑器的阅读表面：正文落在独立纸面上，导航与工具退到安静的外围。',
+    coverage:
+      '共享文档、会话与原型交互；重点改变正文容器、编辑工具和内容层次。',
+    cost: '文档更适合连续阅读与精修，侧栏和会话的视觉权重更低。',
     source: 'https://www.notion.so/product',
   },
-  dock: {
-    name: '上下分区',
-    direction: '上下工作区',
-    detail: '文档保持完整上层画布，会话与原型并排停靠在下方工作区。',
-    coverage: '复用已有可拖动面板与各区交互，不复制独立的业务控件。',
-    cost: '适合同时查看会话和原型，正文与下方工具区共享垂直空间。',
-    source: 'https://code.visualstudio.com/docs/getstarted/userinterface',
+  console: {
+    name: '深林工作台',
+    direction: '低对比内容工作区',
+    detail:
+      '参考 DSH Everforest Soft 的低饱和语义色，把变化留给选中、保存和异常等真实状态。',
+    coverage:
+      '共享文档、会话与原型交互；状态、编辑器与会话使用一致的暗色表面层级。',
+    cost: '长时间并行处理更安静，重要动作和状态仍需保持清晰对比。',
+    source: 'https://github.com/deepseek-ai/deepseek-harness',
+  },
+  studio: {
+    name: '蓝图界面',
+    direction: '结构与状态精确呈现',
+    detail:
+      '参考 DSH EVA-00 技术图纸的精确边界与蓝色选中轨道，突出文档结构、定位和状态。',
+    coverage:
+      '共享文档、会话与原型交互；导航轨道、元数据栏、表格和状态控件表达工作结构。',
+    cost: '定位与扫描效率更高，界面强调来自信息关系而不是装饰色块。',
+    source: 'https://github.com/deepseek-ai/deepseek-harness',
   },
 };

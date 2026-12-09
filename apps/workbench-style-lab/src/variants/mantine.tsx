@@ -288,7 +288,10 @@ function MantineEditor({ content, onChange }: ComponentProps<UiKit['Editor']>) {
 
 export function MantineDemo({ variant }: { variant: VariantId }) {
   return (
-    <MantineProvider theme={theme} forceColorScheme="light">
+    <MantineProvider
+      theme={theme}
+      forceColorScheme={variant === 'console' ? 'dark' : 'light'}
+    >
       <Workbench kit={kit} variant={variant} />
     </MantineProvider>
   );
