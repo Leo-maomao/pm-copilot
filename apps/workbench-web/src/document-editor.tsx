@@ -21,7 +21,13 @@ import { StarterKit } from '@tiptap/starter-kit';
 import DOMPurify from 'dompurify';
 import { Trash2 } from 'lucide-react';
 import { Lexer, walkTokens } from 'marked';
-import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton } from './controls';
 import { DocumentBlockMenu } from './document-block-menu';
@@ -148,6 +154,7 @@ function clipboardImages(clipboard: DataTransfer | null): File[] {
 }
 
 export function DocumentBody({
+  revision,
   body,
   title,
   projectId,
@@ -158,6 +165,7 @@ export function DocumentBody({
   toolbarHost,
   onNotice,
 }: {
+  revision: string;
   body: string;
   title: string;
   projectId?: string | undefined;
@@ -170,11 +178,13 @@ export function DocumentBody({
 }) {
   // The pane keys by the draft's base revision, not by the live Markdown.
   const [source] = useState(() => ({
+    revision,
     body,
     heading: mirroredDocumentHeading(body, title),
     protected: protectsSource(body),
     snapshot,
   }));
+  const displayedBody = source.revision === revision ? source.body : body;
 
   if (source.protected)
     return (
@@ -182,13 +192,20 @@ export function DocumentBody({
         <p className="doc-protected-note" role="note">
           正文暂不可编辑：包含此编辑器无法无损保存的内容。原文不会被改写。
         </p>
-        <Markdown text={body} documentTitle={title} projectId={projectId} />
+        <Markdown
+          text={displayedBody}
+          documentTitle={title}
+          projectId={projectId}
+        />
       </div>
     );
 
   return (
     <RichDocumentBody
       source={source}
+      revision={revision}
+      body={body}
+      title={title}
       projectId={projectId}
       locked={locked}
       onChange={onChange}
@@ -201,6 +218,9 @@ export function DocumentBody({
 
 function RichDocumentBody({
   source,
+  revision,
+  body,
+  title,
   projectId,
   locked,
   onChange,
@@ -209,10 +229,14 @@ function RichDocumentBody({
   onNotice,
 }: {
   source: {
+    revision: string;
     body: string;
     heading: string;
     snapshot?: RichBodyDraft | undefined;
   };
+  revision: string;
+  body: string;
+  title: string;
   projectId?: string | undefined;
   locked: boolean;
   onChange: (body: RichBodyDraft | undefined) => void;
@@ -221,6 +245,7 @@ function RichDocumentBody({
   onNotice: (message: string) => void;
 }) {
   const [extensions] = useState(() => documentExtensions(projectId));
+  const [baseRevision, setBaseRevision] = useState(source.revision);
   const original = useRef<
     ReturnType<Editor['schema']['nodeFromJSON']> | undefined
   >(undefined);
@@ -366,6 +391,18 @@ function RichDocumentBody({
     },
   });
 
+  useEffect(() => {
+    if (!editor || baseRevision === revision) return;
+    const heading = mirroredDocumentHeading(body, title);
+    const content = editor.markdown?.parse(body.slice(heading.length));
+    if (!content) return;
+    const parsed = editor.schema.nodeFromJSON(content);
+    if (!parsed.eq(editor.state.doc))
+      editor.commands.setContent(content, { emitUpdate: false });
+    original.current = parsed;
+    setBaseRevision(revision);
+  }, [baseRevision, body, editor, revision, title]);
+
   useLayoutEffect(() => {
     editor?.setEditable(!locked, false);
   }, [editor, locked]);
@@ -475,6 +512,7 @@ function SelectionTools({ editor }: { editor: Editor }) {
       shouldShow={({ state }) => {
         const { selection } = state;
         return (
+          editor.view.hasFocus() &&
           selection instanceof TextSelection &&
           !selection.empty &&
           selection.$from.parent.inlineContent

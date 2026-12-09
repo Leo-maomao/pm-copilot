@@ -300,6 +300,15 @@ async function requireRealDirectory(path: string) {
   if (!(await lstat(path)).isDirectory()) throw new Error('工作台目录路径无效');
 }
 
+async function requireRealDirectoryIfPresent(path: string) {
+  try {
+    const info = await lstat(path);
+    if (!info.isDirectory()) throw new Error('工作台目录路径无效');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
+
 export class Store {
   readonly dataRoot: string;
   readonly deviceFile: string;
@@ -425,6 +434,7 @@ export class Store {
   private async prepare(write: PendingWrite): Promise<() => Promise<void>> {
     if (!('operation' in write)) {
       safeMetadata(envelope(write), ident(write.id));
+      await this.checkProjectDirectories(write.id);
       return () => this.writeProject(write);
     }
     if (write.operation === 'delete-project') {
@@ -456,9 +466,22 @@ export class Store {
         ? [...this.projects, p]
         : this.projects.map((x, k) => (k === i ? p : x));
   }
+  private async checkProjectDirectories(projectId: string) {
+    const projects = join(this.dataRoot, 'projects');
+    const project = join(projects, ident(projectId));
+    await requireRealDirectoryIfPresent(this.dataRoot);
+    await requireRealDirectoryIfPresent(projects);
+    await requireRealDirectoryIfPresent(project);
+    await requireRealDirectoryIfPresent(join(project, 'docs'));
+  }
   private async writeProject(p: Project) {
     const dir = join(this.dataRoot, 'projects', ident(p.id));
+    await this.checkProjectDirectories(p.id);
     await mkdir(join(dir, 'docs'), { recursive: true, mode: 0o700 });
+    await requireRealDirectory(this.dataRoot);
+    await requireRealDirectory(join(this.dataRoot, 'projects'));
+    await requireRealDirectory(dir);
+    await requireRealDirectory(join(dir, 'docs'));
     for (const doc of p.documents) {
       const path = join(dir, 'docs', `${ident(doc.id)}.md`);
       if (!(await exists(path)) || (await readFile(path, 'utf8')) !== doc.body)
@@ -480,12 +503,17 @@ export class Store {
     if (!safeAsset(name) || basename(name) !== name)
       throw new Error('附件路径无效');
     const dir = join(this.dataRoot, 'projects', ident(projectId), 'assets');
+    await this.checkProjectDirectories(projectId);
+    await requireRealDirectory(join(this.dataRoot, 'projects'));
+    await requireRealDirectory(join(this.dataRoot, 'projects', projectId));
     const path = join(dir, name);
     if (bytes) {
       await mkdir(dir, { recursive: true, mode: 0o700 });
+      await requireRealDirectory(dir);
       await atomic(path, bytes);
       return bytes;
     }
+    await requireRealDirectory(dir);
     return readFile(path);
   }
 }

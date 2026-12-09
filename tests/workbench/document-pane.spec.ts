@@ -8,8 +8,8 @@ function documentPane(page: Page) {
     header,
     title: doc.getByRole('textbox', { name: '文档标题', exact: true }),
     editor: doc.getByRole('textbox', { name: '正文', exact: true }),
-    publish: header.getByRole('button', { name: '发布预览' }),
-    saveState: doc.getByRole('status'),
+    publish: header.locator('.doc-publish-button'),
+    publishDialog: page.getByRole('dialog', { name: '发布到飞书' }),
   };
 }
 
@@ -77,7 +77,13 @@ async function appendParagraph(editor: Locator, value: string) {
 test('文档编辑后自动保存，切换文档再返回内容仍保留', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 760 });
   await page.goto('/');
-  const { header, title, editor, publish, saveState } = documentPane(page);
+  const initialWorkspace = await page.request
+    .get('/api/workspace')
+    .then((r) => r.json());
+  const initialConversationCount = initialWorkspace.projects.find(
+    (item: { id: string }) => item.id === 'shop',
+  ).conversations.length;
+  const { header, title, editor, publish, publishDialog } = documentPane(page);
   await expect(publish).toBeVisible();
   await expect(
     header.getByRole('button', { name: /^(编辑|更多文档操作)$/ }),
@@ -97,7 +103,7 @@ test('文档编辑后自动保存，切换文档再返回内容仍保留', async
     editor.getByRole('heading', { name: '订单退款 · 一期', exact: true }),
   ).toHaveCount(0);
   await expect(editor.locator('ol').first()).toBeVisible();
-  await expect(saveState).toHaveCount(0);
+  await expect(header.getByRole('status')).toHaveCount(0);
 
   await expect(header.locator('.doc-breadcrumb-path')).toHaveText(
     '文档/需求文档',
@@ -107,8 +113,25 @@ test('文档编辑后自动保存，切换文档再返回内容仍保留', async
   const editedText = '一段未保存的正文';
   await appendParagraph(editor, editedText);
   await expect(editor.getByText(editedText, { exact: true })).toBeVisible();
-  await expect(publish).toBeHidden();
-  await expect(publish).toBeVisible({ timeout: 5000 });
+  await expect(publish).toHaveText('保存中…');
+  await expect(publish).toHaveText('发布预览', { timeout: 5000 });
+  await publish.click();
+  await expect(publishDialog.locator('.publication-save-state')).toContainText(
+    '已自动保存',
+    { timeout: 5000 },
+  );
+  await expect(
+    publishDialog.getByRole('region', { name: '正文发布预览' }),
+  ).toContainText(editedText);
+  await publishDialog.getByText('关闭', { exact: true }).click();
+  await expect(publish).toBeVisible();
+  const savedWorkspace = await page.request
+    .get('/api/workspace')
+    .then((r) => r.json());
+  expect(
+    savedWorkspace.projects.find((item: { id: string }) => item.id === 'shop')
+      .conversations,
+  ).toHaveLength(initialConversationCount);
 
   await openBusinessDoc(page);
   await expect(editor.getByText(editedText)).toHaveCount(0);
@@ -123,9 +146,9 @@ test('文档编辑后自动保存，切换文档再返回内容仍保留', async
   await expect(editor).toBeEditable();
 });
 
-test('保存失败时保留草稿，重试成功后恢复发布入口', async ({ page }) => {
+test('保存失败时在发布预览显示错误，重试成功后预览草稿', async ({ page }) => {
   await page.goto('/');
-  const { doc, editor, publish } = documentPane(page);
+  const { editor, publish, publishDialog } = documentPane(page);
   await openBusinessDoc(page);
   const path = '**/api/projects/shop/documents/shop-business';
   const workspace = async () =>
@@ -139,12 +162,16 @@ test('保存失败时保留草稿，重试成功后恢复发布入口', async ({
 
   const editedText = '保存后的补充文字。';
   await appendParagraph(editor, editedText);
-  await expect(doc.getByRole('alert')).toHaveText('保存失败，请重试。');
+  await expect(publish).toHaveText('保存失败 · 重试', { timeout: 5000 });
   await expect(editor.getByText(editedText, { exact: true })).toBeVisible();
-  await expect(publish).toBeHidden();
-
   await page.unroute(path);
-  await editor.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s');
+  await publish.click();
+  await expect(publish).toHaveText('发布预览', { timeout: 5000 });
+  await publish.click();
+  await expect(
+    publishDialog.getByRole('region', { name: '正文发布预览' }),
+  ).toContainText(editedText);
+  await publishDialog.getByText('关闭', { exact: true }).click();
   await expect(publish).toBeVisible();
   await page.reload();
   await expect(editor.getByText(editedText, { exact: true })).toBeVisible();
@@ -162,6 +189,75 @@ test('保存失败时保留草稿，重试成功后恢复发布入口', async ({
     },
   );
   expect(restored.ok()).toBe(true);
+});
+
+test('保存期间继续输入时焦点与选区保持，后续保存基于新版本且不丢字', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openBusinessDoc(page);
+  const { editor, publish } = documentPane(page);
+  let releaseFirstSave: (() => void) | undefined;
+  const firstSaveGate = new Promise<void>((resolve) => {
+    releaseFirstSave = resolve;
+  });
+  const firstSaveStarted = page.waitForRequest(
+    (request) =>
+      request.method() === 'PUT' &&
+      request.url().endsWith('/documents/shop-business'),
+  );
+  let firstSavePayload: { body: string; revision: string } | undefined;
+  await page.route(
+    '**/api/projects/shop/documents/shop-business',
+    async (route) => {
+      if (route.request().method() !== 'PUT') return route.continue();
+      firstSavePayload = route.request().postDataJSON();
+      const response = await route.fetch();
+      await firstSaveGate;
+      await route.fulfill({ response });
+    },
+  );
+
+  const firstEdit = '保存请求期间先输入';
+  await appendParagraph(editor, firstEdit);
+  await firstSaveStarted;
+  await expect(publish).toHaveText('保存中…');
+  await expect(publish).toBeDisabled();
+  const selectionBefore = await editor.evaluate(() => {
+    const selection = window.getSelection();
+    return selection?.anchorOffset ?? -1;
+  });
+  const secondEdit = '随后继续输入';
+  await page.keyboard.insertText(secondEdit);
+  await expect(
+    editor.getByText(`${firstEdit}${secondEdit}`, { exact: true }),
+  ).toBeVisible();
+  await expect(editor).toBeFocused();
+  expect(
+    await editor.evaluate(() => window.getSelection()?.anchorOffset ?? -1),
+  ).toBeGreaterThanOrEqual(selectionBefore);
+  releaseFirstSave?.();
+
+  await expect
+    .poll(async () => {
+      const body = firstSavePayload?.body ?? '';
+      return body.includes(firstEdit) && !body.includes(secondEdit);
+    })
+    .toBe(true);
+  const secondSave = page.waitForRequest(
+    (request) =>
+      request.method() === 'PUT' &&
+      request.url().endsWith('/documents/shop-business') &&
+      request.postDataJSON().body.includes(secondEdit),
+  );
+  const request = await secondSave;
+  const payload = request.postDataJSON() as { body: string; revision: string };
+  expect(payload.body).toContain(firstEdit);
+  expect(payload.body).toContain(secondEdit);
+  expect(payload.revision).not.toBe(firstSavePayload?.revision);
+  await expect(
+    editor.getByText(`${firstEdit}${secondEdit}`, { exact: true }),
+  ).toBeVisible();
 });
 
 test('在排版中设置文字加粗，保存时保留原有文档结构和图片地址', async ({
@@ -272,9 +368,16 @@ test('新建文档直接打开，标题、文档分类面包屑和正文保存�
   await expect(title).toHaveValue('未命名文档');
   await expect(title).toHaveAttribute('autocomplete', 'off');
   await expect(title).toBeFocused();
+  const saveRequest = page.waitForRequest(
+    (request) =>
+      request.method() === 'PUT' &&
+      request.url().includes('/api/projects/') &&
+      request.url().includes('/documents/'),
+  );
   await title.fill('新的商业化方案');
   await editor.focus();
   await page.keyboard.insertText('方案正文');
+  await saveRequest;
   await expect(doc.getByRole('button', { name: '发布预览' })).toBeVisible({
     timeout: 5000,
   });

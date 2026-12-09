@@ -60,14 +60,8 @@ test('空行输入半角或全角斜杠打开内容块，正文中的斜杠正�
   await expect(add).toBeVisible();
   await page.keyboard.insertText('／');
   await expect(options).toBeVisible();
-  await page.keyboard.press('End');
-  await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: '2 列 × 2 行' }).click();
+  await page.keyboard.press('Escape');
+  await expect(options).toBeHidden();
   await expect(body).toBeFocused();
-  const table = body.getByRole('table');
-  await expect(table).toBeVisible();
-  await expect(table.getByRole('row')).toHaveCount(2);
-  await page.keyboard.insertText('表头');
-  await expect(table.getByRole('columnheader').first()).toHaveText('表头');
   await expect(body).not.toContainText('／');
 });

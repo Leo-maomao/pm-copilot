@@ -1,9 +1,9 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const variants = [
-  { id: 'mantine', name: 'Mantine' },
-  { id: 'antd', name: 'Ant Design' },
-  { id: 'radix', name: 'Radix Themes' },
+  { id: 'review', name: '并行评审' },
+  { id: 'document', name: '文档主线' },
+  { id: 'dock', name: '上下分区' },
 ] as const;
 
 function editor(page: Page) {
@@ -83,17 +83,9 @@ for (const variant of variants) {
     ).toBeDisabled();
 
     const expectProgress = async (value: string) => {
-      if (variant.id === 'mantine') {
-        await expect(
-          page.getByRole('combobox', { name: '文档进展', exact: true }),
-        ).toHaveValue(value);
-      } else {
-        await expect(
-          page
-            .getByRole('region', { name: '文档编辑区' })
-            .locator('.document-meta'),
-        ).toContainText(value);
-      }
+      await expect(
+        page.getByRole('combobox', { name: '文档进展', exact: true }),
+      ).toHaveValue(value);
     };
     await selectChoice(page, '文档进展', '已确认');
     await expectProgress('已确认');
@@ -150,6 +142,9 @@ for (const variant of variants) {
       .click();
     await expect(page.getByRole('region', { name: '会话区' })).toContainText(
       '请补充优惠失效后的处理。',
+    );
+    await expect(page.getByRole('region', { name: '会话区' })).toContainText(
+      '优惠失效时保留收货地址与订单备注，在优惠位置说明原因，并提供重新选择入口。',
     );
     await expect(page.getByRole('region', { name: '会话区' })).toContainText(
       '真实 AI 尚未接入',
@@ -327,3 +322,62 @@ for (const variant of variants) {
     expect(errors).toEqual([]);
   });
 }
+
+test('三种布局方案使用同一内容并呈现不同面板关系', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const layouts = new Map<
+    (typeof variants)[number]['id'],
+    Record<
+      'document' | 'conversation' | 'prototype',
+      { x: number; y: number; width: number; height: number }
+    >
+  >();
+
+  for (const variant of variants) {
+    await page.goto(`/?style=${variant.id}`);
+    await initialScene(page);
+    await expect(
+      page.getByRole('navigation', { name: '布局方案' }),
+    ).toContainText(variant.name);
+
+    const panelBoxes = await page.evaluate(() => {
+      const bounds = (selector: string) => {
+        const element = document.querySelector(selector);
+        if (!element) throw new Error(`Missing panel: ${selector}`);
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return { x, y, width, height };
+      };
+      return {
+        document: bounds('.document-panel'),
+        conversation: bounds('.conversation-panel'),
+        prototype: bounds('.prototype-panel'),
+      };
+    });
+    layouts.set(variant.id, panelBoxes);
+  }
+
+  const review = layouts.get('review');
+  const document = layouts.get('document');
+  const dock = layouts.get('dock');
+  expect(review).toBeDefined();
+  expect(document).toBeDefined();
+  expect(dock).toBeDefined();
+  if (!review || !document || !dock) throw new Error('Missing layout geometry');
+
+  expect(review.document.x).toBeLessThan(review.conversation.x);
+  expect(review.conversation.x).toBeLessThan(review.prototype.x);
+  expect(Math.abs(review.document.y - review.conversation.y)).toBeLessThan(2);
+  expect(Math.abs(review.conversation.y - review.prototype.y)).toBeLessThan(2);
+
+  expect(document.document.width).toBeGreaterThan(document.conversation.width);
+  expect(document.conversation.x).toBeCloseTo(document.prototype.x, 0);
+  expect(document.prototype.y).toBeGreaterThan(document.conversation.y);
+  expect(document.conversation.width).toBeCloseTo(document.prototype.width, 0);
+
+  expect(dock.document.y).toBeLessThan(dock.conversation.y);
+  expect(dock.document.y).toBeLessThan(dock.prototype.y);
+  expect(dock.conversation.x).toBeLessThan(dock.prototype.x);
+  expect(Math.abs(dock.conversation.y - dock.prototype.y)).toBeLessThan(2);
+  expect(errors).toEqual([]);
+});

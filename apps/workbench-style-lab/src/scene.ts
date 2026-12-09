@@ -18,14 +18,14 @@ export const documents = [
     title: '结算流程用户访谈',
     category: '调研记录',
     content:
-      '<h1>结算流程用户访谈</h1><p>本页为风格演示的虚构调研资料。</p><h2>共同反馈</h2><p>用户希望在下单前一次看清优惠和运费，避免返回购物车重新计算。</p><h2>待验证问题</h2><ul><li>是否需要默认展开全部费用明细？</li><li>优惠不可用时，原因说明应放在哪里？</li></ul>',
+      '<h1>结算流程用户访谈</h1><p>围绕下单前的价格确认，记录用户对优惠和运费信息的理解过程。</p><h2>共同反馈</h2><p>用户希望在下单前一次看清优惠和运费，避免返回购物车重新计算。</p><h2>待验证问题</h2><ul><li>是否需要默认展开全部费用明细？</li><li>优惠不可用时，原因说明应放在哪里？</li></ul>',
   },
   {
     id: 'decision',
     title: '优惠选择规则',
     category: '业务决策',
     content:
-      '<h1>优惠选择规则</h1><p>演示决策资料，供文档切换与阅读体验比较。</p><h2>已确认规则</h2><p>默认选择符合当前订单条件且优惠金额最高的优惠券。同额时优先使用即将到期的优惠券。</p><h2>异常处理</h2><p>订单内容发生变化后重新校验，失效时展示原因并允许用户重新选择。</p>',
+      '<h1>优惠选择规则</h1><p>明确订单结算时优惠券的默认选择方式及失效后的处理规则。</p><h2>已确认规则</h2><p>默认选择符合当前订单条件且优惠金额最高的优惠券。同额时优先使用即将到期的优惠券。</p><h2>异常处理</h2><p>订单内容发生变化后重新校验，失效时展示原因并允许用户重新选择。</p>',
   },
 ];
 
@@ -35,28 +35,28 @@ export const projects = [
 ];
 
 export const variants = {
-  mantine: {
-    name: 'Mantine',
-    direction: '轻盈阅读',
-    detail: '青绿强调色 · 舒展间距 · 文档优先',
-    coverage: '官方编辑器工具栏、菜单、弹窗、选择器与 Splitter',
-    cost: '中文编辑标签需要配置，业务区域通过组合实现。',
-    source: 'https://mantine.dev/x/tiptap/',
+  review: {
+    name: '并行评审',
+    direction: '三栏并排',
+    detail: '资料导航固定在左侧，文档、会话、原型在同一工作区并排展开。',
+    coverage: '共享同一套现有控件、会话状态、编辑动作与原型交互。',
+    cost: '并排关系便于同时核对内容，但三个主面板都需要足够宽度。',
+    source: 'https://linear.app/',
   },
-  antd: {
-    name: 'Ant Design',
-    direction: '紧凑操作',
-    detail: '蓝色强调色 · 紧凑控件 · 信息密度优先',
-    coverage: '官方通用组件、Splitter 与 Ant Design X 会话组件',
-    cost: 'Tiptap 工具栏需要组合，主题统一由 ConfigProvider 管理。',
-    source: 'https://ant.design/components/overview-cn',
+  document: {
+    name: '文档主线',
+    direction: '编辑区优先',
+    detail: '文档占据主区域，会话与原型收纳在右侧上下文栏，可单独调整。',
+    coverage: '资料、编辑器、会话和原型继续使用共享业务组件与真实操作。',
+    cost: '长文阅读空间更稳定，右侧上下文需要在较窄区域内保持可用。',
+    source: 'https://www.notion.so/product',
   },
-  radix: {
-    name: 'Radix Themes',
-    direction: '克制编辑',
-    detail: '靛蓝强调色 · 细线分区 · 低视觉噪声',
-    coverage: '官方通用组件、Tiptap 与 react-resizable-panels',
-    cost: '编辑器工具栏与分隔布局需要独立成熟依赖组合。',
-    source: 'https://www.radix-ui.com/themes/playground',
+  dock: {
+    name: '上下分区',
+    direction: '上下工作区',
+    detail: '文档保持完整上层画布，会话与原型并排停靠在下方工作区。',
+    coverage: '复用已有可拖动面板与各区交互，不复制独立的业务控件。',
+    cost: '适合同时查看会话和原型，正文与下方工具区共享垂直空间。',
+    source: 'https://code.visualstudio.com/docs/getstarted/userinterface',
   },
 };

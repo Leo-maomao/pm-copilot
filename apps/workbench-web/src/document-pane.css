@@ -88,6 +88,41 @@
   gap: 5px;
 }
 
+.doc-publish-button {
+  min-width: 118px;
+  justify-content: center;
+}
+
+.doc-save-spinner {
+  animation: doc-save-spin 900ms linear infinite;
+}
+
+.doc-publish-button-label {
+  animation: doc-publish-label-in 160ms ease-out both;
+}
+
+@keyframes doc-save-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes doc-publish-label-in {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-save-spinner,
+  .doc-publish-button-label {
+    animation-duration: 0.01ms;
+  }
+}
+
 .document-scroll {
   flex: 1;
   min-height: 0;

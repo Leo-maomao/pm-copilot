@@ -8,20 +8,16 @@
     "dev": "vite"
   },
   "dependencies": {
+    "@mantine/core": "9.9.0",
+    "@mantine/hooks": "9.9.0",
+    "@mantine/tiptap": "9.9.0",
     "@tiptap/extension-table": "3.35.2",
     "@tiptap/pm": "3.35.2",
     "@tiptap/react": "3.35.2",
     "@tiptap/starter-kit": "3.35.2",
     "lucide-react": "0.468.0",
     "react": "19.2.8",
-    "react-dom": "19.2.8",
-    "@mantine/core": "9.9.0",
-    "@mantine/hooks": "9.9.0",
-    "@mantine/tiptap": "9.9.0",
-    "antd": "6.7.3",
-    "@ant-design/x": "2.10.0",
-    "@radix-ui/themes": "3.3.0",
-    "react-resizable-panels": "4.27.0"
+    "react-dom": "19.2.8"
   },
   "devDependencies": {
     "@types/react": "19.2.18",

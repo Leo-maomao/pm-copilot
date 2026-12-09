@@ -16,13 +16,13 @@ import { TableKit } from '@tiptap/extension-table';
 import { useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { type ComponentProps, useEffect, useLayoutEffect, useRef } from 'react';
-import type { UiKit } from '../ui';
+import type { UiKit, VariantId } from '../ui';
 import { Workbench } from '../workbench';
 import '@mantine/core/styles.css';
 import '@mantine/tiptap/styles.css';
 
 const theme = createTheme({
-  primaryColor: 'teal',
+  primaryColor: 'indigo',
   primaryShade: 7,
   defaultRadius: 'md',
   fontFamily: 'Inter, "PingFang SC", "Microsoft YaHei", sans-serif',
@@ -34,6 +34,8 @@ const theme = createTheme({
     Select: Select.extend({ defaultProps: { size: 'xs', radius: 'md' } }),
   },
 });
+
+const paneKeys = ['first', 'second', 'third'];
 
 const kit: UiKit = {
   Field({ label, value, onChange, placeholder, multiline }) {
@@ -62,7 +64,7 @@ const kit: UiKit = {
     return (
       <Button
         variant={tone === 'primary' ? 'filled' : active ? 'light' : 'subtle'}
-        color={tone === 'danger' ? 'red' : 'teal'}
+        color={tone === 'danger' ? 'red' : 'indigo'}
         aria-pressed={active}
         disabled={disabled ?? false}
         {...props}
@@ -149,8 +151,8 @@ const kit: UiKit = {
         className="lab-split"
         h="100%"
         w="100%"
-        lineSize={1}
-        handleColor="gray.3"
+        lineSize={3}
+        handleColor="gray.2"
         getHandleProps={(index) => ({
           'aria-label': `调整面板 ${index + 1}`,
           disabled: Boolean(collapsed?.[index] || collapsed?.[index + 1]),
@@ -162,7 +164,7 @@ const kit: UiKit = {
       >
         {children.map((child, index) => (
           <Splitter.Pane
-            key={index === 0 ? 'first' : index === 1 ? 'second' : 'third'}
+            key={paneKeys[index]}
             defaultSize={sizes[index] ?? 50}
             min={12}
             max={100}
@@ -284,10 +286,12 @@ function MantineEditor({ content, onChange }: ComponentProps<UiKit['Editor']>) {
   );
 }
 
-export default function MantineDemo() {
+export function MantineDemo({ variant }: { variant: VariantId }) {
   return (
     <MantineProvider theme={theme} forceColorScheme="light">
-      <Workbench kit={kit} variant="mantine" />
+      <Workbench kit={kit} variant={variant} />
     </MantineProvider>
   );
 }
+
+export default MantineDemo;

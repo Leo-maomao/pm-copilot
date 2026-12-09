@@ -29,12 +29,12 @@ const initialMessages: Message[] = [
   {
     id: 1,
     role: 'user',
-    text: '帮我检查优惠失效的场景，补全用户可以继续操作的路径。',
+    text: '请检查优惠失效后的处理，补全用户可继续操作的路径。',
   },
   {
     id: 2,
     role: 'assistant',
-    text: '建议保留收货地址与订单信息，在优惠位置说明失效原因，并提供「重新选择」。右侧原型已准备好，可切换状态体验。',
+    text: '优惠失效时保留收货地址与订单备注，在优惠位置说明原因，并提供重新选择入口。',
   },
 ];
 
@@ -71,7 +71,7 @@ export function Workbench({
   const [messages, setMessages] = useState(initialMessages);
   const messagesRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (messages.length > 0) {
+    if (messages.length > initialMessages.length) {
       messagesRef.current?.scrollTo({ top: messagesRef.current.scrollHeight });
     }
   }, [messages]);
@@ -113,7 +113,7 @@ export function Workbench({
       {
         id: Date.now() + 1,
         role: 'assistant',
-        text: '这是一条模拟回复。可继续检查文档排版、菜单和右侧原型状态，真实 AI 尚未接入。',
+        text: '优惠失效时保留收货地址与订单备注，在优惠位置说明原因，并提供重新选择入口。',
       },
     ]);
     setInput('');
@@ -341,7 +341,7 @@ export function Workbench({
         <div>
           <span>
             <FileText size={12} />
-            {current.title}
+            <span>{current.title}</span>
           </span>
           <Action
             type="submit"
@@ -503,20 +503,50 @@ export function Workbench({
     </section>
   );
 
-  const center = (
-    <Split direction="vertical" sizes={[66, 34]}>
-      {[documentPanel, chat]}
-    </Split>
-  );
-  const workspace = (
+  const reviewWorkspace = (
     <Split
       direction="horizontal"
-      sizes={[64, 36]}
-      collapsed={[false, !prototypeVisible]}
+      sizes={[46, 26, 28]}
+      collapsed={[false, false, !prototypeVisible]}
     >
-      {[center, prototype]}
+      {[documentPanel, chat, prototype]}
     </Split>
   );
+  const documentWorkspace = (
+    <Split direction="horizontal" sizes={[67, 33]}>
+      {[
+        documentPanel,
+        <Split
+          key="context"
+          direction="vertical"
+          sizes={[54, 46]}
+          collapsed={[false, !prototypeVisible]}
+        >
+          {[chat, prototype]}
+        </Split>,
+      ]}
+    </Split>
+  );
+  const dockWorkspace = (
+    <Split direction="vertical" sizes={[55, 45]}>
+      {[
+        documentPanel,
+        <Split
+          key="bottom-workspace"
+          direction="horizontal"
+          sizes={[58, 42]}
+          collapsed={[false, !prototypeVisible]}
+        >
+          {[chat, prototype]}
+        </Split>,
+      ]}
+    </Split>
+  );
+  const workspaces = {
+    review: reviewWorkspace,
+    document: documentWorkspace,
+    dock: dockWorkspace,
+  };
 
   return (
     <main
@@ -566,13 +596,13 @@ export function Workbench({
           </Action>
         </div>
       </header>
-      <div className="workbench-body">
+      <div className="workbench-body" key={variant}>
         <Split
           direction="horizontal"
-          sizes={[18, 82]}
+          sizes={[16, 84]}
           collapsed={[!sidebarVisible, false]}
         >
-          {[sidebar, workspace]}
+          {[sidebar, workspaces[variant]]}
         </Split>
       </div>
       <footer className="workbench-status">
@@ -589,13 +619,11 @@ export function Workbench({
         title="连接设置"
       >
         <div className="settings-content">
-          <p className="dialog-intro">
-            此页面用于比较组件风格。连接信息使用模拟状态。
-          </p>
+          <p className="dialog-intro">当前为本地演示，连接状态仅供体验。</p>
           <div className="connection-row">
             <div>
               <strong>AI 助手</strong>
-              <p>模拟回复，用于体验会话布局</p>
+              <p>仅用于展示优惠处理建议，尚未连接 AI 服务。</p>
             </div>
             <span>未接入</span>
           </div>
@@ -606,17 +634,6 @@ export function Workbench({
             </div>
             <span>未连接</span>
           </div>
-          <Choice
-            label="界面密度"
-            value="default"
-            options={[
-              {
-                value: 'default',
-                label: `${choice.direction} · 当前方案默认密度`,
-              },
-            ]}
-            onChange={() => {}}
-          />
           <div className="dialog-footer">
             <Action tone="primary" onClick={() => setSettingsOpen(false)}>
               完成
@@ -631,19 +648,17 @@ export function Workbench({
       >
         <div className="settings-content">
           <p>{choice.detail}</p>
-          <h3>成熟组件覆盖</h3>
+          <h3>共用操作</h3>
           <p>{choice.coverage}</p>
-          <h3>组合与维护</h3>
+          <h3>布局取舍</h3>
           <p>{choice.cost}</p>
           <h3>建议体验</h3>
           <p>
             编辑正文并保存，打开文档菜单和连接设置，拖动面板分隔线，切换优惠失效状态。
           </p>
-          <p>
-            三个方案使用相同虚构内容。保存、会话和订单均为内存模拟，刷新后重置。
-          </p>
+          <p>保存、会话和订单状态仅保存在当前页面内存，刷新后恢复初始值。</p>
           <a href={choice.source} target="_blank" rel="noreferrer">
-            查看组件库官方示例 ↗
+            查看布局参考 ↗
           </a>
           <div className="dialog-footer">
             <Action tone="primary" onClick={() => setGuideOpen(false)}>

@@ -1,9 +1,11 @@
 import { Input } from '@pm-copilot/ui';
 import type { Doc } from '@pm-copilot/workbench-domain';
 import {
+  AlertCircle,
   ArrowUpRight,
   FilePlus2,
   FileText,
+  LoaderCircle,
   MessageSquare,
   PanelTopClose,
   RotateCw,
@@ -41,11 +43,19 @@ function startDocumentDraft(doc: Doc): DocumentDraft {
   const { title, category, body, revision, status, priority } = doc;
   return { title, category, body, revision, status, priority };
 }
+
+function sameDraft(first: DocumentDraft, second: DocumentDraft) {
+  return (Object.keys(first) as (keyof DocumentDraft)[]).every(
+    (key) => first[key] === second[key],
+  );
+}
+
 type DocumentOperation = 'save' | 'refresh';
 
 export interface DocumentEditorView {
   draft?: DocumentDraft;
   base?: DocumentDraft;
+  editorRevision?: string;
   richBody?: RichBodyDraft;
   operation?: DocumentOperation;
   error?: string;
@@ -71,7 +81,7 @@ interface DocumentPaneProps {
   onReviewComments?: (() => void) | undefined;
   onRefresh?: (() => Promise<Doc | undefined>) | undefined;
   onNotice: (message: string) => void;
-  onSave: (draft: DocumentDraft) => Promise<void>;
+  onSave: (draft: DocumentDraft) => Promise<Doc>;
 }
 
 export function DocumentPane({
@@ -101,15 +111,27 @@ export function DocumentPane({
   const validateBody = useRef<(() => boolean) | undefined>(undefined);
   const editorId = useId();
   const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
-  const [saveState, setSaveState] = useState<'saved' | 'pending'>('saved');
   const key = doc ? `${projectId ?? 'unknown'}/${doc.id}` : '';
-  const { draft, base, richBody, operation, error } = editorViews[key] ?? {};
+  const { draft, base, editorRevision, richBody, operation, error } =
+    editorViews[key] ?? {};
   const saveRef = useRef<() => Promise<void>>(async () => {});
+  const savingDocuments = useRef(new Set<string>());
   const current = draft ?? doc;
-  const saving = operation === 'save';
-  const isDirty = Boolean(draft);
   const isFeishuBound = Boolean(doc?.publication || doc?.source?.owned);
   const canRefresh = Boolean(isFeishuBound && onRefresh);
+  const publicationLabel = !feishuConnected
+    ? '发布预览'
+    : isFeishuBound
+      ? '更新飞书'
+      : '发布到飞书';
+  const publishButtonLabel =
+    operation === 'save'
+      ? '保存中…'
+      : error && draft
+        ? '保存失败 · 重试'
+        : draft
+          ? '保存中…'
+          : publicationLabel;
   const automaticRefresh = useRef({
     key: '',
     canRefresh: false,
@@ -125,12 +147,6 @@ export function DocumentPane({
       pending: Boolean(key && canRefresh && !draft),
     };
   }
-  const publicationLabel = !feishuConnected
-    ? '发布预览'
-    : isFeishuBound
-      ? '更新飞书'
-      : '发布到飞书';
-
   useLayoutEffect(() => {
     if (reader.current && key)
       reader.current.scrollTop = readPositions.get(key) ?? 0;
@@ -250,25 +266,19 @@ export function DocumentPane({
       | { metadata: Partial<DocumentDraft> }
       | { richBody: RichBodyDraft | undefined },
   ) {
-    if (!doc || operation) return;
+    if (!doc) return;
     setEditorViews((previous) => {
       const prior = previous[key];
+      if (prior?.operation === 'refresh') return previous;
       const base = prior?.base ?? startDocumentDraft(doc);
       const richBody = 'richBody' in change ? change.richBody : prior?.richBody;
       const draft = {
         ...(prior?.draft ?? base),
         ...('metadata' in change
           ? change.metadata
-          : { body: richBody?.markdown ?? base.body }),
+          : { body: change.richBody?.markdown ?? base.body }),
       };
-      if (
-        !richBody &&
-        Object.keys(base).every(
-          (key) =>
-            draft[key as keyof DocumentDraft] ===
-            base[key as keyof DocumentDraft],
-        )
-      ) {
+      if (!prior?.operation && sameDraft(draft, base)) {
         if (!previous[key]) return previous;
         const next = { ...previous };
         delete next[key];
@@ -276,13 +286,28 @@ export function DocumentPane({
       }
       return {
         ...previous,
-        [key]: { base, draft, ...(richBody ? { richBody } : {}) },
+        [key]: {
+          base,
+          draft,
+          editorRevision: prior?.editorRevision ?? base.revision,
+          ...(prior?.operation ? { operation: prior.operation } : {}),
+          ...(richBody && (draft.body !== base.body || prior?.operation)
+            ? { richBody }
+            : {}),
+        },
       };
     });
   }
 
   async function save() {
-    if (!doc || !base || !draft?.title.trim() || operation) return;
+    if (
+      !doc ||
+      !base ||
+      !draft?.title.trim() ||
+      operation ||
+      savingDocuments.current.has(key)
+    )
+      return;
     const snapshot = { base, draft, ...(richBody ? { richBody } : {}) };
     if (richBody && !validateBody.current?.()) {
       setView({
@@ -292,16 +317,54 @@ export function DocumentPane({
       });
       return;
     }
+    savingDocuments.current.add(key);
     setView({ ...snapshot, operation: 'save' });
     try {
-      await onSave({
+      const saved = await onSave({
         ...draft,
         body: renameMirroredHeading(draft.body, base.title, draft.title),
       });
-      setView({});
-      setSaveState('saved');
+      setEditorViews((previous) => {
+        const latest = previous[key];
+        if (latest?.operation !== 'save' || !latest.draft) return previous;
+        const next = { ...previous };
+        delete next[key];
+        const sameSavedDraft =
+          latest.draft.title === draft.title &&
+          latest.draft.category === draft.category &&
+          latest.draft.body === draft.body &&
+          latest.draft.status === draft.status &&
+          latest.draft.priority === draft.priority;
+        if (sameSavedDraft) return next;
+
+        const savedBase = startDocumentDraft(saved);
+        const body = renameMirroredHeading(
+          latest.draft.body,
+          base.title,
+          savedBase.title,
+        );
+        const rebased = { ...latest.draft, body, revision: savedBase.revision };
+        if (!sameDraft(rebased, savedBase))
+          next[key] = {
+            base: savedBase,
+            draft: rebased,
+            editorRevision: latest.editorRevision ?? snapshot.base.revision,
+            ...(latest.richBody && body !== savedBase.body
+              ? { richBody: { ...latest.richBody, markdown: body } }
+              : {}),
+          };
+        return next;
+      });
     } catch (error) {
-      setView({ ...snapshot, error: showError(error) });
+      const message = showError(error);
+      setEditorViews((previous) => {
+        const latest = previous[key];
+        if (latest?.operation !== 'save') return previous;
+        const { operation: _operation, ...pending } = latest;
+        return { ...previous, [key]: { ...pending, error: message } };
+      });
+    } finally {
+      savingDocuments.current.delete(key);
     }
   }
 
@@ -309,7 +372,6 @@ export function DocumentPane({
 
   useEffect(() => {
     if (!draft || !base || operation || error) return;
-    setSaveState('pending');
     const timeout = window.setTimeout(() => void saveRef.current(), 700);
     return () => window.clearTimeout(timeout);
   }, [draft, base, operation, error]);
@@ -337,29 +399,37 @@ export function DocumentPane({
           {doc && (
             <>
               <div className="doc-header-actions">
-                {isDirty ? (
-                  <span className="doc-save-state" role="status">
-                    {saving
-                      ? '正在保存…'
-                      : error
-                        ? '保存失败 · ⌘/Ctrl+S 重试'
-                        : saveState === 'pending'
-                          ? '有未保存的更改…'
-                          : '已自动保存'}
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className="primary-button doc-publish-button"
-                    aria-label={publicationLabel}
-                    data-tooltip={publicationLabel}
-                    disabled={Boolean(operation)}
-                    onClick={onPublish}
-                  >
+                <button
+                  type="button"
+                  className={`primary-button doc-publish-button${draft ? ' is-saving-state' : ''}`}
+                  aria-label={publishButtonLabel}
+                  data-tooltip={publishButtonLabel}
+                  disabled={operation === 'save' || operation === 'refresh'}
+                  onClick={() => {
+                    if (draft) void save();
+                    else onPublish();
+                  }}
+                >
+                  {operation === 'save' ? (
+                    <LoaderCircle
+                      className="doc-save-spinner"
+                      size={14}
+                      aria-hidden="true"
+                    />
+                  ) : error && draft ? (
+                    <AlertCircle size={14} aria-hidden="true" />
+                  ) : draft ? (
+                    <FileText size={13} aria-hidden="true" />
+                  ) : (
                     <Send size={13} aria-hidden="true" />
-                    <span>{publicationLabel}</span>
-                  </button>
-                )}
+                  )}
+                  <span
+                    className="doc-publish-button-label"
+                    key={publishButtonLabel}
+                  >
+                    {publishButtonLabel}
+                  </span>
+                </button>
               </div>
               <span className="tool-rule" aria-hidden="true" />
             </>
@@ -412,7 +482,7 @@ export function DocumentPane({
                 value={current.title}
                 placeholder="未命名文档"
                 maxLength={180}
-                readOnly={Boolean(operation)}
+                readOnly={operation === 'refresh'}
                 onChange={(event) =>
                   updateDraft({ metadata: { title: event.target.value } })
                 }
@@ -435,7 +505,7 @@ export function DocumentPane({
                 onRefresh={onRefresh ? () => void refreshDocument() : undefined}
                 onReviewComments={onReviewComments}
               />
-              {error && (
+              {error && !draft && (
                 <p className="inline-error doc-notice" role="alert">
                   {error}
                 </p>
@@ -446,13 +516,13 @@ export function DocumentPane({
                 </p>
               )}
               <DocumentBody
-                key={`${base?.revision ?? doc.revision}`}
+                revision={editorRevision ?? base?.revision ?? doc.revision}
                 body={base?.body ?? doc.body}
                 title={base?.title ?? doc.title}
                 snapshot={richBody}
                 projectId={projectId}
                 onNotice={onNotice}
-                locked={Boolean(operation)}
+                locked={operation === 'refresh'}
                 onChange={(richBody) => updateDraft({ richBody })}
                 toolbarHost={toolbarHost}
                 validator={validateBody}

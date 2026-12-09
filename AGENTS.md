@@ -16,10 +16,17 @@
 - New dependencies, persisted formats, browser permissions, network listeners, and cross-package interfaces require a decision record in `docs/decisions/`.
 - Add tests in proportion to risk. Before handing off a change, run `pnpm check`, `pnpm test`, and `pnpm build`, or state why one cannot run.
 
+## AI 产品工作台
+
+- 修改 `apps/workbench-web`、`services/workbench-server` 或 `packages/workbench-domain` 前，必须阅读[工作台 AI 开发规范](./docs/workbench-development-constraints.md)及其相关产品决策和技术决策。
+- 开工前按规范确认用户目标、范围、受影响的数据/API 边界和验收方式；交付时按变更类型完成检查并报告验证结果。
+- 工作台是桌面 Web 应用。它承载的业务原型可以描述 Web、手机、平板等不同目标设备，不因此增加工作台自身的移动端或原生端适配。
+- 工作台规则和当前代码边界以[工作台架构说明](./docs/architecture.md#ai-产品工作台)为准。Markdown 持久化、安全边界和跨包决策继续遵循相关 ADR。
+
 ## Codex skills
 
 - Use `plugin-creator` to create or update Codex plugin packages.
 - Use `frontend-design` for management-page design and `vercel-react-best-practices` for React implementation. Preserve the existing product layout and visual language unless a redesign is requested.
 - Use `web-design-guidelines` when reviewing interface quality and accessibility.
-- Use `playwright` for real-browser inspection of page states, interactions, console errors, and screenshots. Resolve its CLI wrapper from the loaded skill directory. Keep the existing Playwright regression suite and run the repository checks above; manual inspection does not replace them.
+- Use `ego-browser` for interactive browser inspection, screenshots and visual verification, following its current skill guide and reusing the current Ego space. Do not use Playwright for browser inspection or regression testing.
 - Consult `openai-docs` before changing Codex-specific integration behavior.

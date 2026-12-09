@@ -4,21 +4,16 @@ import { variants } from './scene';
 import type { VariantId } from './ui';
 import './styles.css';
 
-const pages = {
-  mantine: lazy(() => import('./variants/mantine')),
-  antd: lazy(() => import('./variants/antd')),
-  radix: lazy(() => import('./variants/radix')),
-};
+const Demo = lazy(() => import('./variants/mantine'));
 
 function initialVariant(): VariantId {
   const value = new URLSearchParams(window.location.search).get('style');
-  return value === 'antd' || value === 'radix' ? value : 'mantine';
+  return value === 'document' || value === 'dock' ? value : 'review';
 }
 
 function StyleLab() {
   const [variant, setVariant] = useState(initialVariant);
   const [revision, setRevision] = useState(0);
-  const Page = pages[variant];
 
   function selectVariant(value: VariantId) {
     setVariant(value);
@@ -34,10 +29,10 @@ function StyleLab() {
       </a>
       <header className="comparison-bar">
         <div className="comparison-title">
-          <strong>工作台风格实验室</strong>
-          <span>同场景对比</span>
+          <strong>工作台布局评审</strong>
+          <span>布局方案 · 订单结算体验优化</span>
         </div>
-        <nav aria-label="风格方案">
+        <nav aria-label="布局方案">
           {(Object.keys(variants) as VariantId[]).map((id) => (
             <button
               type="button"
@@ -61,11 +56,11 @@ function StyleLab() {
       <Suspense
         fallback={
           <div className="loading-scene" role="status">
-            正在加载组件库…
+            正在加载工作台…
           </div>
         }
       >
-        <Page key={`${variant}-${revision}`} />
+        <Demo variant={variant} key={revision} />
       </Suspense>
     </div>
   );

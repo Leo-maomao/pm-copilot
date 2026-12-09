@@ -45,6 +45,8 @@ interface DialogProps {
   mode: DialogMode;
   project?: Project | undefined;
   doc?: Doc | undefined;
+  publicationSaveStatus: 'saved' | 'pending' | 'saving' | 'error';
+  publicationSaveError?: string | undefined;
   connections: Workspace['connections'];
   onClose: () => void;
   onProject: (payload: {
@@ -80,6 +82,8 @@ export function WorkspaceDialog({
   mode,
   project,
   doc,
+  publicationSaveStatus,
+  publicationSaveError,
   connections,
   onClose,
   onProject,
@@ -286,6 +290,8 @@ export function WorkspaceDialog({
       <Publication
         project={project}
         doc={doc}
+        saveStatus={publicationSaveStatus}
+        saveError={publicationSaveError}
         connected={connections.feishu}
         working={working}
         error={error}
@@ -487,6 +493,8 @@ interface Comment {
 function Publication({
   project,
   doc,
+  saveStatus,
+  saveError,
   connected,
   working,
   error,
@@ -495,6 +503,8 @@ function Publication({
 }: {
   project: Project;
   doc: Doc;
+  saveStatus: 'saved' | 'pending' | 'saving' | 'error';
+  saveError?: string | undefined;
   connected: boolean;
   working: boolean;
   error: string;
@@ -523,6 +533,10 @@ function Publication({
   const [indexed, setIndexed] = useState(doc.publication?.indexed ?? false);
   const [publicRead, setPublicRead] = useState(true);
   useEffect(() => {
+    if (saveStatus !== 'saved') {
+      setReview(undefined);
+      return;
+    }
     let ignored = false;
     const revision = doc.revision;
     const timer = window.setTimeout(
@@ -546,7 +560,7 @@ function Publication({
       ignored = true;
       window.clearTimeout(timer);
     };
-  }, [path, change, doc.revision]);
+  }, [path, change, doc.revision, saveStatus]);
 
   return (
     <form
@@ -555,6 +569,7 @@ function Publication({
         event.preventDefault();
         if (
           !working &&
+          saveStatus === 'saved' &&
           preview &&
           connected &&
           !preview.blocked &&
@@ -572,6 +587,26 @@ function Publication({
         <FileText size={18} />
         <strong>{doc.title}</strong>
       </p>
+      {saveStatus === 'saved' && (
+        <p className="publication-save-state" role="status">
+          <Check size={14} aria-hidden="true" /> 已自动保存
+        </p>
+      )}
+      {saveStatus === 'saving' && (
+        <p className="publication-save-state muted" role="status">
+          文档正在自动保存，完成后显示最新预览…
+        </p>
+      )}
+      {saveStatus === 'pending' && (
+        <p className="publication-save-state muted" role="status">
+          有未保存的更改，正在等待保存…
+        </p>
+      )}
+      {saveStatus === 'error' && (
+        <p className="inline-error" role="alert">
+          文档保存失败：{saveError ?? '请关闭预览后按 ⌘/Ctrl+S 重试。'}
+        </p>
+      )}
       <p>{updatesOriginal ? '更新原文，保留链接' : '创建新的飞书文档'}</p>
       {!connected && (
         <div className="callout">
@@ -605,7 +640,11 @@ function Publication({
         </label>
       )}
       <section className="publication-preview" aria-label="正文发布预览">
-        {preview ? (
+        {saveStatus !== 'saved' ? (
+          <p className="muted" role="status">
+            保存完成后加载预览正文。
+          </p>
+        ) : preview ? (
           <Markdown text={preview.body} omitTitle projectId={project.id} />
         ) : (
           !previewError && (
@@ -664,6 +703,7 @@ function Publication({
           type="submit"
           disabled={
             !connected ||
+            saveStatus !== 'saved' ||
             !preview ||
             Boolean(preview.blocked) ||
             working ||

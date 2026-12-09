@@ -706,6 +706,17 @@ input:not([type="file"], [type="checkbox"]),
   align-items: center;
   gap: 7px;
 }
+.publication-save-state {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--accent);
+  font-size: 12px;
+}
+.publication-save-state.muted {
+  color: var(--muted);
+}
 .publication-preview {
   background: var(--panel);
   border: 1px solid var(--line);

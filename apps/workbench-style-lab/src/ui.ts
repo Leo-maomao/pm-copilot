@@ -55,4 +55,4 @@ export interface UiKit {
   }>;
 }
 
-export type VariantId = 'mantine' | 'antd' | 'radix';
+export type VariantId = 'review' | 'document' | 'dock';

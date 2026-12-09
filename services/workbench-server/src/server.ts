@@ -984,7 +984,6 @@ const server = createServer(async (req, res) => {
         const status = b.status === undefined ? d.status : str(b.status, 80);
         const priority =
           b.priority === undefined ? d.priority : str(b.priority, 50);
-        const hasPrototype = p.prototype.surfaces.length > 0;
         const before = d.body.slice(
           mirroredDocumentHeading(d.body, d.title).length,
         );
@@ -993,7 +992,11 @@ const server = createServer(async (req, res) => {
           /退款|预约|按钮|资格|跳转|状态|到期/.test(after) &&
           after.replace(/\s+/g, '') !== before.replace(/\s+/g, '');
         const need =
-          bodyChanged && semantic && d.category === '需求文档' && hasPrototype;
+          d.needsSync ||
+          (bodyChanged &&
+            semantic &&
+            d.category === '需求文档' &&
+            p.prototype.surfaces.length > 0);
         const doc = withBody(
           {
             ...d,
@@ -1005,23 +1008,7 @@ const server = createServer(async (req, res) => {
           },
           body,
         );
-        let next = replaceDoc(p, doc);
-        if (need) {
-          const c: Conversation = {
-            id: id(),
-            title: `同步原型 · ${d.title}`,
-            documentId: d.id,
-            status: 'running',
-            messages: [],
-          };
-          next = { ...next, conversations: [...next.conversations, c] };
-          await store.save(next);
-          schedule(p.id, c.id, {
-            text: `用户已直接保存需求文档。请依据最新正文同步原型，只动实际涉及的界面或交互，保留用户正文。原正文：\n${d.body.slice(0, 12000)}`,
-            documentId: d.id,
-            syncDocument: d.id,
-          });
-        } else await store.save(next);
+        await store.save(replaceDoc(p, doc));
       });
       return send(res, workspace());
     }

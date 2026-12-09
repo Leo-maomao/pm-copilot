@@ -292,6 +292,32 @@ test('document deletion does not traverse a symlinked document directory', async
   await assert.rejects(readFile(store.journal), { code: 'ENOENT' });
 });
 
+test('document saves refuse a symlinked project directory', async (t) => {
+  const { write, project, root } = await launch(t);
+  const current = await project();
+  const document = current.documents.find((doc) => doc.id === 'refund');
+  const store = new Store(root);
+  const projectDirectory = join(store.dataRoot, 'projects', 'shop');
+  const outside = join(root, 'outside-project');
+  await rename(projectDirectory, outside);
+  await symlink(outside, projectDirectory, 'dir');
+
+  const response = await write(
+    '/api/projects/shop/documents/refund',
+    {
+      revision: document.revision,
+      body: `${document.body}\n外部路径不得写入。`,
+    },
+    'PUT',
+  );
+
+  assert.notEqual(response.status, 200);
+  assert.equal(
+    await readFile(join(outside, 'docs', 'refund.md'), 'utf8'),
+    document.body,
+  );
+});
+
 test('project deletion refuses a pending task and removes local project data', async (t) => {
   const { get, write, root, settle } = await launch(t);
   const path = '/api/projects/shop';
@@ -451,13 +477,14 @@ test('origin protections, stale revision rejection and independent Markdown/devi
   assert.notEqual((await different.json()).revision, preview.revision);
 });
 
-test('failed AI changes retain both outputs; manual changes persist even when prototype sync fails', async (t) => {
+test('failed AI changes retain both outputs; document saves never create sync conversations', async (t) => {
   const { write, project, settle } = await launch(t);
   const initial = await project(),
     original = initial.documents.find((d) => d.id === 'refund');
   const message = '/api/projects/shop/conversations/shop-initial/messages';
   assert.equal((await write(message, { text: '模拟失败演示' })).status, 200);
   const failed = await settle('shop-initial');
+  const conversationsBeforeSave = failed.conversations.length;
   assert.equal(failed.prototype.revision, initial.prototype.revision);
   assert.equal(
     failed.documents.find((d) => d.id === 'refund').body,
@@ -470,15 +497,8 @@ test('failed AI changes retain both outputs; manual changes persist even when pr
       .status,
     200,
   );
-  const started = (await project()).conversations.find((c) =>
-    c.title.startsWith('同步原型'),
-  );
-  assert.ok(started);
-  const after = await settle(started.id);
-  assert.equal(
-    after.conversations.find((c) => c.id === started.id).status,
-    'failed',
-  );
+  const after = await project();
+  assert.equal(after.conversations.length, conversationsBeforeSave);
   assert.equal(after.prototype.revision, initial.prototype.revision);
   const current = after.documents.find((d) => d.id === 'refund');
   assert.equal(current.body, text);

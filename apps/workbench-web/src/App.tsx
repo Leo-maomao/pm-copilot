@@ -117,6 +117,16 @@ export function App() {
     project?.documents[0];
   const docId = doc?.id;
   const docCategory = doc?.category;
+  const activeEditorView =
+    projectId && docId ? editorViews[`${projectId}/${docId}`] : undefined;
+  const publicationSaveStatus: 'saved' | 'pending' | 'saving' | 'error' =
+    activeEditorView?.operation === 'save'
+      ? 'saving'
+      : activeEditorView?.error
+        ? 'error'
+        : activeEditorView?.draft
+          ? 'pending'
+          : 'saved';
   const documentTitles = Object.fromEntries(
     (project?.documents ?? []).flatMap((document) => {
       const title =
@@ -176,7 +186,6 @@ export function App() {
         const result = await request(path, { method, body });
         setWorkspace(result);
         setProblem('');
-        if (result.notice) setNotice(result.notice);
         return result;
       } finally {
         mutations.current -= 1;
@@ -765,8 +774,9 @@ export function App() {
                         [saved.category]: true,
                       },
                     });
-                  setNotice('文档已保存');
+                  return saved;
                 }
+                throw new Error('当前没有可保存的文档');
               }}
             />
             {visible('document') && visible('chat') && !mobile && (
@@ -910,6 +920,8 @@ export function App() {
           mode={dialogMode}
           project={management?.project ?? project}
           doc={management && 'doc' in management ? management.doc : doc}
+          publicationSaveStatus={publicationSaveStatus}
+          publicationSaveError={activeEditorView?.error}
           connections={connections}
           onClose={() => setDialog(null)}
           onDelete={deleteItem}
