@@ -54,6 +54,7 @@ export function Workbench({
     Tooltip,
     Split,
     Editor,
+    Frame,
     Message: MessageView,
   } = kit;
   const [project, setProject] = useState('commerce');
@@ -339,7 +340,7 @@ export function Workbench({
           onChange={setInput}
         />
         <div className="composer-tools">
-          <span>
+          <span className="composer-document-context">
             <FileText size={12} />
             <span>{current.title}</span>
           </span>
@@ -566,14 +567,25 @@ export function Workbench({
           </Action>
         </div>
       </header>
-      <div className="workbench-body">
-        <Split
-          direction="horizontal"
-          sizes={[18, 82]}
-          collapsed={[!sidebarVisible, false]}
-        >
-          {[sidebar, workspace]}
-        </Split>
+      <div className={`workbench-body${Frame ? ' workbench-body-dsh' : ''}`}>
+        {Frame ? (
+          <Frame
+            sidebar={sidebar}
+            sidebarOpen={sidebarVisible}
+            rightbar={prototype}
+            rightbarOpen={prototypeVisible}
+          >
+            {center}
+          </Frame>
+        ) : (
+          <Split
+            direction="horizontal"
+            sizes={[18, 82]}
+            collapsed={[!sidebarVisible, false]}
+          >
+            {[sidebar, workspace]}
+          </Split>
+        )}
       </div>
       <footer className="workbench-status">
         <span>

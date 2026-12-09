@@ -53,6 +53,13 @@ export interface UiKit {
     content: string;
     onChange: (html: string) => void;
   }>;
+  Frame?: ComponentType<{
+    sidebar: ReactNode;
+    sidebarOpen: boolean;
+    children: ReactNode;
+    rightbar: ReactNode;
+    rightbarOpen: boolean;
+  }>;
 }
 
 export type VariantId = 'editorial' | 'console' | 'studio';

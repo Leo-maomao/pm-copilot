@@ -46,20 +46,19 @@ export const variants = {
     source: 'https://www.notion.so/product',
   },
   console: {
-    name: '深林工作台',
-    direction: '低对比内容工作区',
-    detail:
-      '参考 DSH Everforest Soft 的低饱和语义色，把变化留给选中、保存和异常等真实状态。',
+    name: 'DSH Everforest',
+    direction: 'Dark Soft 源码移植',
+    detail: '采用 dsh-everforest 的 Dark Soft 调色板和 DSH 用户消息组件。',
     coverage:
-      '共享文档、会话与原型交互；状态、编辑器与会话使用一致的暗色表面层级。',
-    cost: '长时间并行处理更安静，重要动作和状态仍需保持清晰对比。',
-    source: 'https://github.com/deepseek-ai/deepseek-harness',
+      '侧栏选中行、富文本标题和表格、右对齐用户气泡采用 Everforest 样式。',
+    cost: '移植范围为工作台演示的主题与组件呈现。',
+    source:
+      'https://github.com/FormalistBlue/dsh-everforest/tree/d9a68d8971ba7311d3e9364d50695ded3a6b5020',
   },
   studio: {
     name: '蓝图界面',
     direction: '结构与状态精确呈现',
-    detail:
-      '参考 DSH EVA-00 技术图纸的精确边界与蓝色选中轨道，突出文档结构、定位和状态。',
+    detail: '用清晰的边界、蓝色选中轨道和工具分类呈现编辑状态。',
     coverage:
       '共享文档、会话与原型交互；导航轨道、元数据栏、表格和状态控件表达工作结构。',
     cost: '定位与扫描效率更高，界面强调来自信息关系而不是装饰色块。',

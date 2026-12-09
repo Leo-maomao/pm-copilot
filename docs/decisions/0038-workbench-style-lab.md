@@ -1,6 +1,6 @@
 # 工作台 UI 方向演示与后续选型
 
-- 状态　新一轮 UI 视觉实现调整中；当前三版尚未通过用户评审，组件库和正式视觉系统未定
+- 状态　`console` 方向进行 DSH 源码移植验证，正式视觉和组件库待用户评审
 - 日期　2026-12-09
 
 ## 历史背景
@@ -14,7 +14,7 @@
 - Mantine 方案使用 `@mantine/core`、`@mantine/hooks`、`@mantine/tiptap` `9.9.0`，验证轻量阅读与集成编辑工具栏。Ant Design 方案使用 `antd` `6.7.3` 和 `@ant-design/x` `2.10.0`，验证紧凑工作台与聊天组件。Radix 方案使用 `@radix-ui/themes` `3.3.0`，结合 `react-resizable-panels` `4.27.0` 验证克制的编辑界面与组合成本。版本以 `pnpm-lock.yaml` 为准。[Mantine](https://mantine.dev/) · [Ant Design](https://ant.design/) · [Ant Design X](https://x.ant.design/) · [Radix Themes](https://www.radix-ui.com/themes/docs/overview/getting-started) · [React Resizable Panels](https://github.com/bvaughn/react-resizable-panels)
 - 演示沿用 React `19.2.8`、Tiptap `3.35.2` 和 Lucide `0.468.0`。Tiptap 管理正文编辑、选区和撤销历史，各方案采用组件库提供的控件表达编辑操作。
 - 保存、回复、连接状态和订单操作使用页面内存中的模拟数据，刷新后恢复初始内容。文档内容在该演示中以编辑器 HTML 状态比较，不产生正式工作台数据或持久化格式。
-- 上述 `apps/workbench-style-lab` 和 `pnpm style-lab` 仍可用于查看原始控件库实验，但不构成完整视觉方向，不应据此推断用户已选定风格或正式组件库。
+- 原始控件库实验保留为选型历史。`apps/workbench-style-lab` 和 `pnpm style-lab` 当前用于下列视觉方向演示。
 
 ## 后续评审口径
 
@@ -31,14 +31,26 @@
 | 候选 | 设计依据 | 映射到工作台的可见表现 |
 | --- | --- | --- |
 | 文档纸面（`editorial`） | Notion 文档阅读表面的内容优先层级，参考 [Notion 产品页](https://www.notion.so/product) | 编辑区形成独立纸面，正文窄栏利于连续阅读。编辑器会从 Tiptap 标题生成“本文结构”目录，点击可定位正文标题。借鉴阅读表面，不复制 Notion 产品布局。 |
-| 深林工作台（`console`） | DSH 的 Everforest Soft 低饱和调色与语义状态层级，源码入口为 [DeepSeek Harness 仓库](https://github.com/deepseek-ai/deepseek-harness) | 会话按角色拆成有身份标记、角色标签和内容区的消息行，区分提问与建议；结合侧栏、面板和编辑器的表面层次表达状态。借鉴 Token 和状态分层，不直接复制依赖 DSH DOM 的皮肤 CSS。 |
-| 蓝图界面（`studio`） | DSH EVA-00 技术图纸的精确结构线与蓝色定位轨道，源码入口为 [DeepSeek Harness 仓库](https://github.com/deepseek-ai/deepseek-harness) | 富文本编辑工具带分为标题、文字、段落、插入和历史五组，每组有可见标签和语义名称；编辑动作仍由同一 Tiptap 实例执行。借鉴结构表达，不复用 DSH 私有选择器或 EVA 角色素材。 |
+| 深林工作台（`console`） | 移植官方 DSH 的消息气泡与社区 Everforest Dark Soft 皮肤的部分源码。来源及适配范围见下节。 | 用户消息用右对齐的反色气泡呈现，助手回复保留在会话画布上。侧栏选中项与气泡共享强调色，正文标题、引用和表格采用皮肤的内容层次。 |
+| 蓝图界面（`studio`） | 现有 Demo 中以结构线和位置标示表达的蓝图方向。 | 富文本编辑工具带分为标题、文字、段落、插入和历史五组，每组有可见标签和语义名称，编辑动作由同一 Tiptap 实例执行。 |
 
-差异实现复用同一工作区、业务数据和主要交互，在工作台边界内组合方向组件：`.editorial-outline` 从现有 Tiptap 正文提取标题并提供章节导航，`.console-message` 表达带角色结构的会话消息，`.studio-tool-group` 为同一编辑动作提供分类工具带。共用工作台钩子包括 `.project-sidebar`、`.document-link[aria-pressed="true"]`、`.pane-heading`、`.document-meta`、`.lab-rich-editor`、`.tiptap`、`.message`、`.composer`、`.prototype-controls`、`.checkout-preview`。组件差异不复制文档状态或编辑器业务动作，也不依赖第三方皮肤的内部 DOM 类。
+各方向复用同一工作区、业务数据和操作。文档纸面从现有 Tiptap 正文提取标题并提供章节导航，深林工作台为同一会话数据组合消息气泡，蓝图界面为同一编辑动作提供分类工具带。
 
-三版固定区域关系和比例：项目资料在左；文档与会话位于中间上下区域；原型位于右侧；比例分别为 `18/82`、`64/36` 和 `66/34`。文档、会话及原型数据相同，正文编辑与保存、发送会话、切换优惠状态、折叠面板和拖动分隔线行为一致。可按[工作台 UI 实现与复核流程](../workbench-visual-workflow.md#可复现的比较方法)在 Ego 使用同一视口、初始状态和动作顺序逐项比较，记录截图与具体观察。
+三版固定区域关系：项目资料在左，文档与会话位于中间上下区域，原型位于右侧。`editorial` 和 `studio` 保留原演示的 `18/82`、`64/36`、`66/34` 面板比例；`console` 使用 DSH AppFrame 的 `280px` 默认资料侧栏和按工作区宽度计算的右栏，文档/会话主栏最小宽度为 `320px`。文档、会话及原型数据相同，正文编辑与保存、发送会话、切换优惠状态、折叠面板和拖动分隔线行为一致。可按[工作台 UI 实现与复核流程](../workbench-visual-workflow.md#可复现的比较方法)在 Ego 使用同一视口、初始状态和动作顺序逐项比较，记录截图与具体观察。
 
-候选名称和方向均尚未获用户批准。此次 Demo 不确认组件库、正式视觉系统或生产迁移方案。演示继续复用现有 Mantine、Tiptap 及业务交互；保存、会话和订单仍是页面内存中的模拟行为。DSH 源码可用于参考 Token、皮肤边界和状态组织方式，但其样式依赖 DSH 自己的页面结构，不能直接作为本工作台皮肤或组件库使用。
+演示采用现有 Mantine、Tiptap 及业务交互。保存、会话和订单使用页面内存中的模拟数据。组件库、正式视觉系统和生产迁移范围待用户评审。
+
+### DSH 源码移植范围
+
+用户提供官方仓库和社区皮肤市场后，`console` 方向从自定义深色样式调整为基于 DSH 及 Everforest 的源码适配。适配集中于独立演示应用的消息组件与呈现样式。皮肤市场用于定位社区包，移植固定到社区包的源码版本。 [DSH 皮肤市场](https://github.com/kingOfSoySauce/dsh-skin-market)
+
+| 固定来源 | 对应上游文件 | Demo 中的适配 |
+| --- | --- | --- |
+| DeepSeek Harness `da0d9842537f4ce472691d53ad9467eaa5a0b0a8` | `packages/client/ui-layout/src/client/AppFrame.tsx` / `.module.css`，`packages/client/ui-primitives/src/client/UserMessageBubble.tsx` / `.module.css`，`packages/client/ui-conversation/src/client/skeleton/InputBar.module.css` | 三栏工作区改用 DSH AppFrame 的真实结构、分栏几何和键盘/指针调整行为，需求编辑器与会话组合进主栏，订单原型作为右栏。用户消息气泡作为可复用组件接入会话面板。Composer 沿用官方输入卡片的浮起表面、24px 圆角、输入区和底部左右分组工具行，仅复用可迁移视觉结构。官方 Composer 的 Lexical 与会话运行时不引入，演示继续使用 Mantine 输入及现有发送状态。 [官方 AppFrame 与输入栏源码](https://github.com/deepseek-ai/deepseek-harness/tree/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/client/ui-layout/src/client) |
+| FormalistBlue `dsh-everforest` `1.7.3`，`d9a68d8971ba7311d3e9364d50695ded3a6b5020` | `src/palette.js`、`src/tokens.js` | 采用 Dark Soft 色阶，通过语义 Token 接入表面、文字、边界、控件和状态。 [皮肤源码](https://github.com/FormalistBlue/dsh-everforest/tree/d9a68d8971ba7311d3e9364d50695ded3a6b5020/src) |
+| 同一 Everforest 版本 | `src/active-session.js`、`src/chat-bubble.js`、`src/color-mode.js` | 将当前会话行的选中样式映射到资料导航，将深色反色气泡映射到用户消息，将 Markdown 标题、引用和表格的内容层次映射到 Tiptap 正文。 |
+
+皮肤适配通过 Demo 自己的组件和样式作用域运行。DSH 宿主、插件注入、主题设置与偏好持久化属于上游功能，本次范围是 Demo 的界面呈现。版权、许可证与源码链接记录在 [第三方源码声明](../../apps/workbench-style-lab/THIRD_PARTY_NOTICES.md)。
 
 ## 适用范围
 

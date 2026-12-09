@@ -4,6 +4,7 @@ import {
   MantineProvider,
   Menu,
   Modal,
+  mergeThemeOverrides,
   Select,
   Splitter,
   Textarea,
@@ -15,17 +16,21 @@ import { Link, RichTextEditor } from '@mantine/tiptap';
 import { TableKit } from '@tiptap/extension-table';
 import { useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { Bot, UserRound } from 'lucide-react';
 import {
   type ComponentProps,
-  type ReactNode,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from 'react';
 import type { UiKit, VariantId } from '../ui';
+import { DshAppFrame } from '../vendor/dsh/AppFrame';
 import { Workbench } from '../workbench';
+import {
+  EverforestMessage,
+  everforestTheme,
+  everforestVariablesResolver,
+} from './everforest';
 import '@mantine/core/styles.css';
 import '@mantine/tiptap/styles.css';
 
@@ -42,6 +47,8 @@ const theme = createTheme({
     Select: Select.extend({ defaultProps: { size: 'xs', radius: 'md' } }),
   },
 });
+
+const consoleTheme = mergeThemeOverrides(theme, everforestTheme);
 
 const paneKeys = ['first', 'second', 'third'];
 
@@ -72,7 +79,7 @@ const kit: UiKit = {
     return (
       <Button
         variant={tone === 'primary' ? 'filled' : active ? 'light' : 'subtle'}
-        color={tone === 'danger' ? 'red' : 'indigo'}
+        {...(tone === 'danger' ? { color: 'red' } : {})}
         aria-pressed={active}
         disabled={disabled ?? false}
         {...props}
@@ -160,7 +167,7 @@ const kit: UiKit = {
         h="100%"
         w="100%"
         lineSize={3}
-        handleColor="gray.2"
+        handleColor="var(--workspace-splitter-color, var(--mantine-color-gray-2))"
         getHandleProps={(index) => ({
           'aria-label': `调整面板 ${index + 1}`,
           disabled: Boolean(collapsed?.[index] || collapsed?.[index + 1]),
@@ -196,31 +203,6 @@ const kit: UiKit = {
   },
   Editor: MantineEditor,
 };
-
-function ConsoleMessage({
-  role,
-  children,
-}: {
-  role: 'user' | 'assistant';
-  children: ReactNode;
-}) {
-  const isAssistant = role === 'assistant';
-
-  return (
-    <article className={`console-message console-message-${role}`}>
-      <div className="console-message-marker" aria-hidden="true">
-        {isAssistant ? <Bot size={14} /> : <UserRound size={13} />}
-      </div>
-      <div className="console-message-main">
-        <header className="console-message-header">
-          <strong>{isAssistant ? '产品助手' : '你'}</strong>
-          <span>{isAssistant ? '建议' : '输入'}</span>
-        </header>
-        <div className="console-message-body">{children}</div>
-      </div>
-    </article>
-  );
-}
 
 function useWorkbenchEditor(
   content: string,
@@ -579,15 +561,20 @@ function EditorialEditor({
 export function MantineDemo({ variant }: { variant: VariantId }) {
   const demoKit: UiKit = {
     ...kit,
-    ...(variant === 'console' ? { Message: ConsoleMessage } : {}),
+    ...(variant === 'console'
+      ? { Frame: DshAppFrame, Message: EverforestMessage }
+      : {}),
     ...(variant === 'studio' ? { Editor: StudioEditor } : {}),
     ...(variant === 'editorial' ? { Editor: EditorialEditor } : {}),
   };
 
   return (
     <MantineProvider
-      theme={theme}
+      theme={variant === 'console' ? consoleTheme : theme}
       forceColorScheme={variant === 'console' ? 'dark' : 'light'}
+      {...(variant === 'console'
+        ? { cssVariablesResolver: everforestVariablesResolver }
+        : {})}
     >
       <Workbench kit={demoKit} variant={variant} />
     </MantineProvider>
