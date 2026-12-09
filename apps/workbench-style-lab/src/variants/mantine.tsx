@@ -15,7 +15,15 @@ import { Link, RichTextEditor } from '@mantine/tiptap';
 import { TableKit } from '@tiptap/extension-table';
 import { useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { type ComponentProps, useEffect, useLayoutEffect, useRef } from 'react';
+import { Bot, UserRound } from 'lucide-react';
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { UiKit, VariantId } from '../ui';
 import { Workbench } from '../workbench';
 import '@mantine/core/styles.css';
@@ -189,7 +197,36 @@ const kit: UiKit = {
   Editor: MantineEditor,
 };
 
-function MantineEditor({ content, onChange }: ComponentProps<UiKit['Editor']>) {
+function ConsoleMessage({
+  role,
+  children,
+}: {
+  role: 'user' | 'assistant';
+  children: ReactNode;
+}) {
+  const isAssistant = role === 'assistant';
+
+  return (
+    <article className={`console-message console-message-${role}`}>
+      <div className="console-message-marker" aria-hidden="true">
+        {isAssistant ? <Bot size={14} /> : <UserRound size={13} />}
+      </div>
+      <div className="console-message-main">
+        <header className="console-message-header">
+          <strong>{isAssistant ? '产品助手' : '你'}</strong>
+          <span>{isAssistant ? '建议' : '输入'}</span>
+        </header>
+        <div className="console-message-body">{children}</div>
+      </div>
+    </article>
+  );
+}
+
+function useWorkbenchEditor(
+  content: string,
+  onChange: (content: string) => void,
+  onEditorChange?: (editor: NonNullable<ReturnType<typeof useEditor>>) => void,
+) {
   const editor = useEditor({
     extensions: [StarterKit.configure({ link: false }), Link, TableKit],
     content,
@@ -197,14 +234,25 @@ function MantineEditor({ content, onChange }: ComponentProps<UiKit['Editor']>) {
     editorProps: {
       attributes: { 'aria-label': '需求正文', class: 'lab-editor-body' },
     },
-    onUpdate: ({ editor: updatedEditor }) => onChange(updatedEditor.getHTML()),
+    onCreate: ({ editor: createdEditor }) => onEditorChange?.(createdEditor),
+    onUpdate: ({ editor: updatedEditor }) => {
+      onChange(updatedEditor.getHTML());
+      onEditorChange?.(updatedEditor);
+    },
   });
 
   useEffect(() => {
     if (editor && !editor.isDestroyed && editor.getHTML() !== content) {
       editor.commands.setContent(content, { emitUpdate: false });
+      onEditorChange?.(editor);
     }
-  }, [content, editor]);
+  }, [content, editor, onEditorChange]);
+
+  return editor;
+}
+
+function MantineEditor({ content, onChange }: ComponentProps<UiKit['Editor']>) {
+  const editor = useWorkbenchEditor(content, onChange);
 
   return (
     <RichTextEditor
@@ -286,13 +334,262 @@ function MantineEditor({ content, onChange }: ComponentProps<UiKit['Editor']>) {
   );
 }
 
+function StudioEditor({ content, onChange }: ComponentProps<UiKit['Editor']>) {
+  const editor = useWorkbenchEditor(content, onChange);
+
+  return (
+    <RichTextEditor
+      editor={editor}
+      variant="subtle"
+      className="lab-rich-editor studio-rich-editor"
+      styles={{
+        root: {
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+          minHeight: 0,
+        },
+        Typography: {
+          flex: 1,
+          display: 'flex',
+          flexDirection: 'column',
+          minHeight: 0,
+        },
+        content: { flex: 1, minHeight: 0, overflow: 'auto' },
+      }}
+      labels={{
+        boldControlLabel: '加粗',
+        italicControlLabel: '斜体',
+        underlineControlLabel: '下划线',
+        strikeControlLabel: '删除线',
+        clearFormattingControlLabel: '清除格式',
+        h1ControlLabel: '一级标题',
+        h2ControlLabel: '二级标题',
+        h3ControlLabel: '三级标题',
+        bulletListControlLabel: '无序列表',
+        orderedListControlLabel: '有序列表',
+        blockquoteControlLabel: '引用',
+        linkControlLabel: '插入链接',
+        unlinkControlLabel: '移除链接',
+        undoControlLabel: '撤销',
+        redoControlLabel: '重做',
+        tableInsertControlLabel: '插入表格',
+        tableInsertLabel: (columns, rows) => `${columns} 列 ${rows} 行`,
+        tableColumnAfterControlLabel: '右侧插入列',
+        tableRowAfterControlLabel: '下方插入行',
+        linkEditorInputLabel: '链接地址',
+        linkEditorInputPlaceholder: '输入链接地址',
+        linkEditorSave: '确定',
+        linkEditorExternalLink: '在新标签页打开',
+        linkEditorInternalLink: '在当前标签页打开',
+      }}
+    >
+      <RichTextEditor.Toolbar className="studio-editor-toolbar">
+        <section className="studio-tool-group" aria-label="标题层级">
+          <span>标题</span>
+          <RichTextEditor.ControlsGroup>
+            <RichTextEditor.H1 />
+            <RichTextEditor.H2 />
+            <RichTextEditor.H3 />
+          </RichTextEditor.ControlsGroup>
+        </section>
+        <section className="studio-tool-group" aria-label="文字样式">
+          <span>文字</span>
+          <RichTextEditor.ControlsGroup>
+            <RichTextEditor.Bold />
+            <RichTextEditor.Italic />
+            <RichTextEditor.Underline />
+            <RichTextEditor.Strikethrough />
+          </RichTextEditor.ControlsGroup>
+        </section>
+        <section className="studio-tool-group" aria-label="段落结构">
+          <span>段落</span>
+          <RichTextEditor.ControlsGroup>
+            <RichTextEditor.BulletList />
+            <RichTextEditor.OrderedList />
+            <RichTextEditor.Blockquote />
+          </RichTextEditor.ControlsGroup>
+        </section>
+        <section className="studio-tool-group" aria-label="内容插入">
+          <span>插入</span>
+          <RichTextEditor.ControlsGroup>
+            <RichTextEditor.Link />
+            <RichTextEditor.TableInsert />
+            <RichTextEditor.TableRowAfter />
+            <RichTextEditor.TableColumnAfter />
+          </RichTextEditor.ControlsGroup>
+        </section>
+        <section
+          className="studio-tool-group studio-tool-history"
+          aria-label="编辑历史"
+        >
+          <span>历史</span>
+          <RichTextEditor.ControlsGroup>
+            <RichTextEditor.Undo />
+            <RichTextEditor.Redo />
+          </RichTextEditor.ControlsGroup>
+        </section>
+      </RichTextEditor.Toolbar>
+      <RichTextEditor.Content />
+    </RichTextEditor>
+  );
+}
+
+interface EditorialHeading {
+  label: string;
+  level: number;
+  position: number;
+}
+
+function readEditorialHeadings(
+  editor: NonNullable<ReturnType<typeof useEditor>>,
+) {
+  const headings: EditorialHeading[] = [];
+  editor.state.doc.descendants((node, position) => {
+    if (node.type.name !== 'heading') return;
+    headings.push({
+      label: node.textContent || '未命名标题',
+      level: Number(node.attrs.level),
+      position,
+    });
+  });
+  return headings;
+}
+
+function EditorialEditor({
+  content,
+  onChange,
+}: ComponentProps<UiKit['Editor']>) {
+  const [headings, setHeadings] = useState<EditorialHeading[]>([]);
+  const editor = useWorkbenchEditor(
+    content,
+    (nextContent) => {
+      onChange(nextContent);
+    },
+    (updatedEditor) => setHeadings(readEditorialHeadings(updatedEditor)),
+  );
+
+  return (
+    <div className="editorial-editor-layout">
+      <nav className="editorial-outline" aria-label="文档章节">
+        <strong>本文结构</strong>
+        {headings.length ? (
+          <ol>
+            {headings.map((heading, index) => (
+              <li key={`${heading.position}-${heading.label}`}>
+                <button
+                  type="button"
+                  className={heading.level === 1 ? 'outline-level-one' : ''}
+                  style={
+                    {
+                      '--outline-level': heading.level - 1,
+                    } as React.CSSProperties
+                  }
+                  aria-label={`跳转到${heading.label}`}
+                  onClick={() => {
+                    editor
+                      ?.chain()
+                      .focus(heading.position + 1)
+                      .run();
+                    editor?.commands.scrollIntoView();
+                  }}
+                >
+                  <span>{String(index + 1).padStart(2, '0')}</span>
+                  <span className="editorial-outline-title">
+                    {heading.label}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p>为正文添加标题后，可从这里快速定位。</p>
+        )}
+      </nav>
+      <RichTextEditor
+        editor={editor}
+        variant="subtle"
+        className="lab-rich-editor editorial-rich-editor"
+        styles={{
+          root: {
+            height: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            minHeight: 0,
+          },
+          Typography: {
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            minHeight: 0,
+          },
+          content: { flex: 1, minHeight: 0, overflow: 'auto' },
+        }}
+        labels={{
+          h1ControlLabel: '一级标题',
+          h2ControlLabel: '二级标题',
+          h3ControlLabel: '三级标题',
+          boldControlLabel: '加粗',
+          italicControlLabel: '斜体',
+          underlineControlLabel: '下划线',
+          strikeControlLabel: '删除线',
+          bulletListControlLabel: '无序列表',
+          orderedListControlLabel: '有序列表',
+          blockquoteControlLabel: '引用',
+          linkControlLabel: '插入链接',
+          unlinkControlLabel: '移除链接',
+          undoControlLabel: '撤销',
+          redoControlLabel: '重做',
+          tableInsertControlLabel: '插入表格',
+          tableInsertLabel: (columns, rows) => `${columns} 列 ${rows} 行`,
+          tableColumnAfterControlLabel: '右侧插入列',
+          tableRowAfterControlLabel: '下方插入行',
+        }}
+      >
+        <RichTextEditor.Toolbar>
+          <RichTextEditor.ControlsGroup>
+            <RichTextEditor.H1 />
+            <RichTextEditor.H2 />
+            <RichTextEditor.H3 />
+          </RichTextEditor.ControlsGroup>
+          <RichTextEditor.ControlsGroup>
+            <RichTextEditor.Bold />
+            <RichTextEditor.Italic />
+            <RichTextEditor.Underline />
+            <RichTextEditor.Strikethrough />
+          </RichTextEditor.ControlsGroup>
+          <RichTextEditor.ControlsGroup>
+            <RichTextEditor.BulletList />
+            <RichTextEditor.OrderedList />
+            <RichTextEditor.Blockquote />
+          </RichTextEditor.ControlsGroup>
+          <RichTextEditor.ControlsGroup>
+            <RichTextEditor.Link />
+            <RichTextEditor.TableInsert />
+            <RichTextEditor.Undo />
+            <RichTextEditor.Redo />
+          </RichTextEditor.ControlsGroup>
+        </RichTextEditor.Toolbar>
+        <RichTextEditor.Content />
+      </RichTextEditor>
+    </div>
+  );
+}
+
 export function MantineDemo({ variant }: { variant: VariantId }) {
+  const demoKit: UiKit = {
+    ...kit,
+    ...(variant === 'console' ? { Message: ConsoleMessage } : {}),
+    ...(variant === 'studio' ? { Editor: StudioEditor } : {}),
+    ...(variant === 'editorial' ? { Editor: EditorialEditor } : {}),
+  };
+
   return (
     <MantineProvider
       theme={theme}
       forceColorScheme={variant === 'console' ? 'dark' : 'light'}
     >
-      <Workbench kit={kit} variant={variant} />
+      <Workbench kit={demoKit} variant={variant} />
     </MantineProvider>
   );
 }

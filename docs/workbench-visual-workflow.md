@@ -13,13 +13,13 @@
 
 此前的 Demo 只更换面板摆放，用户明确指出目标是改 UI 而非布局，并认为当前三版质量不合格。现有候选因此处于实现调整中，不能作为已交付方案要求用户选择。后续 Demo 必须固定已确认的工作区布局、信息架构、主要区域尺寸、业务内容和交互，只用同一页面呈现可直接比较的 UI 视觉表达与组件细节。
 
-当前 Demo 用同一页面和同一场景比较三个可识别的 UI 方向。名称是本轮候选，不代表用户已确认最终方向：
+当前 Demo 用同一页面和同一场景比较三个可识别的 UI 方向。此前版本被指出主要是换色，不能交用户选择。本轮为各方向补入可操作的组件组织差异。名称是本轮候选，不代表用户已确认最终方向：
 
 | 参数 | 候选方向 | 组件表达与参考映射 |
 | --- | --- | --- |
-| `/?style=editorial` | 文档纸面 | 参考 Notion 文档阅读表面的安静层级。编辑区呈现为独立纸面，正文控制在适合连续阅读的行宽，工具栏分组，标题、正文、表格和引用使用不同排版层次。参考 [Notion 产品页](https://www.notion.so/product)，不复制其产品结构。 |
-| `/?style=console` | 深林工作台 | 参考 DSH 的 Everforest Soft 低饱和色彩和语义状态层级。侧栏、工作面板和编辑器分成不同表面，工具状态、保存状态及异常提示使用明确的对比层级，原型仍作为独立预览表面。源码参考 [DeepSeek Harness 仓库](https://github.com/deepseek-ai/deepseek-harness)，皮肤依赖 DSH 自身界面结构，不直接移植其选择器。 |
-| `/?style=studio` | 蓝图界面 | 参考 DSH EVA-00 技术图纸的结构线和蓝色定位轨道。资料选中态、面板标题、文档元信息、表格和设备预览以清晰边界表达层次，消息保持轻量阅读流。源码参考 [DeepSeek Harness 仓库](https://github.com/deepseek-ai/deepseek-harness)，不复用 EVA 角色素材或 DSH 私有 DOM 选择器。 |
+| `/?style=editorial` | 文档纸面 | 参考 Notion 文档阅读表面的安静层级。正文采用独立纸面与受控行宽，新增从 Tiptap 标题实时生成的“本文结构”导航，点击条目会定位正文对应标题。参考 [Notion 产品页](https://www.notion.so/product)，不复制其产品结构。 |
+| `/?style=console` | 深林工作台 | 参考 DSH 的 Everforest Soft 低饱和色彩和语义状态层级。对话使用角色标记、角色标签和建议内容区组成独立消息行，长回复能与提问区分。源码参考 [DeepSeek Harness 仓库](https://github.com/deepseek-ai/deepseek-harness)，皮肤依赖 DSH 自身界面结构，不直接移植其选择器。 |
+| `/?style=studio` | 蓝图界面 | 参考 DSH EVA-00 技术图纸的精确结构线和定位轨道。富文本动作按标题、文字、段落、插入、历史分组，并显示组名；操作仍由同一 Tiptap 编辑器执行。源码参考 [DeepSeek Harness 仓库](https://github.com/deepseek-ai/deepseek-harness)，不复用 EVA 角色素材或 DSH 私有 DOM 选择器。 |
 
 三版固定工作区比例和交互：项目资料在左侧，文档在中间上方，会话在中间下方，原型在右侧；比例为 `18/82`、`64/36`、`66/34`。相同的文档、会话和订单原型状态用于逐版比较。文档选择、正文编辑与保存、会话发送、原型状态切换、面板折叠和分隔线拖动保持一致。
 
@@ -30,7 +30,7 @@
 3. 在每版执行同一组动作：将原型状态切换为“优惠失效”，查看说明与重新选择入口；编辑一处正文后查看待保存状态；打开文档操作菜单，再恢复内容。记录截图、视口、路由和状态，使用相同观察顺序。
 4. 按四项分别记录观察，不先合并成主观总分：信息层级是否易扫读、文字与控件是否清晰、动作与状态反馈是否明确、各面板是否像同一产品。另记明确问题及元素位置，供迭代复验。
 
-实现时复用演示现有 React 组合、Mantine 控件、Tiptap 编辑器、业务状态和 CSS 语义类。通过 `.project-sidebar`、`.document-link[aria-pressed="true"]`、`.pane-heading`、`.document-meta`、`.lab-rich-editor`、`.tiptap`、`.message`、`.composer`、`.prototype-controls`、`.checkout-preview` 等工作台样式钩子映射视觉层级和状态；编辑器内部 Mantine 类仅用于已有组件的样式覆盖。做法借鉴 DSH 皮肤采用 Token 及稳定产品钩子覆盖组件状态的组织方式，避免依赖上游哈希类名；不把 DSH 的 CSS 或 React 组件当作工作台组件库。
+组件行为和状态复用同一 Workbench、Mantine 控件和 Tiptap 编辑器。三个方向各自组合编辑器或消息呈现组件，不复制文档状态和业务交互。方向专属钩子包括 `.editorial-outline`、`.studio-tool-group` 和 `.console-message`。通过 `.project-sidebar`、`.document-link[aria-pressed="true"]`、`.pane-heading`、`.document-meta`、`.lab-rich-editor`、`.tiptap`、`.message`、`.composer`、`.prototype-controls`、`.checkout-preview` 等工作台样式钩子映射共同视觉层级和状态；编辑器内部 Mantine 类仅用于已有组件的样式覆盖。做法借鉴 DSH 皮肤采用 Token 及稳定产品钩子覆盖组件状态的组织方式，避免依赖上游哈希类名；不把 DSH 的 CSS 或 React 组件当作工作台组件库。
 
 这组 Demo 只比较视觉表达及组件表现，不比较布局，不确认工作台正式组件库或视觉系统。复核时应确保差异来自字体、表面、边界、控件和状态表达，而非单独改变面板位置、尺寸或信息主次。当前候选的决策边界见[ADR 0038](./decisions/0038-workbench-style-lab.md#新一轮-ui-方向演示)。
 

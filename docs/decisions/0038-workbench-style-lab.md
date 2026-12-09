@@ -30,11 +30,11 @@
 
 | 候选 | 设计依据 | 映射到工作台的可见表现 |
 | --- | --- | --- |
-| 文档纸面（`editorial`） | Notion 文档阅读表面的内容优先层级，参考 [Notion 产品页](https://www.notion.so/product) | 编辑区形成独立纸面，正文窄栏利于连续阅读；工具栏按操作分组，标题、正文、表格和引用建立排版层次。借鉴阅读表面，不复制 Notion 产品布局。 |
-| 深林工作台（`console`） | DSH 的 Everforest Soft 低饱和调色与语义状态层级，源码入口为 [DeepSeek Harness 仓库](https://github.com/deepseek-ai/deepseek-harness) | 侧栏、面板和编辑器使用不同表面层次；文档工具的 hover/active、保存和异常状态使用语义对比；原型保留可辨识的嵌入预览表面。借鉴 Token 和状态分层，不直接复制依赖 DSH DOM 的皮肤 CSS。 |
-| 蓝图界面（`studio`） | DSH EVA-00 技术图纸的精确结构线与蓝色定位轨道，源码入口为 [DeepSeek Harness 仓库](https://github.com/deepseek-ai/deepseek-harness) | 文档列表以选中轨道定位，面板标题、元信息、表格和设备预览以边界与对齐线表达结构，会话保持轻量文本流。借鉴结构表达，不复用 DSH 私有选择器或 EVA 角色素材。 |
+| 文档纸面（`editorial`） | Notion 文档阅读表面的内容优先层级，参考 [Notion 产品页](https://www.notion.so/product) | 编辑区形成独立纸面，正文窄栏利于连续阅读。编辑器会从 Tiptap 标题生成“本文结构”目录，点击可定位正文标题。借鉴阅读表面，不复制 Notion 产品布局。 |
+| 深林工作台（`console`） | DSH 的 Everforest Soft 低饱和调色与语义状态层级，源码入口为 [DeepSeek Harness 仓库](https://github.com/deepseek-ai/deepseek-harness) | 会话按角色拆成有身份标记、角色标签和内容区的消息行，区分提问与建议；结合侧栏、面板和编辑器的表面层次表达状态。借鉴 Token 和状态分层，不直接复制依赖 DSH DOM 的皮肤 CSS。 |
+| 蓝图界面（`studio`） | DSH EVA-00 技术图纸的精确结构线与蓝色定位轨道，源码入口为 [DeepSeek Harness 仓库](https://github.com/deepseek-ai/deepseek-harness) | 富文本编辑工具带分为标题、文字、段落、插入和历史五组，每组有可见标签和语义名称；编辑动作仍由同一 Tiptap 实例执行。借鉴结构表达，不复用 DSH 私有选择器或 EVA 角色素材。 |
 
-组件差异落在演示已有的语义节点：`.project-sidebar` 与 `.document-link[aria-pressed="true"]` 表达导航及选中态；`.pane-heading`、`.document-meta` 与 `.save-actions` 表达面板标题、文档状态和保存动作；`.lab-rich-editor`、`.mantine-RichTextEditor-controls-group`、`.mantine-RichTextEditor-control` 与 `.tiptap` 表达工具和正文；`.message`、`.composer` 表达会话；`.prototype-controls`、`.prototype-canvas` 与 `.checkout-preview` 表达原型控制与预览。这些基于现有 React/Mantine/Tiptap 组件的工作台 CSS 类，不要求依赖第三方皮肤的内部 DOM 类。
+差异实现复用同一工作区、业务数据和主要交互，在工作台边界内组合方向组件：`.editorial-outline` 从现有 Tiptap 正文提取标题并提供章节导航，`.console-message` 表达带角色结构的会话消息，`.studio-tool-group` 为同一编辑动作提供分类工具带。共用工作台钩子包括 `.project-sidebar`、`.document-link[aria-pressed="true"]`、`.pane-heading`、`.document-meta`、`.lab-rich-editor`、`.tiptap`、`.message`、`.composer`、`.prototype-controls`、`.checkout-preview`。组件差异不复制文档状态或编辑器业务动作，也不依赖第三方皮肤的内部 DOM 类。
 
 三版固定区域关系和比例：项目资料在左；文档与会话位于中间上下区域；原型位于右侧；比例分别为 `18/82`、`64/36` 和 `66/34`。文档、会话及原型数据相同，正文编辑与保存、发送会话、切换优惠状态、折叠面板和拖动分隔线行为一致。可按[工作台 UI 实现与复核流程](../workbench-visual-workflow.md#可复现的比较方法)在 Ego 使用同一视口、初始状态和动作顺序逐项比较，记录截图与具体观察。
 

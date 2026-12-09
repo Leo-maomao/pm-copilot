@@ -146,6 +146,89 @@
   overflow: auto;
 }
 
+.workbench.variant-editorial .editorial-editor-layout {
+  display: grid;
+  grid-template-columns: minmax(112px, 0.23fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  width: 100%;
+  max-width: 1080px;
+  min-height: 100%;
+  margin-inline: auto;
+}
+
+.workbench.variant-editorial .editorial-outline {
+  position: sticky;
+  top: 12px;
+  align-self: start;
+  padding-top: 18px;
+  color: #77736a;
+  font-size: 10px;
+}
+
+.workbench.variant-editorial .editorial-outline > strong {
+  display: block;
+  margin: 0 0 9px 7px;
+  color: #555047;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.workbench.variant-editorial .editorial-outline ol {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workbench.variant-editorial .editorial-outline button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 5px;
+  width: 100%;
+  min-height: 28px;
+  padding: 5px 5px 5px calc(5px + var(--outline-level, 0) * 9px);
+  overflow: hidden;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.45;
+  text-align: left;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.workbench.variant-editorial .editorial-outline button:hover {
+  background: #e9e4da;
+  color: #684a3b;
+}
+
+.workbench.variant-editorial .editorial-outline button:focus-visible {
+  outline: 2px solid #92745e;
+  outline-offset: 1px;
+}
+
+.workbench.variant-editorial .editorial-outline button span {
+  color: #a29b8e;
+  font-variant-numeric: tabular-nums;
+}
+
+.workbench.variant-editorial .editorial-outline .editorial-outline-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbench.variant-editorial .editorial-outline p {
+  max-width: 18ch;
+  margin: 0 0 0 7px;
+  line-height: 1.6;
+}
+
 .workbench.variant-editorial .lab-rich-editor {
   width: 100%;
   min-height: 100%;
@@ -437,6 +520,15 @@
 }
 
 @media (max-width: 1300px) {
+  .workbench.variant-editorial .editorial-editor-layout {
+    grid-template-columns: minmax(96px, 0.2fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .workbench.variant-editorial .editorial-outline {
+    font-size: 9px;
+  }
+
   .workbench.variant-editorial .editor-scroll {
     padding: 12px 10px 16px;
   }
