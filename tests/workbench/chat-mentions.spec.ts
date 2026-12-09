@@ -8,7 +8,8 @@ test('输入框只保留模型与发送入口，粘贴截图可查看大图和�
   const input = chat.getByRole('textbox', { name: '会话消息' });
   await expect(
     chat.locator('.composer-toolbar').getByRole('button'),
-  ).toHaveCount(2);
+  ).toHaveCount(1);
+  await expect(chat.getByRole('combobox', { name: '选择模型' })).toBeVisible();
   await expect(chat.getByRole('button', { name: '添加截图' })).toHaveCount(0);
   await expect(
     chat.getByRole('combobox', { name: '引用项目文档' }),

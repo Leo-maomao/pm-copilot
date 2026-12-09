@@ -77,7 +77,13 @@ test('无模型时可保留输入，连接与 Git 同步入口按用途收在一
   await expect(chat.getByRole('button', { name: '发送消息' })).toBeDisabled();
   await input.press('Enter');
   await expect(input).toHaveValue('配置模型后再发');
-  await chat.getByRole('button', { name: '未连接模型' }).click();
+  await chat.getByRole('combobox', { name: '选择模型' }).click();
+  await expect(
+    page.getByText('暂无可用模型，请先配置 SeaWork 模型连接'),
+  ).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '连接设置' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '连接设置', exact: true }).click();
   const settings = page.getByRole('dialog', { name: '连接设置' });
   await expect(settings.getByText('SeaWork 模型')).toBeVisible();
   await settings.getByRole('button', { name: '同步资料…' }).click();

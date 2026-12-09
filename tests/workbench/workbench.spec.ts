@@ -222,7 +222,7 @@ test('旧版仅打开项目栏的布局自动恢复，保留项目内的选中�
     0,
   );
   await expect(
-    chatArea(page).getByRole('button', { name: /未连接模型/ }),
+    chatArea(page).getByRole('combobox', { name: '选择模型' }),
   ).toBeVisible();
   await page.reload();
   await expect(title).toHaveValue('会员商业化方案');

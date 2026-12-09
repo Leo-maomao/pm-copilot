@@ -19,7 +19,7 @@ pnpm workbench
 - **拾光预约**：说「规划摄影预约 MVP」，收到待确认问题后回复「确认方案」，在右侧试服务选择、确认预约以及「已约满」分支，再说「整理成需求」。
 - 桌面界面参考 DSH 会话布局，左侧为项目导航，消息和输入区各自独立。折叠面板后可从原位置展开，分隔线可拖动。旧版若只保存了项目导航，刷新会自动恢复内容面板。
 - 文档打开就是排版后的内容，直接点击标题或正文即可修改，无需切换编辑模式。顶部工具栏可手动设置标题、列表和文字格式，插入链接和表格，不需要连接 AI。插入表格时可选行列数，最多 8×8，首行为表头；光标在表格内时可增删行列，按 Enter 或 Tab 可跳到下一个单元格，最后一格按 Tab 可继续添加一行。选中文字也可用浮动格式条，空行可用「＋」或 `/` 插入内容块。文件类型、进展和优先级是工作台的管理字段，在文档标题栏直接查看和修改，不属于正文。修改后可保存或取消；切换文档会保留当前页面中的草稿，需先保存或取消才能发布。正文仍以 Markdown 保存；遇到不能无损保存的原有内容时，工作台会提示正文只读，不改写原文。飞书来源、刷新和评论入口仅在对应文档内显示。
-- 项目级「新建会话」不会自动带入正在阅读的文档。需要引用时，在会话输入 `@` 选择一份项目文档，引用附着在当前消息中，不改变会话默认关联。输入框底部只有模型设置与发送；处理中的停止操作在「正在处理」旁。可直接粘贴截图，发送前点击缩略图查看大图，通过关闭按钮、Esc 或点击遮罩关闭，附件右侧的叉号用于移除截图。文档、会话、原型都可独立全屏。
+- 项目级「新建会话」不会自动带入正在阅读的文档。需要引用时，在会话输入 `@` 选择一份项目文档，引用附着在当前消息中，不改变会话默认关联。输入框底部只有模型选择与发送；处理中的停止操作在「正在处理」旁。可直接粘贴截图，发送前点击缩略图查看大图，通过关闭按钮、Esc 或点击遮罩关闭，附件右侧的叉号用于移除截图。文档、会话、原型都可独立全屏。
 - 右侧可切换设备分辨率。手机、平板等非 Web 端按宽高缩放，整台设备留在视图中；Web 可滚动。切换设备改变实际模拟视口，不改变项目原型或文档配图。按住 Alt 点击原型元素可引用到会话；也可以引用整页或附截图。没有安装 Chrome 时需要安装 Playwright Chromium 才能自动截取需求配图。
 - 原型画面上方可切换端、页面、状态和设备尺寸，显示当前版本。已有历史数据继续保留。
 - 未配置模型时，两个样例使用明确标注的模拟 AI，不能处理任意新项目。飞书未连接时仍能看发布预览，不会把模拟结果说成已分享。
@@ -30,7 +30,7 @@ pnpm workbench
 
 | 集成 | 设置 | 当前验证情况 |
 | --- | --- | --- |
-| SeaWork / Codex | `PM_WORKBENCH_CODEX_ENABLED=1`、`PM_WORKBENCH_SEAWORK_BASE_URL`（Responses API 基础地址）、`PM_WORKBENCH_SEAWORK_API_KEY`、`PM_WORKBENCH_SEAWORK_MODEL`；PATH 提供 Codex CLI 0.146.0，或用 `PM_WORKBENCH_CODEX_BIN` 设绝对路径 | 实际 Codex 进程和本地测试网关已验证，未用真实 SeaWork 凭据；每次启动配置一个模型 |
+| SeaWork / Codex | `PM_WORKBENCH_CODEX_ENABLED=1`、`PM_WORKBENCH_SEAWORK_BASE_URL`（Responses API 基础地址）、`PM_WORKBENCH_SEAWORK_API_KEY`、`PM_WORKBENCH_SEAWORK_MODEL`；PATH 提供 Codex CLI 0.146.0，或用 `PM_WORKBENCH_CODEX_BIN` 设绝对路径 | 实际 Codex 进程和本地测试网关已验证，未用真实 SeaWork 凭据；默认使用配置模型，可用 `PM_WORKBENCH_SEAWORK_MODELS` 提供逗号分隔的可选模型 ID |
 | 飞书 | `PM_WORKBENCH_FEISHU_USER_TOKEN`（授权用户令牌，根据到期时间重新设置）；可选 `PM_WORKBENCH_FEISHU_FOLDER_TOKEN` | REST 测试通过，个人号授权、跨个人号访问和实际发布仍待联调。本版未内置授权页面 |
 | GitHub | `PM_WORKBENCH_GIT_REPO`（对应仓库 checkout 的绝对路径）、`PM_WORKBENCH_GITHUB_REPOSITORY`（明确允许的 owner/name）、`PM_WORKBENCH_GITHUB_TOKEN`（Metadata 和 Contents 读写权限） | 隔离测试已覆盖冲突及数据专用提交。只可指向经过批准且验证为私有的仓库；当前 pm-copilot 的资料写入门禁仍关闭 |
 

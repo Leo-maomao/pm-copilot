@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { runAgent, runtimeAvailable } from '../dist/runtime.js';
+import { runAgent, runtimeAvailable, runtimeModels } from '../dist/runtime.js';
 
 const model = 'gpt-6.2-sol';
 const binary = process.env.PM_WORKBENCH_CODEX_BIN || 'codex';
@@ -27,6 +27,8 @@ const fixtureReply = '这是测试回复。';
 const envKeys = [
   'PM_WORKBENCH_CODEX_ENABLED',
   'PM_WORKBENCH_CODEX_HOME',
+  'PM_WORKBENCH_CODEX_BIN',
+  'PM_WORKBENCH_SEAWORK_MODELS',
   'PM_WORKBENCH_SEAWORK_MODEL',
   'PM_WORKBENCH_SEAWORK_BASE_URL',
   'PM_WORKBENCH_SEAWORK_API_KEY',
@@ -127,6 +129,41 @@ test('Codex runtime is opt-in and requires a secure explicit provider', () => {
   }
 });
 
+test('model metadata exposes only the validated configured allowlist', async () => {
+  const restore = patchEnvironment({
+    PM_WORKBENCH_CODEX_ENABLED: '1',
+    PM_WORKBENCH_CODEX_BIN: process.execPath,
+    PM_WORKBENCH_SEAWORK_MODEL: model,
+    PM_WORKBENCH_SEAWORK_MODELS: ` fixture-second,${model},fixture-second `,
+    PM_WORKBENCH_SEAWORK_BASE_URL: 'https://example.invalid/v1',
+    PM_WORKBENCH_SEAWORK_API_KEY: 'synthetic-only',
+  });
+  try {
+    assert.deepEqual(runtimeModels(), {
+      available: [model, 'fixture-second'],
+      default: model,
+    });
+    await assert.rejects(
+      runAgent({
+        model: 'unconfigured-model',
+        prompt: 'test',
+        cwd: '/unused',
+        signal: new AbortController().signal,
+      }),
+      /所选模型不可用/,
+    );
+    process.env.PM_WORKBENCH_SEAWORK_MODELS = 'valid,invalid model';
+    assert.equal(runtimeModels(), undefined);
+    assert.equal(runtimeAvailable(), false);
+    process.env.PM_WORKBENCH_SEAWORK_MODELS = 'valid,';
+    assert.equal(runtimeModels(), undefined);
+    process.env.PM_WORKBENCH_SEAWORK_MODELS = '';
+    assert.deepEqual(runtimeModels(), { available: [model], default: model });
+  } finally {
+    restore();
+  }
+});
+
 test('pinned app-server streams, steers, resumes and cancels with zero model tools', {
   skip: !supportedCodex && 'Codex CLI 0.146.0 is not installed',
   timeout: 20000,
@@ -145,6 +182,7 @@ test('pinned app-server streams, steers, resumes and cancels with zero model too
       const content = body.input?.flatMap((item) => item.content ?? []) ?? [];
       records.push({
         url: req.url,
+        model: body.model,
         authenticated: req.headers.authorization === 'Bearer synthetic-only',
         tools: body.tools,
         content,
@@ -167,6 +205,7 @@ test('pinned app-server streams, steers, resumes and cancels with zero model too
     PM_WORKBENCH_CODEX_ENABLED: '1',
     PM_WORKBENCH_CODEX_HOME: home,
     PM_WORKBENCH_SEAWORK_MODEL: model,
+    PM_WORKBENCH_SEAWORK_MODELS: 'fixture-second',
     PM_WORKBENCH_SEAWORK_BASE_URL: `http://127.0.0.1:${server.address().port}/v1`,
     PM_WORKBENCH_SEAWORK_API_KEY: 'synthetic-only',
   });
@@ -221,6 +260,7 @@ test('pinned app-server streams, steers, resumes and cancels with zero model too
     assert.equal(
       await runAgent({
         sessionId,
+        model: 'fixture-second',
         prompt: nextMessage,
         cwd,
         signal,
@@ -231,6 +271,8 @@ test('pinned app-server streams, steers, resumes and cancels with zero model too
       fixtureReply,
     );
     assert.equal(resumedId, sessionId);
+    assert.equal(records[0].model, model);
+    assert.equal(records.at(-1).model, 'fixture-second');
     assert.ok(
       records.at(-1).content.some((item) => item.text === initialMessage),
     );

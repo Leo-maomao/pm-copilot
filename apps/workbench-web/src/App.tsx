@@ -129,6 +129,10 @@ export function App() {
     project?.conversations[0];
   const chatKey = chat?.id ?? projectId ?? '';
   const input = drafts[chatKey] ?? emptyInput;
+  const models = workspace?.models?.available ?? [];
+  const selectedModel = models.includes(input.model ?? '')
+    ? (input.model ?? '')
+    : (workspace?.models?.default ?? '');
   const anyRunning = Boolean(
     workspace?.projects.some((item) =>
       item.conversations.some((item) => item.status === 'running'),
@@ -442,17 +446,19 @@ export function App() {
       if (!destination) throw new Error('无法创建会话。');
       await mutate(`${apiConversation(projectId, destination)}/messages`, {
         ...input,
+        model:
+          chat?.status === 'running' ? undefined : selectedModel || undefined,
         text,
       });
       const deliveredKey = destination;
       setDrafts((previous) => {
         if (previous[chatKey] !== input) return previous;
         if (chatKey !== deliveredKey && previous[deliveredKey])
-          return { ...previous, [chatKey]: emptyInput };
+          return { ...previous, [chatKey]: { text: '', model: selectedModel } };
         return {
           ...previous,
-          [chatKey]: emptyInput,
-          [deliveredKey]: emptyInput,
+          [chatKey]: { text: '', model: selectedModel },
+          [deliveredKey]: { text: '', model: selectedModel },
         };
       });
     } catch (error) {
@@ -785,7 +791,8 @@ export function App() {
               status={
                 connections.agent ? 'connected' : demo ? 'demo' : 'unavailable'
               }
-              onSettings={() => setDialog('settings')}
+              models={models}
+              selectedModel={selectedModel}
               error={sendErrors[chatKey]}
               sending={Boolean(sending[chatKey])}
               onInput={setInput}

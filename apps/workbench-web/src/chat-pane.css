@@ -228,21 +228,15 @@
 }
 
 .chat-pane .model-label {
-  display: inline-flex;
-  align-items: center;
-  color: var(--muted);
-  white-space: nowrap;
-  margin-inline: 0 4px;
-  gap: 4px;
-  font-size: 11px;
-  min-height: 27px;
-  padding-inline: 5px;
-  border-radius: var(--radius-sm);
+  max-width: 220px;
+  margin-inline-end: 4px;
 }
 
-.chat-pane .model-label:hover {
-  background: var(--hover);
-  color: var(--ink);
+.chat-pane .model-label > .select-menu-trigger {
+  min-height: 27px;
+  padding-inline: 5px;
+  border-color: transparent;
+  font-size: 11px;
 }
 
 .chat-pane .reference-row {

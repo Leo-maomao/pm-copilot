@@ -30,7 +30,7 @@ interface OptionPopupProps {
   maxWidth?: number;
   placement: 'above' | 'below';
   optionIcon?: ReactNode;
-  emptyMessage?: string;
+  emptyMessage?: string | undefined;
   onHighlight: (index: number) => void;
   onChoose: (index: number) => void;
   onDismiss: () => void;
@@ -139,6 +139,7 @@ export function OptionPopup({
     options.length === 0 ? (
       <div
         ref={list}
+        id={id}
         role="status"
         className="select-menu-list"
         style={position}
@@ -188,6 +189,7 @@ interface SelectMenuProps {
   placement?: 'above' | 'below';
   icon?: ReactNode;
   placeholder?: string;
+  emptyMessage?: string | undefined;
 }
 
 export function SelectMenu({
@@ -200,6 +202,7 @@ export function SelectMenu({
   placement = 'below',
   icon,
   placeholder,
+  emptyMessage,
 }: SelectMenuProps) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -208,7 +211,8 @@ export function SelectMenu({
   const query = useRef({ text: '', at: 0 });
   const selectedIndex = options.findIndex((option) => option.value === value);
   const active = Math.min(activeIndex, options.length - 1);
-  const open = expanded && !disabled && options.length > 0;
+  const open =
+    expanded && !disabled && (options.length > 0 || Boolean(emptyMessage));
 
   const dismiss = useCallback(() => setExpanded(false), []);
 
@@ -226,7 +230,15 @@ export function SelectMenu({
   }
 
   function keyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    if (disabled || !options.length) return;
+    if (disabled) return;
+    if (!options.length) {
+      if (event.key === 'Escape' || event.key === 'Tab') setExpanded(false);
+      if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+        event.preventDefault();
+        setExpanded((previous) => !previous);
+      }
+      return;
+    }
     switch (event.key) {
       case 'Enter':
       case ' ':
@@ -307,12 +319,13 @@ export function SelectMenu({
         aria-label={label}
         title={label}
         aria-expanded={open}
-        aria-controls={open ? id : undefined}
+        aria-controls={open && options.length > 0 ? id : undefined}
+        aria-describedby={open && options.length === 0 ? id : undefined}
         aria-activedescendant={
           open && active >= 0 ? `${id}-${active}` : undefined
         }
         data-value={value}
-        disabled={disabled || !options.length}
+        disabled={disabled || (!options.length && !emptyMessage)}
         onClick={() => {
           if (open) setExpanded(false);
           else {
@@ -346,6 +359,7 @@ export function SelectMenu({
           active={active}
           selectedIndex={selectedIndex}
           placement={placement}
+          emptyMessage={emptyMessage}
           onHighlight={setActiveIndex}
           onChoose={choose}
           onDismiss={dismiss}

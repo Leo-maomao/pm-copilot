@@ -44,7 +44,7 @@ import {
 } from './integrations.js';
 import { renderPreview } from './preview.js';
 import { readPublicRepository } from './repository.js';
-import { runAgent, runtimeAvailable } from './runtime.js';
+import { runAgent, runtimeAvailable, runtimeModels } from './runtime.js';
 import {
   applyProposal,
   parseProposal,
@@ -107,6 +107,7 @@ const active = new Map<
     steer?: (value: string) => Promise<void>;
     latest?: string;
     version: number;
+    model?: string;
   }
 >();
 const pending = new Map<string, Promise<void>>();
@@ -114,12 +115,14 @@ const publicationLock = new Set<string>();
 let syncing = false;
 let origin: string;
 function workspace(notice?: string): Workspace {
+  const models = runtimeModels();
   return {
     projects: store.projects.map((p) => ({
       ...p,
       conversations: p.conversations.map(({ sessionId: _session, ...c }) => c),
     })),
-    connections: { agent: runtimeAvailable(), ...integrationStatus() },
+    connections: { agent: Boolean(models), ...integrationStatus() },
+    ...(models ? { models } : {}),
     ...(notice ? { notice } : {}),
   };
 }
@@ -285,12 +288,15 @@ function imageUpload(value: unknown, max: number) {
 
 type JobInput = {
   text: string;
+  model?: string;
   reference?: string;
   documentId?: string;
   image?: { data: Buffer; kind: string };
   syncDocument?: string;
 };
 function schedule(projectId: string, chatId: string, input: JobInput) {
+  const model = input.model ?? runtimeModels()?.default;
+  input = { ...input, ...(model ? { model } : {}) };
   const run = async () => {
     let scratch: string | undefined;
     const box: {
@@ -299,7 +305,13 @@ function schedule(projectId: string, chatId: string, input: JobInput) {
       steer?: (value: string) => Promise<void>;
       latest?: string;
       version: number;
-    } = { chatId, abort: new AbortController(), version: 0 };
+      model?: string;
+    } = {
+      chatId,
+      abort: new AbortController(),
+      version: 0,
+      ...(input.model ? { model: input.model } : {}),
+    };
     active.set(projectId, box);
     const controller = box.abort;
     const timeout = setTimeout(() => controller.abort(), 240_000);
@@ -374,6 +386,7 @@ function schedule(projectId: string, chatId: string, input: JobInput) {
             : input.text;
           const result = await runAgent({
             cwd: scratch,
+            ...(input.model ? { model: input.model } : {}),
             prompt: promptFor(
               base,
               chat,
@@ -845,8 +858,16 @@ const server = createServer(async (req, res) => {
       const b = await params(req);
       const text = str(b.text, 20000);
       const chatId = ident(key);
+      const models = runtimeModels();
+      if (
+        b.model !== undefined &&
+        (typeof b.model !== 'string' || !models?.available.includes(b.model))
+      )
+        reject(400, '所选模型不可用。');
+      const model = typeof b.model === 'string' ? b.model : models?.default;
       const payload: JobInput = {
         text,
+        ...(model ? { model } : {}),
         ...(b.documentId ? { documentId: ident(b.documentId) } : {}),
         ...(b.prototypeRef ? { reference: str(b.prototypeRef, 1600) } : {}),
         ...(b.image
@@ -864,6 +885,8 @@ const server = createServer(async (req, res) => {
           if (job?.chatId !== chatId)
             reject(409, '这条会话正在等待执行，请稍后再补充');
           if (payload.image) reject(409, '运行中的会话只支持补充文字');
+          if (b.model !== undefined && payload.model !== job?.model)
+            reject(409, '运行中的会话不能切换模型。');
           if (job) {
             job.latest = text;
             job.version++;

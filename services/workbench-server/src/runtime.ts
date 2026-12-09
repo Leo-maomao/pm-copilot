@@ -7,6 +7,7 @@ import { asRecord, CodexRpc } from './runtime-rpc.js';
 
 export interface RuntimeRequest {
   sessionId?: string;
+  model?: string;
   prompt: string;
   cwd: string;
   signal: AbortSignal;
@@ -24,6 +25,7 @@ const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
 const TURN_TIMEOUT_MS = 300_000;
 const INTERRUPT_TIMEOUT_MS = 1_500;
+const MODEL_ID = /^[a-zA-Z0-9_./:-]{1,128}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const boundaryInstructions = [
@@ -41,6 +43,7 @@ interface RuntimeConfig {
   home: string;
   baseUrl: string;
   model: string;
+  models: string[];
   apiKey: string;
 }
 
@@ -57,12 +60,18 @@ function runtimeConfig(): RuntimeConfig | undefined {
     !apiKey ||
     /[\r\n]/.test(apiKey) ||
     !model ||
-    !/^[a-zA-Z0-9_./:-]{1,128}$/.test(model) ||
+    !MODEL_ID.test(model) ||
     !provider ||
     !isAbsolute(home) ||
     (configured && !isAbsolute(configured))
   )
     return;
+
+  const additionalModels = process.env.PM_WORKBENCH_SEAWORK_MODELS;
+  const models = additionalModels?.trim()
+    ? additionalModels.split(',').map((value) => value.trim())
+    : [];
+  if (models.some((value) => !MODEL_ID.test(value))) return;
 
   let url: URL;
   try {
@@ -95,11 +104,25 @@ function runtimeConfig(): RuntimeConfig | undefined {
     }
   });
   if (!binary) return;
-  return { binary, home, baseUrl: url.href.replace(/\/+$/, ''), model, apiKey };
+  return {
+    binary,
+    home,
+    baseUrl: url.href.replace(/\/+$/, ''),
+    model,
+    models: [...new Set([model, ...models])],
+    apiKey,
+  };
 }
 
 export function runtimeAvailable(): boolean {
   return runtimeConfig() !== undefined;
+}
+
+export function runtimeModels():
+  | { available: string[]; default: string }
+  | undefined {
+  const config = runtimeConfig();
+  if (config) return { available: config.models, default: config.model };
 }
 
 function inside(path: string, base: string): boolean {
@@ -390,6 +413,9 @@ function textInput(text: string): {
 export async function runAgent(request: RuntimeRequest): Promise<string> {
   const config = runtimeConfig();
   if (!config) throw new Error('未配置 SeaWork 模型。');
+  const model = request.model ?? config.model;
+  if (!config.models.includes(model)) throw new Error('所选模型不可用。');
+  const selectedConfig = { ...config, model };
   const prompt = boundedText(
     request.prompt,
     MAX_PROMPT_BYTES,
@@ -406,7 +432,7 @@ export async function runAgent(request: RuntimeRequest): Promise<string> {
   if (request.signal.aborted) throw abortError();
   const env = childEnvironment(home, config.apiKey);
   verifyBinary(config, childEnvironment(home, ''), cwd);
-  const child = spawn(config.binary, runtimeArgs(config), {
+  const child = spawn(config.binary, runtimeArgs(selectedConfig), {
     cwd,
     env,
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -445,7 +471,7 @@ export async function runAgent(request: RuntimeRequest): Promise<string> {
       cwd,
       sandbox: 'read-only',
       approvalPolicy: 'never',
-      model: config.model,
+      model,
       modelProvider: 'workbench_seawork',
       baseInstructions: boundaryInstructions,
       developerInstructions: boundaryInstructions,

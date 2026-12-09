@@ -92,6 +92,7 @@ export interface Project {
 export interface Workspace {
   projects: Project[];
   connections: { agent: boolean; feishu: boolean; git: boolean };
+  models?: { available: string[]; default: string };
   notice?: string;
 }
 

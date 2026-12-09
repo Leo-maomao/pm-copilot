@@ -4,7 +4,6 @@ import {
   ArrowRight,
   ArrowUp,
   BoxSelect,
-  CircleAlert,
   FileText,
   MessageSquare,
   PanelBottomClose,
@@ -22,11 +21,12 @@ import {
 } from 'react';
 import { IconButton, Modal, PanelFullscreenButton } from './controls';
 import { Markdown } from './markdown';
-import { OptionPopup } from './select-menu';
+import { OptionPopup, SelectMenu } from './select-menu';
 import './chat-pane.css';
 
 export interface ChatInput {
   text: string;
+  model?: string | undefined;
   documentId?: string | undefined;
   prototypeRef?: string | undefined;
   image?: string | undefined;
@@ -66,7 +66,8 @@ interface ChatPaneProps {
   onSend: () => void;
   onStop: () => void;
   onNew?: (() => void) | undefined;
-  onSettings: () => void;
+  models: string[];
+  selectedModel: string;
   onCollapse?: (() => void) | undefined;
   onFocus: () => void;
   onJump: (documentId: string, section?: string | undefined) => void;
@@ -87,7 +88,8 @@ export function ChatPane({
   onSend,
   onStop,
   onNew,
-  onSettings,
+  models,
+  selectedModel,
   onCollapse,
   onFocus,
   onJump,
@@ -447,25 +449,24 @@ export function ChatPane({
             )}
             <div className="composer-toolbar">
               <div className="composer-end">
-                <button
-                  type="button"
+                <SelectMenu
+                  label="选择模型"
                   className="model-label"
-                  aria-label={status === 'connected' ? '模型设置' : undefined}
-                  onClick={onSettings}
-                  title={
+                  value={selectedModel}
+                  options={models.map((model) => ({
+                    value: model,
+                    label: model,
+                  }))}
+                  onChange={(model) => onInput({ model })}
+                  disabled={busy || sending}
+                  placement="above"
+                  placeholder={status === 'demo' ? '模拟回复' : '未连接模型'}
+                  emptyMessage={
                     status === 'demo'
-                      ? '当前使用模拟回复，打开连接设置'
-                      : '打开连接设置'
+                      ? '当前使用模拟回复，暂无可用模型'
+                      : '暂无可用模型，请先配置 SeaWork 模型连接'
                   }
-                >
-                  {status !== 'connected' && (
-                    <CircleAlert size={12} aria-hidden="true" />
-                  )}
-                  {status === 'connected' ? '模型设置' : '未连接模型'}
-                  {status === 'demo' && (
-                    <span className="sr-only">，当前使用模拟回复</span>
-                  )}
-                </button>
+                />
                 <IconButton
                   label={busy ? '发送补充说明' : '发送消息'}
                   type="submit"

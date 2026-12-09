@@ -16,7 +16,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { Store } from '../dist/data.js';
 import { demoProjects } from '../dist/samples.js';
 
-async function launch(t) {
+async function launch(t, environment = {}) {
   const root = await mkdtemp(join(tmpdir(), 'pm-workbench-test-'));
   const child = spawn(process.execPath, ['dist/server.js'], {
     cwd: new URL('../', import.meta.url),
@@ -28,6 +28,7 @@ async function launch(t) {
       PM_WORKBENCH_CODEX_ENABLED: '0',
       PM_WORKBENCH_FEISHU_USER_TOKEN: '',
       PM_WORKBENCH_GITHUB_TOKEN: '',
+      ...environment,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -66,6 +67,36 @@ async function launch(t) {
   };
   return { get, write, snapshot, project, settle, origin, root };
 }
+
+test('workspace exposes configured models and messages reject invalid selections before saving', async (t) => {
+  const { snapshot, write, project } = await launch(t, {
+    PM_WORKBENCH_CODEX_ENABLED: '1',
+    PM_WORKBENCH_CODEX_BIN: process.execPath,
+    PM_WORKBENCH_SEAWORK_MODEL: 'fixture-default',
+    PM_WORKBENCH_SEAWORK_MODELS: 'fixture-second,fixture-default',
+    PM_WORKBENCH_SEAWORK_BASE_URL: 'https://example.invalid/v1',
+    PM_WORKBENCH_SEAWORK_API_KEY: 'synthetic-only',
+  });
+  const workspace = await snapshot();
+  assert.deepEqual(workspace.models, {
+    available: ['fixture-default', 'fixture-second'],
+    default: 'fixture-default',
+  });
+  assert.equal(workspace.connections.agent, true);
+  assert.ok(!JSON.stringify(workspace).includes('synthetic-only'));
+  const before = await project();
+  for (const model of ['unconfigured', '', 42, null]) {
+    const result = await write(
+      '/api/projects/shop/conversations/shop-initial/messages',
+      {
+        text: '模型校验测试',
+        model,
+      },
+    );
+    assert.equal(result.status, 400);
+  }
+  assert.deepEqual((await project()).conversations, before.conversations);
+});
 
 test('project links are optional, validated and persist across reloads', async (t) => {
   const { write, root } = await launch(t);
