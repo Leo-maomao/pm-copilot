@@ -771,6 +771,16 @@ const server = createServer(async (req, res) => {
       return send(res, workspace());
     }
     const projectId = ident(parts[2]);
+    if (method === 'POST' && parts.length === 4 && parts[3] === 'assets') {
+      const b = await params(req);
+      const project = store.get(projectId);
+      requireWrite(project);
+      const { data, kind } = imageUpload(b.image, 4 * 1024 * 1024);
+      const extension = kind === 'jpeg' ? 'jpg' : kind;
+      const filename = `${id()}.${extension}`;
+      await store.asset(projectId, filename, data);
+      return send(res, { path: `assets/${filename}` }, 201);
+    }
     if (method === 'PUT' && parts.length === 3) {
       const b = await params(req);
       const name = str(b.name, 180).trim();

@@ -8,6 +8,7 @@ import {
 import {
   Bold,
   Code,
+  ImagePlus,
   Italic,
   Link2,
   Plus,
@@ -26,6 +27,7 @@ import {
 import { safeLink } from './markdown';
 import { SelectMenu } from './select-menu';
 import './document-formatting.css';
+import { uploadDocumentImage } from './document-images';
 import { TableSizePicker } from './table-size-picker';
 
 const marks = [
@@ -103,9 +105,16 @@ const tableActions = [
   },
 ];
 
-export function DocumentFormatting({ editor }: { editor: Editor }) {
+export function DocumentFormatting({
+  editor,
+  projectId,
+}: {
+  editor: Editor;
+  projectId?: string | undefined;
+}) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [tableOpen, setTableOpen] = useState(false);
+  const imageInput = useRef<HTMLInputElement>(null);
   const {
     selectedFormat,
     insideTable,
@@ -180,6 +189,45 @@ export function DocumentFormatting({ editor }: { editor: Editor }) {
       >
         <Link2 size={15} aria-hidden="true" />
       </IconButton>
+      <input
+        ref={imageInput}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        hidden
+        aria-label="选择要插入的图片"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (!file) return;
+          if (file.size > 4 * 1024 * 1024) {
+            window.alert('图片不能超过 4 MiB');
+            return;
+          }
+          void (async () => {
+            try {
+              if (!projectId) throw new Error('未选择项目');
+              const path = await uploadDocumentImage(projectId, file);
+              editor
+                .chain()
+                .focus()
+                .setImage({
+                  src: path,
+                  alt: file.name.replace(/\.[^.]+$/, ''),
+                })
+                .run();
+            } catch {
+              window.alert('图片上传失败，请重试');
+            }
+          })();
+        }}
+      />
+      <IconButton
+        label="插入图片"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => imageInput.current?.click()}
+      >
+        <ImagePlus size={15} aria-hidden="true" />
+      </IconButton>
       <span className="tool-rule" aria-hidden="true" />
       {insideTable ? (
         <SelectMenu
@@ -223,7 +271,12 @@ export function DocumentFormatting({ editor }: { editor: Editor }) {
           document.body,
         )}
       {tableOpen && (
-        <TableSizePicker editor={editor} onClose={() => setTableOpen(false)} />
+        <div className="table-size-anchor">
+          <TableSizePicker
+            editor={editor}
+            onClose={() => setTableOpen(false)}
+          />
+        </div>
       )}
     </fieldset>
   );

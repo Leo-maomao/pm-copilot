@@ -19,6 +19,7 @@ import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DocumentBlockMenu } from './document-block-menu';
 import { DocumentFormatting, InlineFormatButtons } from './document-formatting';
+import { uploadDocumentImage } from './document-images';
 import { Markdown, safeImage, safeLink } from './markdown';
 
 function protectsSource(body: string) {
@@ -202,6 +203,43 @@ function RichDocumentBody({
           FORBID_TAGS: ['audio', 'video', 'iframe', 'source', 'input'],
           FORBID_ATTR: ['srcset', 'style'],
         }),
+      handlePaste: (view, event) => {
+        const images = Array.from(event.clipboardData?.items ?? [])
+          .filter(
+            (item) => item.kind === 'file' && item.type.startsWith('image/'),
+          )
+          .map((item) => item.getAsFile())
+          .filter((file): file is File => Boolean(file));
+        if (!images.length || !projectId) return false;
+        event.preventDefault();
+        const position = view.state.selection.from;
+        void Promise.all(
+          images.map(async (file) => ({
+            file,
+            path: await uploadDocumentImage(projectId, file),
+          })),
+        )
+          .then((uploads) => {
+            if (view.isDestroyed) return;
+            const imageNodes = uploads.flatMap(({ file, path }) => {
+              const image = view.state.schema.nodes.image?.create({
+                src: path,
+                alt: file.name.replace(/\.[^.]+$/, '') || '粘贴的图片',
+              });
+              return image ? [image] : [];
+            });
+            if (!imageNodes.length) return;
+            const safePosition = Math.min(
+              position,
+              view.state.doc.content.size,
+            );
+            view.dispatch(
+              view.state.tr.insert(safePosition, imageNodes).scrollIntoView(),
+            );
+          })
+          .catch(() => window.alert('图片粘贴失败，请重试'));
+        return true;
+      },
     },
     onUpdate: ({ editor, transaction }) => {
       if (!transaction.docChanged) return;
@@ -244,7 +282,11 @@ function RichDocumentBody({
       const reloaded = parsed.content?.length
         ? editor.schema.nodeFromJSON(parsed)
         : editor.schema.topNodeType.createAndFill();
-      return Boolean(reloaded?.eq(editor.state.doc));
+      return Boolean(
+        reloaded &&
+          (reloaded.eq(editor.state.doc) ||
+            editor.markdown?.serialize(reloaded.toJSON()) === markdown),
+      );
     };
     return () => {
       validator.current = undefined;
@@ -257,7 +299,10 @@ function RichDocumentBody({
       {editor && !locked && (
         <>
           {toolbarHost &&
-            createPortal(<DocumentFormatting editor={editor} />, toolbarHost)}
+            createPortal(
+              <DocumentFormatting editor={editor} projectId={projectId} />,
+              toolbarHost,
+            )}
           <DocumentBlockMenu editor={editor} />
           <SelectionTools editor={editor} />
         </>

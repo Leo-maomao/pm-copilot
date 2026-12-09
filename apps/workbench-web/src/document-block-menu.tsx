@@ -204,7 +204,12 @@ export function DocumentBlockMenu({ editor }: { editor: Editor }) {
         />
       )}
       {tableOpen && (
-        <TableSizePicker editor={editor} onClose={() => setTableOpen(false)} />
+        <div className="table-size-anchor">
+          <TableSizePicker
+            editor={editor}
+            onClose={() => setTableOpen(false)}
+          />
+        </div>
       )}
     </FloatingMenu>
   );

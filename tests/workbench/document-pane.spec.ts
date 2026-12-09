@@ -100,7 +100,10 @@ test('文档打开即可按排版直接编辑，切换文档保留草稿', async
   await expect(editor.locator('ol').first()).toBeVisible();
   await expect(save).toBeHidden();
 
-  await expect(header.locator('.doc-breadcrumb')).toHaveText('文档');
+  await expect(header.locator('.doc-breadcrumb-path')).toHaveText(
+    '文档/需求文档',
+  );
+  await expect(header.getByRole('combobox')).toHaveCount(0);
 
   const editedText = '一段未保存的正文';
   await appendParagraph(editor, editedText);
@@ -271,7 +274,7 @@ test('从会话跳转到长文档的章节时滚动到可编辑正文对应位�
   await expect(save).toBeHidden();
 });
 
-test('新建文档直接打开，标题、项目资料分类和正文保存后仍可编辑', async ({
+test('新建文档直接打开，标题、文档分类面包屑和正文保存后仍可编辑', async ({
   page,
 }) => {
   await page.goto('/');
@@ -282,17 +285,13 @@ test('新建文档直接打开，标题、项目资料分类和正文保存后�
   await expect(title).toHaveAttribute('autocomplete', 'off');
   await expect(title).toBeFocused();
   await title.fill('新的商业化方案');
-  await doc.getByRole('combobox', { name: '文件类型' }).click();
-  await page.getByRole('option', { name: '产品规划' }).click();
   await editor.focus();
   await page.keyboard.insertText('方案正文');
   await save.click();
   await expect(save).toBeHidden();
   await page.reload();
   await expect(title).toHaveValue('新的商业化方案');
-  await expect(doc.getByRole('combobox', { name: '文件类型' })).toHaveText(
-    '产品规划',
-  );
+  await expect(doc.locator('.doc-breadcrumb-path')).toHaveText('文档/需求文档');
   await expect(editor.getByText('方案正文', { exact: true })).toBeVisible();
   await expect(editor).toBeEditable();
 });

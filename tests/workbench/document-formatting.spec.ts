@@ -77,6 +77,8 @@ test('插入表格后可编辑单元格、添加行列并保存', async ({ page 
   await insert.focus();
   await insert.press('Enter');
   await page.getByRole('option', { name: /表格/ }).click();
+  await expect(page.getByRole('dialog', { name: '插入表格' })).toHaveCount(0);
+  await page.getByRole('button', { name: '3 列 × 3 行' }).hover();
   await page.getByRole('button', { name: '3 列 × 3 行' }).click();
   await expect(body).toBeFocused();
   const table = body.getByRole('table');
@@ -106,4 +108,57 @@ test('插入表格后可编辑单元格、添加行列并保存', async ({ page 
   await expect(table.getByRole('row')).toHaveCount(4);
   await expect(table.getByRole('columnheader')).toHaveCount(4);
   await expect(table.getByRole('cell', { name: '已签收' })).toBeVisible();
+});
+
+test('可上传图片并插入文档，保存后通过项目附件地址读取', async ({ page }) => {
+  const { body, title, tools, save } = await openEditableDocument(page);
+  await title.fill('图片插入测试');
+  const fileChooserPromise = page.waitForEvent('filechooser');
+  await tools.getByRole('button', { name: '插入图片' }).click();
+  const chooser = await fileChooserPromise;
+  await chooser.setFiles({
+    name: 'clipboard.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAOMD8ZkAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  });
+  const image = body.getByRole('img', { name: 'clipboard' });
+  await expect(image).toHaveAttribute('src', /\/api\/assets\/shop\//);
+  await expect(image).toHaveJSProperty('complete', true);
+  await save.click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(save).toBeHidden();
+  await page.reload();
+  await expect(body.getByRole('img', { name: 'clipboard' })).toBeVisible();
+  const document = await page.request
+    .get('/api/workspace')
+    .then((r) => r.json());
+  const saved = document.projects[0].documents.find(
+    (item: { title: string }) => item.title === '图片插入测试',
+  );
+  expect(saved.body).toMatch(/!\[clipboard\]\(assets\/[a-z0-9-]+\.png\)/);
+});
+
+test('粘贴剪贴板图片会上传并插入到光标位置', async ({ page }) => {
+  const { body } = await openEditableDocument(page);
+  await body.focus();
+  await page.evaluate(() => {
+    const bytes = Uint8Array.from(
+      atob(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAOMD8ZkAAAAASUVORK5CYII=',
+      ),
+      (character) => character.charCodeAt(0),
+    );
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], 'pasted.png', { type: 'image/png' }));
+    document.activeElement?.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true }),
+    );
+  });
+  await expect(body.getByRole('img', { name: 'pasted' })).toHaveAttribute(
+    'src',
+    /\/api\/assets\/shop\//,
+  );
 });

@@ -148,6 +148,37 @@ test('project editing preserves its identity, documents, and legacy repository',
   assert.equal((await project()).name, '空链接');
 });
 
+test('document image uploads validate image data and persist project assets', async (t) => {
+  const { write, get } = await launch(t);
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const uploaded = await write('/api/projects/shop/assets', {
+    image: `data:image/png;base64,${png.toString('base64')}`,
+  });
+  assert.equal(uploaded.status, 201);
+  const { path } = await uploaded.json();
+  assert.match(path, /^assets\/[a-z0-9-]+\.png$/);
+  const saved = await get(`/api/assets/shop/${path.slice('assets/'.length)}`);
+  assert.equal(saved.status, 200);
+  assert.deepEqual(Buffer.from(await saved.arrayBuffer()), png);
+
+  assert.notEqual(
+    (
+      await write('/api/projects/shop/assets', {
+        image: `data:image/png;base64,${Buffer.from('not png').toString('base64')}`,
+      })
+    ).status,
+    201,
+  );
+  assert.notEqual(
+    (
+      await write('/api/projects/shop/assets', {
+        image: `data:image/svg+xml;base64,${png.toString('base64')}`,
+      })
+    ).status,
+    201,
+  );
+});
+
 test('document deletion checks its revision, removes the Markdown and preserves conversations', async (t) => {
   const { write, settle, root } = await launch(t);
   const chat = '/api/projects/shop/conversations/shop-initial/messages';

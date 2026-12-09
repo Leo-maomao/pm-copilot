@@ -1,5 +1,5 @@
 import { Input } from '@pm-copilot/ui';
-import { categories, type Doc } from '@pm-copilot/workbench-domain';
+import type { Doc } from '@pm-copilot/workbench-domain';
 import {
   ArrowUpRight,
   FilePlus2,
@@ -8,7 +8,6 @@ import {
   PanelTopClose,
   RotateCw,
   Send,
-  TriangleAlert,
 } from 'lucide-react';
 import {
   type Dispatch,
@@ -26,7 +25,6 @@ import {
   renameMirroredHeading,
 } from './document-editor';
 import { inlineMarkdownText, sectionId } from './markdown';
-import { SelectMenu } from './select-menu';
 import { showError } from './state';
 import './document-pane.css';
 
@@ -34,7 +32,6 @@ export interface Jump {
   token: number;
   section?: string | undefined;
 }
-
 type DocumentDraft = Pick<
   Doc,
   'title' | 'category' | 'body' | 'revision' | 'status' | 'priority'
@@ -318,16 +315,15 @@ export function DocumentPane({
       <header className="pane-header">
         <div className="pane-title">
           <FileText size={16} aria-hidden="true" />
-          <h2 className="doc-breadcrumb">文档</h2>
-          {doc && current && (
-            <InlineDocumentProperties
-              key={key}
-              doc={current}
-              needsSync={doc.needsSync}
-              locked={Boolean(operation)}
-              onChange={(metadata) => updateDraft({ metadata })}
-            />
-          )}
+          <h2 className="doc-breadcrumb-path">
+            <span className="doc-breadcrumb">文档</span>
+            {current && (
+              <>
+                <span aria-hidden="true">/</span>
+                <span className="doc-breadcrumb">{current.category}</span>
+              </>
+            )}
+          </h2>
         </div>
         <div className="icon-row">
           {doc && (
@@ -530,68 +526,5 @@ function DocumentSourceActions({
         </button>
       )}
     </fieldset>
-  );
-}
-
-function InlineDocumentProperties({
-  doc,
-  needsSync,
-  locked,
-  onChange,
-}: {
-  doc: DocumentDraft;
-  needsSync: Doc['needsSync'];
-  locked: boolean;
-  onChange: (update: Partial<DocumentDraft>) => void;
-}) {
-  return (
-    <div className="doc-inline-properties">
-      <SelectMenu
-        label="文件类型"
-        value={doc.category}
-        disabled={locked}
-        options={categories
-          .filter((item) => item !== '设计稿' || item === doc.category)
-          .map((item) => ({ value: item, label: item }))}
-        onChange={(value) => onChange({ category: value as Doc['category'] })}
-      />
-      {doc.category === '需求文档' && (
-        <>
-          <SelectMenu
-            label="进展"
-            value={doc.status}
-            disabled={locked}
-            options={[
-              ...new Set([
-                doc.status,
-                '规划中',
-                '讨论中',
-                '草稿',
-                '待评审',
-                '已确认',
-                '待开发',
-                '已上线',
-              ]),
-            ].map((status) => ({ value: status, label: status }))}
-            onChange={(status) => onChange({ status })}
-          />
-          <SelectMenu
-            label="优先级"
-            value={doc.priority}
-            disabled={locked}
-            options={[...new Set([doc.priority, '普通', '高', '低'])].map(
-              (priority) => ({ value: priority, label: priority }),
-            )}
-            onChange={(priority) => onChange({ priority })}
-          />
-        </>
-      )}
-      {needsSync && (
-        <span className="badge doc-sync-warning" title="原型待同步">
-          <TriangleAlert size={12} aria-hidden="true" />
-          <span>原型待同步</span>
-        </span>
-      )}
-    </div>
   );
 }
