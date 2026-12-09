@@ -21,6 +21,9 @@
     },
     {
       "path": "./services/workbench-server"
+    },
+    {
+      "path": "./apps/workbench-style-lab"
     }
   ]
 }
