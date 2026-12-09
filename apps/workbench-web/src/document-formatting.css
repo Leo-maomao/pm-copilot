@@ -47,6 +47,30 @@
   height: 28px;
 }
 
+.doc-formatting .table-tools-label {
+  margin-inline: 3px 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.doc-formatting .table-action-button {
+  display: inline-flex;
+  width: auto;
+  min-width: 0;
+  gap: 5px;
+  padding-inline: 7px;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.doc-formatting .table-action-button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.doc-formatting .table-action-danger {
+  color: var(--danger, #b42318);
+}
+
 .doc-formatting .icon-button[aria-pressed="true"] {
   color: var(--accent);
   background: var(--hover);
@@ -81,5 +105,10 @@
 
   .doc-formatting .icon-button {
     width: 26px;
+  }
+
+  .doc-formatting .table-action-button {
+    width: auto;
+    padding-inline: 5px;
   }
 }

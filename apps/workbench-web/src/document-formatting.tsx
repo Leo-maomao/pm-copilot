@@ -77,34 +77,6 @@ export function InlineFormatButtons({ editor }: { editor: Editor }) {
 }
 
 const paragraphFormats = [paragraphAction, ...blockFormats];
-const tableActions = [
-  {
-    value: 'addRow',
-    label: '在下方插入行',
-    apply: (c: ChainedCommands) => c.addRowAfter(),
-  },
-  {
-    value: 'addColumn',
-    label: '在右侧插入列',
-    apply: (c: ChainedCommands) => c.addColumnAfter(),
-  },
-  {
-    value: 'deleteRow',
-    label: '删除当前行',
-    apply: (c: ChainedCommands) => c.deleteRow(),
-  },
-  {
-    value: 'deleteColumn',
-    label: '删除当前列',
-    apply: (c: ChainedCommands) => c.deleteColumn(),
-  },
-  {
-    value: 'deleteTable',
-    label: '删除表格',
-    apply: (c: ChainedCommands) => c.deleteTable(),
-  },
-];
-
 export function DocumentFormatting({
   editor,
   projectId,
@@ -155,14 +127,6 @@ export function DocumentFormatting({
       };
     },
   });
-  const availableTableActions = tableActions.filter(({ value }) =>
-    value === 'deleteRow'
-      ? canDeleteRow
-      : value === 'deleteColumn'
-        ? canDeleteColumn
-        : true,
-  );
-
   return (
     <fieldset className="doc-formatting" aria-label="正文格式工具">
       <SelectMenu
@@ -262,43 +226,53 @@ export function DocumentFormatting({
       <span className="tool-rule" aria-hidden="true" />
       {insideTable ? (
         <>
-          <SelectMenu
-            label="表格操作"
-            placeholder="表格"
-            value=""
-            options={availableTableActions.filter(({ value }) =>
-              ['addRow', 'addColumn'].includes(value),
-            )}
-            icon={<Table2 size={14} />}
-            onChange={(value) => {
-              availableTableActions
-                .find((action) => action.value === value)
-                ?.apply(editor.chain().focus())
-                .run();
-            }}
-          />
+          <span className="table-tools-label">表格</span>
+          <IconButton
+            label="插入行"
+            className="table-action-button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => editor.chain().focus().addRowAfter().run()}
+          >
+            <Rows3 size={15} aria-hidden="true" />
+            <span>加行</span>
+          </IconButton>
+          <IconButton
+            label="插入列"
+            className="table-action-button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => editor.chain().focus().addColumnAfter().run()}
+          >
+            <Columns3 size={15} aria-hidden="true" />
+            <span>加列</span>
+          </IconButton>
           <IconButton
             label="删除当前行"
+            className="table-action-button"
             disabled={!canDeleteRow}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => editor.chain().focus().deleteRow().run()}
           >
             <Rows3 size={15} aria-hidden="true" />
+            <span>删行</span>
           </IconButton>
           <IconButton
             label="删除当前列"
+            className="table-action-button"
             disabled={!canDeleteColumn}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => editor.chain().focus().deleteColumn().run()}
           >
             <Columns3 size={15} aria-hidden="true" />
+            <span>删列</span>
           </IconButton>
           <IconButton
             label="删除表格"
+            className="table-action-button table-action-danger"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => editor.chain().focus().deleteTable().run()}
           >
             <Trash2 size={15} aria-hidden="true" />
+            <span>删表格</span>
           </IconButton>
         </>
       ) : (
