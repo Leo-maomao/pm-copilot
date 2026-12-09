@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import { IconButton } from './controls';
+import { MomoMark, MomoPortrait } from './momo-mark';
 import type { ProjectView } from './state';
 import { showError } from './state';
 import './sidebar.css';
@@ -100,6 +101,7 @@ export function Sidebar({
 
   return (
     <aside className="sidebar" id="panel-files" aria-label="项目与资料">
+      <MomoPortrait className="sidebar-watermark" />
       <div className="sidebar-sections">
         <SidebarSection
           title="项目"
@@ -256,6 +258,15 @@ export function Sidebar({
         )}
       </div>
       <div className="side-footer">
+        <div className="side-profile">
+          <span className="side-profile-mark">
+            <MomoMark size={44} />
+          </span>
+          <span className="side-profile-copy">
+            <strong>桃桃</strong>
+            <span>你的 AI 产品搭子</span>
+          </span>
+        </div>
         <button className="connections-link" type="button" onClick={onSettings}>
           <Settings2 size={15} aria-hidden="true" />
           <span>连接设置</span>

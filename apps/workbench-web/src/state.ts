@@ -35,11 +35,12 @@ export interface Preferences {
   projects: Record<string, ProjectView>;
 }
 
-const storageKey = 'pm-copilot.workbench.view.v1';
+const storageKey = 'pm-copilot.workbench.view.v2';
+const previousStorageKey = 'pm-copilot.workbench.view.v1';
 const defaultLayout: Layout = {
-  left: 236,
-  right: 506,
-  docPercent: 56,
+  left: 255,
+  right: 420,
+  docPercent: 60,
   hidden: {},
 };
 const emptyView: ProjectView = { folderVisibility: {} };
@@ -47,21 +48,28 @@ const emptyView: ProjectView = { folderVisibility: {} };
 export function loadPreferences(): Preferences {
   const defaults = { layout: defaultLayout, projects: {} };
   try {
+    const current = localStorage.getItem(storageKey);
     const stored = JSON.parse(
-      localStorage.getItem(storageKey) ?? 'null',
+      current ?? localStorage.getItem(previousStorageKey) ?? 'null',
     ) as Preferences | null;
     if (stored?.projects && stored.layout?.hidden) {
+      const layout = current
+        ? stored.layout
+        : {
+            ...defaultLayout,
+            hidden: stored.layout.hidden,
+          };
       if (workPanels.every((panel) => stored.layout.hidden[panel])) {
         // Older versions could save a workspace with only its navigation open.
         return {
           ...stored,
           layout: {
-            ...stored.layout,
+            ...layout,
             hidden: { files: stored.layout.hidden.files ?? false },
           },
         };
       }
-      return stored;
+      return { ...stored, layout };
     }
   } catch {
     // Restricted storage must not prevent the workspace from opening.

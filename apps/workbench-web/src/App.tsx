@@ -26,6 +26,7 @@ import {
   DocumentPane,
   type Jump,
 } from './document-pane';
+import { MomoMark } from './momo-mark';
 import { PrototypePane } from './prototype';
 import { Sidebar } from './sidebar';
 import {
@@ -570,31 +571,40 @@ export function App() {
   const centerVisible = visible('document') || visible('chat');
   const centerPresent = centerVisible || (!mobile && !focus);
   return (
-    <div className="app" style={columnStyle}>
-      {(mobile || !workspace) && (
-        <header
-          className="app-header"
-          data-rail={Boolean(workspace) && visible('files')}
-        >
-          {(!workspace || visible('files') || mobile) && (
-            <div className="app-identity">
-              <Layers3 size={20} strokeWidth={1.8} aria-hidden="true" />
-              <span className="brand-text">产品工作台</span>
-            </div>
-          )}
-          <div className="header-stage">
-            {project && <span className="active-project">{project.name}</span>}
-            {mobile && (
-              <IconButton
-                label="连接设置"
-                onClick={() => setDialog('settings')}
-              >
-                <Settings2 size={16} />
-              </IconButton>
-            )}
+    <div className="app app--momo" style={columnStyle}>
+      <header
+        className="app-header"
+        data-rail={Boolean(workspace) && visible('files')}
+      >
+        {(!workspace || visible('files') || mobile) && (
+          <div className="app-identity">
+            <span className="brand-mark">
+              <MomoMark size={34} />
+            </span>
+            <span className="brand-copy">
+              <span className="brand-text">桃桃工作台</span>
+              <span className="brand-sub">PM Copilot</span>
+            </span>
           </div>
-        </header>
-      )}
+        )}
+        <div className="header-stage">
+          {project && (
+            <span className="header-project">
+              <span>当前项目</span>
+              <strong className="active-project">{project.name}</strong>
+            </span>
+          )}
+          <span className="header-state">
+            <i aria-hidden="true" />
+            本地工作区
+          </span>
+          {mobile && (
+            <IconButton label="连接设置" onClick={() => setDialog('settings')}>
+              <Settings2 size={16} />
+            </IconButton>
+          )}
+        </div>
+      </header>
       {mobile && (
         <nav className="mobile-tabs" aria-label="工作区面板">
           {panels.map((panel) => {

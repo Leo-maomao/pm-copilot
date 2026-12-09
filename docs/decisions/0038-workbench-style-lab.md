@@ -1,6 +1,6 @@
 # 工作台 UI 方向演示与后续选型
 
-- 状态　`console` 方向已完成 DSH 源码适配与 Ego 复核，正式视觉和组件库待用户评审
+- 状态　历史记录，已被 [ADR 0040](./0040-workbench-dsh-momo-theme.md) 取代
 - 日期　2026-12-09
 
 ## 历史背景
@@ -9,12 +9,12 @@
 
 ## 历史实验
 
-- 在 `apps/workbench-style-lab` 建立独立 React/Vite 演示应用，通过 `pnpm style-lab` 启动。开发服务器固定监听 `127.0.0.1:57406` 并启用 `strictPort`。自动化验证可通过 Vite 参数使用 `127.0.0.1:57407`。
+- 曾在 `apps/workbench-style-lab` 建立独立 React/Vite 演示应用，通过 `pnpm style-lab` 启动。开发服务器固定监听 `127.0.0.1:57406` 并启用 `strictPort`。自动化验证可通过 Vite 参数使用 `127.0.0.1:57407`。
 - 三个方案共享同一组中文虚构项目、需求文档、会话和订单原型，以及相同的业务状态和操作。各方案使用真实组件库的输入、按钮、选择、菜单、弹窗、提示和面板分隔能力。演示内的 `UiKit` 只适配这组比较场景所需的组件接口。
 - Mantine 方案使用 `@mantine/core`、`@mantine/hooks`、`@mantine/tiptap` `9.9.0`，验证轻量阅读与集成编辑工具栏。Ant Design 方案使用 `antd` `6.7.3` 和 `@ant-design/x` `2.10.0`，验证紧凑工作台与聊天组件。Radix 方案使用 `@radix-ui/themes` `3.3.0`，结合 `react-resizable-panels` `4.27.0` 验证克制的编辑界面与组合成本。版本以 `pnpm-lock.yaml` 为准。[Mantine](https://mantine.dev/) · [Ant Design](https://ant.design/) · [Ant Design X](https://x.ant.design/) · [Radix Themes](https://www.radix-ui.com/themes/docs/overview/getting-started) · [React Resizable Panels](https://github.com/bvaughn/react-resizable-panels)
 - 演示沿用 React `19.2.8`、Tiptap `3.35.2` 和 Lucide `0.468.0`。Tiptap 管理正文编辑、选区和撤销历史，各方案采用组件库提供的控件表达编辑操作。
 - 保存、回复、连接状态和订单操作使用页面内存中的模拟数据，刷新后恢复初始内容。文档内容在该演示中以编辑器 HTML 状态比较，不产生正式工作台数据或持久化格式。
-- 原始控件库实验保留为选型历史。`apps/workbench-style-lab` 和 `pnpm style-lab` 当前用于下列视觉方向演示。
+- 原始控件库实验保留为选型历史。该独立演示应用和 `pnpm style-lab` 命令已随 ADR 0040 删除。
 
 ## 后续评审口径
 
@@ -50,8 +50,8 @@
 | FormalistBlue `dsh-everforest` `1.7.3`，`d9a68d8971ba7311d3e9364d50695ded3a6b5020` | `src/palette.js`、`src/tokens.js` | 采用 Dark Soft 色阶，通过语义 Token 接入表面、文字、边界、控件和状态。 [皮肤源码](https://github.com/FormalistBlue/dsh-everforest/tree/d9a68d8971ba7311d3e9364d50695ded3a6b5020/src) |
 | 同一 Everforest 版本 | `src/active-session.js`、`src/chat-bubble.js`、`src/color-mode.js` | 将当前会话行的选中样式映射到资料导航，将深色反色气泡映射到用户消息，将 Markdown 标题、引用和表格的内容层次映射到 Tiptap 正文。 |
 
-Demo 由 Workbench 本地状态连接各区域，正文仍使用 Mantine / Tiptap。DSH 的宿主、插件、Lexical 编辑器和会话运行时属于上游运行环境。每个组件的源码路径、版权和许可证见[第三方源码声明](../../apps/workbench-style-lab/THIRD_PARTY_NOTICES.md)。
+Demo 由 Workbench 本地状态连接各区域，正文仍使用 Mantine / Tiptap。DSH 的宿主、插件、Lexical 编辑器和会话运行时属于上游运行环境。演示应用已删除，保留下来的正式实现和许可信息见[第三方源码声明](../../apps/workbench-web/THIRD_PARTY_NOTICES.md)。
 
 ## 适用范围
 
-本决策记录保留早期组件库实验和被否决布局候选的来源与限制，并记录当前 UI 方向 Demo 的评审边界。用户选择、正式组件库决策和迁移范围，以后续评审结果及相应的新 ADR 为准。
+本决策记录保留早期组件库实验、被否决布局候选和 DSH 源码移植 Demo 的来源与限制。用户已选择 DSH 结构并进入正式工作台，其他视觉候选和独立演示应用随 ADR 0040 一并废弃。

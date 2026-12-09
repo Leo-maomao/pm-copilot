@@ -4,6 +4,7 @@ import { App } from './App';
 import { ActionTooltip } from './action-tooltip';
 import '@pm-copilot/ui/styles.css';
 import './styles.css';
+import './momo-theme.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing app root');
