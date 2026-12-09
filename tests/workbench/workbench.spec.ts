@@ -82,9 +82,9 @@ test('文档、会话和原型独立切换，恢复本地选择和布局', async
     .click();
   await expect(title).toHaveValue('会员商业化方案');
   await expect(chat.getByText('产品规划与评审', { exact: true })).toBeVisible();
-  await expect(
-    chat.getByRole('combobox', { name: '引用项目文档' }),
-  ).toHaveAttribute('data-value', '');
+  await expect(chat.getByRole('button', { name: /移除文档引用/ })).toHaveCount(
+    0,
+  );
 
   await prototype.getByRole('button', { name: '微信小程序' }).click();
   await expect(

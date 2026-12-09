@@ -1,5 +1,99 @@
 import { expect, test } from '@playwright/test';
 
+test('输入框只保留模型与发送入口，粘贴截图可查看大图和独立移除', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const chat = page.getByRole('region', { name: 'AI 会话' });
+  const input = chat.getByRole('textbox', { name: '会话消息' });
+  await expect(
+    chat.locator('.composer-toolbar').getByRole('button'),
+  ).toHaveCount(2);
+  await expect(chat.getByRole('button', { name: '添加截图' })).toHaveCount(0);
+  await expect(
+    chat.getByRole('combobox', { name: '引用项目文档' }),
+  ).toHaveCount(0);
+  await input.fill('请分析截图');
+  const source = await input.evaluate((element) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 800;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('无法创建测试图片');
+    context.fillStyle = '#3478cf';
+    context.fillRect(0, 0, 1200, 800);
+    const source = canvas.toDataURL('image/png');
+    const bytes = Uint8Array.from(
+      atob(source.split(',')[1] ?? ''),
+      (character) => character.charCodeAt(0),
+    );
+    const transfer = new DataTransfer();
+    transfer.items.add(
+      new File([bytes], 'screenshot.png', { type: 'image/png' }),
+    );
+    element.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true }),
+    );
+    return source;
+  });
+  const preview = chat.getByRole('button', { name: '查看截图大图' });
+  const thumbnail = preview.locator('img');
+  await expect(thumbnail).toHaveAttribute('src', source);
+  const thumbnailBox = await thumbnail.boundingBox();
+  expect(thumbnailBox).not.toBeNull();
+  const dialog = page.getByRole('dialog', { name: '截图预览' });
+  await preview.click();
+  await expect(dialog).toBeVisible();
+  const image = dialog.getByRole('img', { name: '截图大图' });
+  await expect(image).toHaveAttribute('src', source);
+  await expect(image).toHaveJSProperty('naturalWidth', 1200);
+  const imageBox = await image.boundingBox();
+  expect(imageBox?.width).toBeGreaterThan(thumbnailBox?.width ?? 0);
+  await image.click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: '关闭预览' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(preview).toBeFocused();
+  await expect(input).toHaveValue('请分析截图');
+  await preview.click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(preview).toBeFocused();
+  await preview.click();
+  await page.mouse.click(2, 2);
+  await expect(dialog).toBeHidden();
+  await expect(preview).toBeVisible();
+
+  await chat.getByRole('button', { name: '移除截图', exact: true }).click();
+  await expect(preview).toHaveCount(0);
+  await expect(input).toHaveValue('请分析截图');
+  await input.evaluate((element, source) => {
+    const bytes = Uint8Array.from(
+      atob(source.split(',')[1] ?? ''),
+      (character) => character.charCodeAt(0),
+    );
+    const transfer = new DataTransfer();
+    transfer.items.add(
+      new File([bytes], 'screenshot.png', { type: 'image/png' }),
+    );
+    element.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true }),
+    );
+  }, source);
+  await expect(preview).toBeVisible();
+  const sent = page.waitForRequest(
+    (request) =>
+      request.method() === 'POST' && request.url().endsWith('/messages'),
+  );
+  await chat.getByRole('button', { name: '发送消息', exact: true }).click();
+  expect((await sent).postDataJSON()).toEqual({
+    text: '请分析截图',
+    image: source,
+  });
+  await expect(preview).toHaveCount(0);
+  await expect(input).toHaveAttribute('placeholder', '输入消息，@ 引用文档…');
+});
+
 test('在消息中输入 @，可按文档名称筛选并用键盘引用', async ({ page }) => {
   await page.goto('/');
   const chat = page.getByRole('region', { name: 'AI 会话' });

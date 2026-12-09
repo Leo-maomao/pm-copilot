@@ -1,4 +1,4 @@
-import { Input, Textarea } from '@pm-copilot/ui';
+import { Textarea } from '@pm-copilot/ui';
 import type { Conversation, Doc } from '@pm-copilot/workbench-domain';
 import {
   ArrowRight,
@@ -6,10 +6,8 @@ import {
   BoxSelect,
   CircleAlert,
   FileText,
-  ImagePlus,
   MessageSquare,
   PanelBottomClose,
-  Paperclip,
   Square,
   SquarePen,
   X,
@@ -22,9 +20,9 @@ import {
   useRef,
   useState,
 } from 'react';
-import { IconButton, PanelFullscreenButton } from './controls';
+import { IconButton, Modal, PanelFullscreenButton } from './controls';
 import { Markdown } from './markdown';
-import { OptionPopup, SelectMenu } from './select-menu';
+import { OptionPopup } from './select-menu';
 import './chat-pane.css';
 
 export interface ChatInput {
@@ -100,7 +98,6 @@ export function ChatPane({
     chatId: string | undefined;
     lastMessage: string | undefined;
   }>({ chatId: undefined, lastMessage: undefined });
-  const fileInput = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const caretAfterMention = useRef<number | null>(null);
   const composing = useRef(false);
@@ -108,6 +105,7 @@ export function ChatPane({
   const mentionId = useId();
   const [mention, setMention] = useState<DocumentMention | null>(null);
   const [highlightedOption, setHighlightedOption] = useState(0);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
   const lastFocusRequest = useRef(focusRequest);
   const lastMessage = chat?.messages.at(-1)?.id;
   const busy = chat?.status === 'running';
@@ -298,6 +296,9 @@ export function ChatPane({
             <p className="inline-task" role="status">
               <span className="running-dot" />
               正在处理
+              <IconButton label="停止当前任务" onClick={onStop}>
+                <Square size={13} />
+              </IconButton>
             </p>
           )}
           {chat?.status === 'waiting' && (
@@ -355,17 +356,25 @@ export function ChatPane({
                   </button>
                 )}
                 {input.image && (
-                  <button
-                    type="button"
-                    className="reference-chip screenshot-chip"
-                    data-tooltip="移除截图"
-                    aria-label="移除截图"
-                    onClick={() => onInput({ image: undefined })}
-                  >
-                    <img src={input.image} alt="" />
-                    <span>截图</span>
-                    <X size={12} />
-                  </button>
+                  <div className="reference-chip screenshot-chip">
+                    <button
+                      type="button"
+                      className="screenshot-preview"
+                      data-tooltip="查看截图大图"
+                      aria-label="查看截图大图"
+                      aria-haspopup="dialog"
+                      onClick={() => setPreviewImage(input.image ?? null)}
+                    >
+                      <img src={input.image} alt="截图缩略图" />
+                      <span>截图</span>
+                    </button>
+                    <IconButton
+                      label="移除截图"
+                      onClick={() => onInput({ image: undefined })}
+                    >
+                      <X size={12} />
+                    </IconButton>
+                  </div>
                 )}
               </div>
             )}
@@ -437,68 +446,26 @@ export function ChatPane({
               />
             )}
             <div className="composer-toolbar">
-              <Input
-                ref={fileInput}
-                className="sr-only"
-                aria-label="选择截图文件"
-                tabIndex={-1}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(event) => {
-                  selectImage(event.target.files?.[0]);
-                  event.target.value = '';
-                }}
-              />
-              <IconButton
-                label="添加截图"
-                title="添加截图，也可在消息框粘贴截图"
-                disabled={busy}
-                onClick={() => fileInput.current?.click()}
-              >
-                <ImagePlus size={15} />
-              </IconButton>
-              <SelectMenu
-                className={`composer-reference${referenced ? ' composer-reference--selected' : ''}`}
-                label="引用项目文档"
-                icon={<Paperclip size={14} />}
-                value={referenced?.id ?? ''}
-                options={[
-                  { value: '', label: '引用文档' },
-                  ...documents.map((doc) => ({
-                    value: doc.id,
-                    label: doc.title,
-                  })),
-                ]}
-                onChange={(value) =>
-                  onInput({ documentId: value || undefined })
-                }
-                disabled={busy || !documents.length}
-                placement="above"
-              />
               <div className="composer-end">
-                {status !== 'connected' && (
-                  <button
-                    type="button"
-                    className="model-label"
-                    onClick={onSettings}
-                    title={
-                      status === 'demo'
-                        ? '当前使用模拟回复，打开连接设置'
-                        : '打开连接设置'
-                    }
-                  >
+                <button
+                  type="button"
+                  className="model-label"
+                  aria-label={status === 'connected' ? '模型设置' : undefined}
+                  onClick={onSettings}
+                  title={
+                    status === 'demo'
+                      ? '当前使用模拟回复，打开连接设置'
+                      : '打开连接设置'
+                  }
+                >
+                  {status !== 'connected' && (
                     <CircleAlert size={12} aria-hidden="true" />
-                    未连接模型
-                    {status === 'demo' && (
-                      <span className="sr-only">，当前使用模拟回复</span>
-                    )}
-                  </button>
-                )}
-                {busy && (
-                  <IconButton label="停止当前任务" onClick={onStop}>
-                    <Square size={13} />
-                  </IconButton>
-                )}
+                  )}
+                  {status === 'connected' ? '模型设置' : '未连接模型'}
+                  {status === 'demo' && (
+                    <span className="sr-only">，当前使用模拟回复</span>
+                  )}
+                </button>
                 <IconButton
                   label={busy ? '发送补充说明' : '发送消息'}
                   type="submit"
@@ -511,6 +478,24 @@ export function ChatPane({
             </div>
           </div>
         </form>
+      )}
+      {previewImage && (
+        <Modal
+          label="截图预览"
+          className="chat-image-preview"
+          closeOnBackdrop
+          onClose={() => setPreviewImage(null)}
+        >
+          <header className="modal-header">
+            <h2>截图预览</h2>
+            <IconButton label="关闭预览" onClick={() => setPreviewImage(null)}>
+              <X size={16} />
+            </IconButton>
+          </header>
+          <div className="chat-image-preview-body">
+            <img src={previewImage} alt="截图大图" />
+          </div>
+        </Modal>
       )}
     </section>
   );

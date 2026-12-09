@@ -1,6 +1,6 @@
 import { Maximize2, Minimize2 } from 'lucide-react';
 import type { ComponentPropsWithRef, ReactNode, RefObject } from 'react';
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 type IconButtonProps = ComponentPropsWithRef<'button'> & {
   label: string;
@@ -120,14 +120,18 @@ export function Modal({
   onClose,
   children,
   initialFocus,
+  className = '',
+  closeOnBackdrop = false,
 }: {
   label: string;
   onClose: () => void;
   children: ReactNode;
   initialFocus?: RefObject<HTMLElement | null>;
+  className?: string;
+  closeOnBackdrop?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current;
     if (!element) return;
     if (!element.open) element.showModal();
@@ -139,7 +143,18 @@ export function Modal({
     <dialog
       ref={dialog}
       aria-label={label}
-      className="modal"
+      className={`modal ${className}`}
+      onPointerDown={(event) => {
+        if (!closeOnBackdrop || event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (
+          event.clientX < rect.left ||
+          event.clientX > rect.right ||
+          event.clientY < rect.top ||
+          event.clientY > rect.bottom
+        )
+          onClose();
+      }}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
