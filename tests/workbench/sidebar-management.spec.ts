@@ -52,9 +52,7 @@ test('侧栏编辑非当前项目，不切换选中项；删除当前项目后�
   await expect(project(renamed)).toHaveCount(0);
 });
 
-test('文档标题即时同步，取消回退，保存后移动到新分类并可删除', async ({
-  page,
-}) => {
+test('文档标题自动保存、同步到侧栏并可删除', async ({ page }) => {
   await page.goto('/');
   const sidebar = page.getByRole('complementary', { name: '项目与资料' });
   const project = (name: string) =>
@@ -67,14 +65,10 @@ test('文档标题即时同步，取消回退，保存后移动到新分类并�
   await expect(project('未命名文档').and(selectedRow)).toBeVisible();
   await title.fill(renamed);
   await expect(project(renamed)).toHaveAttribute('aria-current', 'true');
-  await pane.getByRole('button', { name: '取消', exact: true }).click();
-  await expect(project('未命名文档').and(selectedRow)).toBeVisible();
-
   await title.fill(renamed);
-  await pane.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(
-    pane.getByRole('button', { name: '保存', exact: true }),
-  ).toHaveCount(0);
+  await expect(pane.getByRole('button', { name: '发布预览' })).toBeVisible({
+    timeout: 5000,
+  });
   await expect(project(renamed)).toHaveAttribute('aria-current', 'true');
   await page.reload();
   await expect(title).toHaveValue(renamed);
@@ -113,9 +107,9 @@ test('标题可直接编辑且无焦点外框，标题栏不展示文档属性�
   await expect(pane.locator('.doc-breadcrumb-path')).toHaveText(
     '文档/需求文档',
   );
-  const save = pane.getByRole('button', { name: '保存', exact: true });
-  await save.click();
-  await expect(save).toBeHidden();
+  await expect(pane.getByRole('button', { name: '发布预览' })).toBeVisible({
+    timeout: 5000,
+  });
 
   await page.reload();
   await expect(title).toHaveValue(documentTitle);

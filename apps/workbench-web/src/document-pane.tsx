@@ -101,9 +101,10 @@ export function DocumentPane({
   const validateBody = useRef<(() => boolean) | undefined>(undefined);
   const editorId = useId();
   const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
-  const [discardVersion, setDiscardVersion] = useState(0);
+  const [saveState, setSaveState] = useState<'saved' | 'pending'>('saved');
   const key = doc ? `${projectId ?? 'unknown'}/${doc.id}` : '';
   const { draft, base, richBody, operation, error } = editorViews[key] ?? {};
+  const saveRef = useRef<() => Promise<void>>(async () => {});
   const current = draft ?? doc;
   const saving = operation === 'save';
   const isDirty = Boolean(draft);
@@ -244,11 +245,6 @@ export function DocumentPane({
     }
   }
 
-  function discardChanges() {
-    setView({});
-    setDiscardVersion((version) => version + 1);
-  }
-
   function updateDraft(
     change:
       | { metadata: Partial<DocumentDraft> }
@@ -303,10 +299,20 @@ export function DocumentPane({
         body: renameMirroredHeading(draft.body, base.title, draft.title),
       });
       setView({});
+      setSaveState('saved');
     } catch (error) {
       setView({ ...snapshot, error: showError(error) });
     }
   }
+
+  saveRef.current = save;
+
+  useEffect(() => {
+    if (!draft || !base || operation || error) return;
+    setSaveState('pending');
+    const timeout = window.setTimeout(() => void saveRef.current(), 700);
+    return () => window.clearTimeout(timeout);
+  }, [draft, base, operation, error]);
 
   return (
     <section
@@ -332,38 +338,27 @@ export function DocumentPane({
             <>
               <div className="doc-header-actions">
                 {isDirty ? (
-                  <>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      disabled={saving}
-                      onClick={discardChanges}
-                    >
-                      取消
-                    </button>
-                    <button
-                      type="submit"
-                      form={editorId}
-                      className="primary-button"
-                      disabled={saving || !draft?.title.trim()}
-                    >
-                      {saving ? '正在保存…' : '保存'}
-                    </button>
-                  </>
+                  <span className="doc-save-state" role="status">
+                    {saving
+                      ? '正在保存…'
+                      : error
+                        ? '保存失败 · ⌘/Ctrl+S 重试'
+                        : saveState === 'pending'
+                          ? '有未保存的更改…'
+                          : '已自动保存'}
+                  </span>
                 ) : (
-                  <>
-                    <button
-                      type="button"
-                      className="primary-button doc-publish-button"
-                      aria-label={publicationLabel}
-                      data-tooltip={publicationLabel}
-                      disabled={Boolean(operation)}
-                      onClick={onPublish}
-                    >
-                      <Send size={13} aria-hidden="true" />
-                      <span>{publicationLabel}</span>
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    className="primary-button doc-publish-button"
+                    aria-label={publicationLabel}
+                    data-tooltip={publicationLabel}
+                    disabled={Boolean(operation)}
+                    onClick={onPublish}
+                  >
+                    <Send size={13} aria-hidden="true" />
+                    <span>{publicationLabel}</span>
+                  </button>
                 )}
               </div>
               <span className="tool-rule" aria-hidden="true" />
@@ -394,6 +389,16 @@ export function DocumentPane({
             <form
               id={editorId}
               autoComplete="off"
+              onKeyDownCapture={(event) => {
+                if (
+                  event.key.toLowerCase() === 's' &&
+                  (event.metaKey || event.ctrlKey)
+                ) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  void save();
+                }
+              }}
               onSubmit={(event) => {
                 event.preventDefault();
                 void save();
@@ -441,7 +446,7 @@ export function DocumentPane({
                 </p>
               )}
               <DocumentBody
-                key={`${base?.revision ?? doc.revision}/${discardVersion}`}
+                key={`${base?.revision ?? doc.revision}`}
                 body={base?.body ?? doc.body}
                 title={base?.title ?? doc.title}
                 snapshot={richBody}

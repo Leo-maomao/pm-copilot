@@ -12,12 +12,12 @@ async function openEditableDocument(page: Page) {
     body,
     title,
     tools: doc.getByRole('group', { name: '正文格式工具' }),
-    save: doc.getByRole('button', { name: '保存', exact: true }),
+    saved: doc.getByRole('button', { name: /发布预览|发布到飞书|更新飞书/ }),
   };
 }
 
 test('顶部工具能手动设置标题、加粗和链接，无需连接 AI', async ({ page }) => {
-  const { body, title, tools, save } = await openEditableDocument(page);
+  const { body, title, tools, saved } = await openEditableDocument(page);
   await title.fill('工具栏排版测试');
   await expect(tools).toBeVisible();
   await body.click({ position: { x: 5, y: 6 } });
@@ -60,8 +60,7 @@ test('顶部工具能手动设置标题、加粗和链接，无需连接 AI', as
   await tools.getByRole('button', { name: '重做' }).click();
   await expect(body.getByText(/临时文字/)).toBeVisible();
 
-  await save.click();
-  await expect(save).toBeHidden();
+  await expect(saved).toBeVisible({ timeout: 5000 });
   await page.reload();
   await expect(title).toHaveValue('工具栏排版测试');
   await expect(
@@ -77,7 +76,7 @@ test('顶部工具能手动设置标题、加粗和链接，无需连接 AI', as
 });
 
 test('插入表格后可编辑单元格、添加行列并保存', async ({ page }) => {
-  const { body, title, tools, save } = await openEditableDocument(page);
+  const { body, title, tools, saved } = await openEditableDocument(page);
   await title.fill('手动表格测试');
   await body.click({ position: { x: 5, y: 6 } });
   const insertTable = tools.getByRole('button', { name: '插入表格' });
@@ -129,8 +128,7 @@ test('插入表格后可编辑单元格、添加行列并保存', async ({ page 
 
   await table.getByRole('cell').first().click();
   await page.keyboard.insertText('已签收');
-  await save.click();
-  await expect(save).toBeHidden();
+  await expect(saved).toBeVisible({ timeout: 5000 });
   await page.reload();
   await expect(title).toHaveValue('手动表格测试');
   await expect(
@@ -146,7 +144,7 @@ test('插入表格后可编辑单元格、添加行列并保存', async ({ page 
 });
 
 test('可上传图片并插入文档，保存后通过项目附件地址读取', async ({ page }) => {
-  const { doc, body, title, tools, save } = await openEditableDocument(page);
+  const { doc, body, title, tools } = await openEditableDocument(page);
   await title.fill('图片插入测试');
   const fileChooserPromise = page.waitForEvent('filechooser');
   await tools.getByRole('button', { name: '插入图片' }).click();
@@ -165,9 +163,10 @@ test('可上传图片并插入文档，保存后通过项目附件地址读取',
   await expect(
     page.getByRole('status').filter({ hasText: '图片已插入文档' }),
   ).toBeVisible();
-  await save.click();
+  await expect(doc.getByRole('button', { name: '发布预览' })).toBeVisible({
+    timeout: 5000,
+  });
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(save).toBeHidden();
   await page.reload();
   const savedImage = body.getByRole('img', { name: 'clipboard' });
   await expect(savedImage).toBeVisible();
@@ -182,10 +181,10 @@ test('可上传图片并插入文档，保存后通过项目附件地址读取',
   const document = await page.request
     .get('/api/workspace')
     .then((r) => r.json());
-  const saved = document.projects[0].documents.find(
+  const persisted = document.projects[0].documents.find(
     (item: { title: string }) => item.title === '图片插入测试',
   );
-  expect(saved.body).toMatch(/!\[clipboard\]\(assets\/[a-z0-9-]+\.png\)/);
+  expect(persisted.body).toMatch(/!\[clipboard\]\(assets\/[a-z0-9-]+\.png\)/);
 });
 
 test('粘贴剪贴板图片会上传并插入到光标位置', async ({ page }) => {
