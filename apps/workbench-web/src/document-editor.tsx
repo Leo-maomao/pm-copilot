@@ -3,7 +3,11 @@ import { Image } from '@tiptap/extension-image';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { TableKit } from '@tiptap/extension-table';
 import { Markdown as MarkdownExtension } from '@tiptap/markdown';
-import type { Transaction } from '@tiptap/pm/state';
+import {
+  NodeSelection,
+  TextSelection,
+  type Transaction,
+} from '@tiptap/pm/state';
 import { isInTable } from '@tiptap/pm/tables';
 import {
   type Editor,
@@ -15,9 +19,11 @@ import {
 import { BubbleMenu } from '@tiptap/react/menus';
 import { StarterKit } from '@tiptap/starter-kit';
 import DOMPurify from 'dompurify';
+import { Trash2 } from 'lucide-react';
 import { Lexer, walkTokens } from 'marked';
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { IconButton } from './controls';
 import { DocumentBlockMenu } from './document-block-menu';
 import { DocumentFormatting, InlineFormatButtons } from './document-formatting';
 import { uploadDocumentImage } from './document-images';
@@ -233,6 +239,24 @@ function RichDocumentBody({
         spellcheck: 'false',
       },
       handleClick: (view, _position, event) => {
+        const image =
+          event.target instanceof HTMLImageElement
+            ? event.target
+            : event.target instanceof Element
+              ? event.target.closest('img')
+              : null;
+        if (view.editable && image && view.dom.contains(image)) {
+          const position = view.posAtDOM(image, 0);
+          const node = view.state.doc.nodeAt(position);
+          if (node?.type.name === 'image') {
+            view.dispatch(
+              view.state.tr.setSelection(
+                NodeSelection.create(view.state.doc, position),
+              ),
+            );
+            return true;
+          }
+        }
         if (!view.editable || (!event.metaKey && !event.ctrlKey)) return false;
         const link =
           event.target instanceof Element
@@ -384,9 +408,42 @@ function RichDocumentBody({
             )}
           <DocumentBlockMenu editor={editor} />
           <SelectionTools editor={editor} />
+          <ImageSelectionTools editor={editor} />
         </>
       )}
     </div>
+  );
+}
+
+function ImageSelectionTools({ editor }: { editor: Editor }) {
+  const scrollTarget = editor.view.dom.closest<HTMLElement>('.document-scroll');
+  return (
+    <BubbleMenu
+      editor={editor}
+      pluginKey="imageSelectionMenu"
+      className="doc-selection-tools"
+      role="group"
+      aria-label="图片操作"
+      appendTo={() => editor.view.dom.closest('.doc-body') ?? document.body}
+      options={{
+        placement: 'top',
+        offset: 8,
+        hide: true,
+        ...(scrollTarget ? { scrollTarget } : {}),
+      }}
+      shouldShow={({ state }) =>
+        state.selection instanceof NodeSelection &&
+        state.selection.node.type.name === 'image'
+      }
+    >
+      <IconButton
+        label="删除图片"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => editor.chain().focus().deleteSelection().run()}
+      >
+        <Trash2 size={15} aria-hidden="true" />
+      </IconButton>
+    </BubbleMenu>
   );
 }
 
@@ -395,6 +452,7 @@ function SelectionTools({ editor }: { editor: Editor }) {
   return (
     <BubbleMenu
       editor={editor}
+      pluginKey="textSelectionMenu"
       className="doc-selection-tools"
       role="group"
       aria-label="文字格式"
@@ -413,6 +471,14 @@ function SelectionTools({ editor }: { editor: Editor }) {
         offset: 8,
         hide: true,
         ...(scrollTarget ? { scrollTarget } : {}),
+      }}
+      shouldShow={({ state }) => {
+        const { selection } = state;
+        return (
+          selection instanceof TextSelection &&
+          !selection.empty &&
+          selection.$from.parent.inlineContent
+        );
       }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {

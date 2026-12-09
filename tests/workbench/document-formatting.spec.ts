@@ -53,6 +53,13 @@ test('顶部工具能手动设置标题、加粗和链接，无需连接 AI', as
     'https://example.test/guide%29',
   );
 
+  await body.click();
+  await page.keyboard.insertText(' 临时文字');
+  await tools.getByRole('button', { name: '撤销' }).click();
+  await expect(body.getByText(/临时文字/)).toHaveCount(0);
+  await tools.getByRole('button', { name: '重做' }).click();
+  await expect(body.getByText(/临时文字/)).toBeVisible();
+
   await save.click();
   await expect(save).toBeHidden();
   await page.reload();
@@ -109,9 +116,16 @@ test('插入表格后可编辑单元格、添加行列并保存', async ({ page 
   await tableTools.click();
   await page.getByRole('option', { name: '在下方插入行' }).click();
   await expect(table.getByRole('row')).toHaveCount(4);
+  await table.getByRole('row').nth(1).getByRole('cell').first().click();
+  await expect(tools.getByRole('button', { name: '删除当前行' })).toBeEnabled();
+  await tools.getByRole('button', { name: '删除当前行' }).click();
+  await expect(table.getByRole('row')).toHaveCount(3);
   await tableTools.click();
   await page.getByRole('option', { name: '在右侧插入列' }).click();
   await expect(table.getByRole('columnheader')).toHaveCount(4);
+  await expect(tools.getByRole('button', { name: '删除当前列' })).toBeEnabled();
+  await tools.getByRole('button', { name: '删除当前列' }).click();
+  await expect(table.getByRole('columnheader')).toHaveCount(3);
 
   await table.getByRole('cell').first().click();
   await page.keyboard.insertText('已签收');
@@ -122,13 +136,17 @@ test('插入表格后可编辑单元格、添加行列并保存', async ({ page 
   await expect(
     table.getByRole('columnheader', { name: '处理方式' }),
   ).toBeVisible();
-  await expect(table.getByRole('row')).toHaveCount(4);
-  await expect(table.getByRole('columnheader')).toHaveCount(4);
+  await expect(table.getByRole('row')).toHaveCount(3);
+  await expect(table.getByRole('columnheader')).toHaveCount(3);
   await expect(table.getByRole('cell', { name: '已签收' })).toBeVisible();
+  await table.getByRole('cell').first().click();
+  await expect(tools.getByRole('button', { name: '删除表格' })).toBeVisible();
+  await tools.getByRole('button', { name: '删除表格' }).click();
+  await expect(body.getByRole('table')).toHaveCount(0);
 });
 
 test('可上传图片并插入文档，保存后通过项目附件地址读取', async ({ page }) => {
-  const { body, title, tools, save } = await openEditableDocument(page);
+  const { doc, body, title, tools, save } = await openEditableDocument(page);
   await title.fill('图片插入测试');
   const fileChooserPromise = page.waitForEvent('filechooser');
   await tools.getByRole('button', { name: '插入图片' }).click();
@@ -151,7 +169,16 @@ test('可上传图片并插入文档，保存后通过项目附件地址读取',
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(save).toBeHidden();
   await page.reload();
-  await expect(body.getByRole('img', { name: 'clipboard' })).toBeVisible();
+  const savedImage = body.getByRole('img', { name: 'clipboard' });
+  await expect(savedImage).toBeVisible();
+  await savedImage.click();
+  await expect(doc.getByRole('group', { name: '图片操作' })).toBeVisible();
+  await expect(doc.getByRole('group', { name: '文字格式' })).toBeHidden();
+  await doc
+    .getByRole('group', { name: '图片操作' })
+    .getByRole('button', { name: '删除图片' })
+    .click();
+  await expect(body.getByRole('img', { name: 'clipboard' })).toHaveCount(0);
   const document = await page.request
     .get('/api/workspace')
     .then((r) => r.json());

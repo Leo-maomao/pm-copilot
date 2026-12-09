@@ -8,12 +8,17 @@ import {
 import {
   Bold,
   Code,
+  Columns3,
   ImagePlus,
   Italic,
   Link2,
+  Redo2,
+  Rows3,
   Strikethrough,
   Table2,
+  Trash2,
   Type,
+  Undo2,
 } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -120,6 +125,8 @@ export function DocumentFormatting({
     canDeleteRow,
     canDeleteColumn,
     linkActive,
+    canUndo,
+    canRedo,
   } = useEditorState({
     editor,
     selector: ({ editor }) => {
@@ -143,6 +150,8 @@ export function DocumentFormatting({
           rect && rect.right - rect.left < rect.map.width,
         ),
         linkActive: editor.isActive('link'),
+        canUndo: editor.can().undo(),
+        canRedo: editor.can().redo(),
       };
     },
   });
@@ -234,20 +243,64 @@ export function DocumentFormatting({
         <ImagePlus size={15} aria-hidden="true" />
       </IconButton>
       <span className="tool-rule" aria-hidden="true" />
+      <IconButton
+        label="撤销"
+        disabled={!canUndo}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => editor.chain().focus().undo().run()}
+      >
+        <Undo2 size={15} aria-hidden="true" />
+      </IconButton>
+      <IconButton
+        label="重做"
+        disabled={!canRedo}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => editor.chain().focus().redo().run()}
+      >
+        <Redo2 size={15} aria-hidden="true" />
+      </IconButton>
+      <span className="tool-rule" aria-hidden="true" />
       {insideTable ? (
-        <SelectMenu
-          label="表格操作"
-          placeholder="表格"
-          value=""
-          options={availableTableActions}
-          icon={<Table2 size={14} />}
-          onChange={(value) => {
-            availableTableActions
-              .find((action) => action.value === value)
-              ?.apply(editor.chain().focus())
-              .run();
-          }}
-        />
+        <>
+          <SelectMenu
+            label="表格操作"
+            placeholder="表格"
+            value=""
+            options={availableTableActions.filter(({ value }) =>
+              ['addRow', 'addColumn'].includes(value),
+            )}
+            icon={<Table2 size={14} />}
+            onChange={(value) => {
+              availableTableActions
+                .find((action) => action.value === value)
+                ?.apply(editor.chain().focus())
+                .run();
+            }}
+          />
+          <IconButton
+            label="删除当前行"
+            disabled={!canDeleteRow}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => editor.chain().focus().deleteRow().run()}
+          >
+            <Rows3 size={15} aria-hidden="true" />
+          </IconButton>
+          <IconButton
+            label="删除当前列"
+            disabled={!canDeleteColumn}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => editor.chain().focus().deleteColumn().run()}
+          >
+            <Columns3 size={15} aria-hidden="true" />
+          </IconButton>
+          <IconButton
+            label="删除表格"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => editor.chain().focus().deleteTable().run()}
+          >
+            <Trash2 size={15} aria-hidden="true" />
+          </IconButton>
+        </>
       ) : (
         <fieldset
           aria-label="表格插入"
