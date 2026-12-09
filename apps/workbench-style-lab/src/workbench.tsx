@@ -1,5 +1,4 @@
 import {
-  ArrowDown,
   ArrowLeft,
   ArrowUpRight,
   Check,
@@ -10,13 +9,18 @@ import {
   MoreHorizontal,
   PanelLeftClose,
   PanelRightClose,
-  Plus,
   Search,
   Settings,
   Sparkles,
 } from 'lucide-react';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { documents, projects, variants } from './scene';
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { documents } from './scene';
 import type { UiKit, VariantId } from './ui';
 
 interface Message {
@@ -25,6 +29,8 @@ interface Message {
   text: string;
 }
 
+const answer =
+  '优惠失效时保留收货地址与订单备注，在优惠位置说明原因，并提供重新选择入口。';
 const initialMessages: Message[] = [
   {
     id: 1,
@@ -34,7 +40,7 @@ const initialMessages: Message[] = [
   {
     id: 2,
     role: 'assistant',
-    text: '优惠失效时保留收货地址与订单备注，在优惠位置说明原因，并提供重新选择入口。',
+    text: answer,
   },
 ];
 
@@ -56,8 +62,9 @@ export function Workbench({
     Editor,
     Frame,
     Message: MessageView,
+    Composer,
+    NavigationRow,
   } = kit;
-  const [project, setProject] = useState('commerce');
   const [documentId, setDocumentId] = useState('checkout');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState<Record<string, string>>({});
@@ -66,16 +73,21 @@ export function Workbench({
     {},
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(false);
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [prototypeVisible, setPrototypeVisible] = useState(true);
   const [messages, setMessages] = useState(initialMessages);
   const messagesRef = useRef<HTMLDivElement>(null);
+  const scrollToReply = useRef(false);
+  const chatRef = useRef<HTMLElement>(null);
+  const prototypeCollapseRef = useRef<HTMLButtonElement>(null);
+  const prototypeToggleRef = useRef<HTMLButtonElement>(null);
+  const latestMessageId = messages.at(-1)?.id;
   useEffect(() => {
-    if (messages.length > initialMessages.length) {
-      messagesRef.current?.scrollTo({ top: messagesRef.current.scrollHeight });
-    }
-  }, [messages]);
+    if (!latestMessageId || !scrollToReply.current || !messagesRef.current)
+      return;
+    scrollToReply.current = false;
+    messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
+  }, [latestMessageId]);
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
   const [prototypeState, setPrototypeState] = useState('available');
@@ -90,9 +102,11 @@ export function Workbench({
   const dirty =
     content !== (saved[current.id] ?? current.content) ||
     status !== (savedStatuses[current.id] ?? 'review');
-  const choice = variants[variant];
   const currentId = current.id;
   const originalContent = current.content;
+  const filteredDocuments = documents.filter((document) =>
+    document.title.includes(query.trim()),
+  );
 
   function restoreDocument() {
     setDrafts((previous) => ({
@@ -103,36 +117,56 @@ export function Workbench({
       ...previous,
       [currentId]: savedStatuses[currentId] ?? 'review',
     }));
+    setNotice('');
   }
 
   function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!input.trim()) return;
-    setMessages((previous) => [
-      ...previous,
-      { id: Date.now(), role: 'user', text: input.trim() },
-      {
-        id: Date.now() + 1,
-        role: 'assistant',
-        text: '优惠失效时保留收货地址与订单备注，在优惠位置说明原因，并提供重新选择入口。',
-      },
-    ]);
+    scrollToReply.current = true;
+    setMessages((previous) => {
+      const firstId = (previous.at(-1)?.id ?? 0) + 1;
+      return [
+        ...previous,
+        { id: firstId, role: 'user', text: input.trim() },
+        { id: firstId + 1, role: 'assistant', text: answer },
+      ];
+    });
     setInput('');
   }
 
+  function navigationRow(
+    id: string,
+    label: string,
+    icon: ReactNode,
+    active: boolean,
+    onClick: () => void,
+  ) {
+    return NavigationRow ? (
+      <NavigationRow key={id} active={active} icon={icon} onClick={onClick}>
+        {label}
+      </NavigationRow>
+    ) : (
+      <Action
+        key={id}
+        tone="quiet"
+        active={active}
+        className="document-link"
+        onClick={onClick}
+      >
+        {icon}
+        <span>{label}</span>
+      </Action>
+    );
+  }
+
   const sidebar = (
-    <aside className="project-sidebar" aria-label="项目资料">
+    <aside className="project-sidebar" id="lab-sidebar" aria-label="项目资料">
       <div className="sidebar-heading">
-        <span className="project-avatar">拾</span>
-        <Choice
-          label="切换项目"
-          value={project}
-          options={projects}
-          onChange={(value) => {
-            setProject(value);
-            setNotice('已切换演示项目，资料使用同一组模拟内容。');
-          }}
-        />
+        <span className="project-avatar" aria-hidden="true">
+          拾
+        </span>
+        <strong>拾物商城</strong>
       </div>
       <div className="search-field">
         <Search size={15} />
@@ -143,71 +177,46 @@ export function Workbench({
           onChange={setQuery}
         />
       </div>
-      <div className="sidebar-section-title">
-        <span>项目资料</span>
-        <Tooltip label="创建演示文档">
-          <Action
-            aria-label="创建演示文档"
-            tone="quiet"
-            onClick={() =>
-              setNotice('当前为固定选型场景，可编辑已有文档体验。')
-            }
-          >
-            <Plus size={15} />
-          </Action>
-        </Tooltip>
-      </div>
+      <div className="sidebar-section-title">项目资料</div>
       <div className="folder-label">
         <FolderOpen size={16} />
-        产品设计<span>3</span>
+        产品设计<span>{filteredDocuments.length}</span>
       </div>
       <nav aria-label="文档列表">
-        {documents
-          .filter((document) => document.title.includes(query))
-          .map((document) => (
-            <Action
-              key={document.id}
-              tone="quiet"
-              active={document.id === current.id}
-              className="document-link"
-              onClick={() => {
-                setDocumentId(document.id);
-                setNotice('');
-              }}
-            >
-              <FileText size={15} />
-              <span>{document.title}</span>
-            </Action>
-          ))}
-        {documents.every((document) => !document.title.includes(query)) ? (
-          <p className="empty-search">没有匹配资料</p>
+        {filteredDocuments.map((document) =>
+          navigationRow(
+            document.id,
+            document.title,
+            <FileText size={16} />,
+            document.id === current.id,
+            () => {
+              setDocumentId(document.id);
+              setNotice('');
+            },
+          ),
+        )}
+        {filteredDocuments.length === 0 ? (
+          <p className="empty-search" role="status">
+            未找到资料
+          </p>
         ) : null}
       </nav>
       <div className="sidebar-section-title conversation-title">
         <span>会话</span>
         <MessageSquare size={14} />
       </div>
-      <Action
-        tone="quiet"
-        className="document-link"
-        onClick={() => setNotice('当前正在查看此演示会话。')}
-      >
-        <MessageSquare size={15} />
-        <span>结算体验评审</span>
-      </Action>
+      {navigationRow(
+        'checkout-review',
+        '结算体验评审',
+        <MessageSquare size={16} />,
+        true,
+        () => chatRef.current?.querySelector('textarea')?.focus(),
+      )}
       <div className="sidebar-bottom">
         <span className="user-avatar">林</span>
         <div>
           <strong>我的工作区</strong>
-          <small>本地演示</small>
         </div>
-        <Action
-          tone="quiet"
-          aria-label="连接设置"
-          onClick={() => setSettingsOpen(true)}
-        >
-          <Settings size={16} />
-        </Action>
       </div>
     </aside>
   );
@@ -217,27 +226,13 @@ export function Workbench({
       <div className="pane-heading">
         <div className="pane-breadcrumb">
           <FileText size={15} />
-          <span>{current.category}</span>
-          <ChevronRight size={12} />
+          <span className="document-category">{current.category}</span>
+          <ChevronRight className="document-category-divider" size={12} />
           <strong>{current.title}</strong>
         </div>
         <Menu
           label="文档操作"
-          items={[
-            { label: '查看选型说明', onSelect: () => setGuideOpen(true) },
-            {
-              label: '恢复本文内容',
-              onSelect: () => {
-                restoreDocument();
-                setNotice('已恢复本文内容。');
-              },
-            },
-            {
-              label: '模拟保存失败',
-              onSelect: () =>
-                setNotice('模拟保存失败，编辑内容已保留，请重试。'),
-            },
-          ]}
+          items={[{ label: '恢复上次保存', onSelect: restoreDocument }]}
         />
       </div>
       <div className="document-meta">
@@ -256,7 +251,9 @@ export function Workbench({
         <span>林小满</span>
         <span>今天更新</span>
         <div className="save-actions">
-          <span>{dirty ? '待保存' : '已保存至演示状态'}</span>
+          <span role="status" data-error={notice ? true : undefined}>
+            {notice || (dirty ? '未保存' : '已保存')}
+          </span>
           {dirty ? (
             <Action tone="quiet" onClick={restoreDocument}>
               取消
@@ -271,7 +268,7 @@ export function Workbench({
                 ...previous,
                 [current.id]: status,
               }));
-              setNotice('已保存至内存，刷新页面恢复初始内容。');
+              setNotice('');
             }}
           >
             保存
@@ -282,83 +279,92 @@ export function Workbench({
         <Editor
           key={current.id}
           content={content}
-          onChange={(html) =>
-            setDrafts((previous) => ({ ...previous, [current.id]: html }))
-          }
+          onChange={(html) => {
+            setDrafts((previous) => ({ ...previous, [current.id]: html }));
+            setNotice('');
+          }}
         />
       </div>
     </section>
   );
 
   const chat = (
-    <section className="conversation-panel" aria-label="会话区">
+    <section ref={chatRef} className="conversation-panel" aria-label="会话区">
       <div className="pane-heading">
         <div className="pane-breadcrumb">
           <Sparkles size={15} />
           <strong>结算体验评审</strong>
-          <span className="simulation-label">模拟会话</span>
         </div>
         <Menu
           label="会话操作"
           items={[
-            { label: '清空演示会话', onSelect: () => setMessages([]) },
+            { label: '清空会话', onSelect: () => setMessages([]) },
             {
-              label: '恢复示例会话',
+              label: '恢复会话',
               onSelect: () => setMessages(initialMessages),
             },
           ]}
         />
       </div>
       <div ref={messagesRef} className="messages" aria-live="polite">
-        {messages.map((message) =>
-          MessageView ? (
-            <MessageView key={message.id} role={message.role}>
-              {message.text}
-            </MessageView>
-          ) : (
-            <div key={message.id} className={`message message-${message.role}`}>
-              <span className="message-avatar">
-                {message.role === 'user' ? '林' : <Sparkles size={13} />}
-              </span>
-              <div className="message-copy">
-                <strong>{message.role === 'user' ? '你' : '产品助手'}</strong>
-                <p>{message.text}</p>
+        <div className="message-flow">
+          {messages.map((message) =>
+            MessageView ? (
+              <MessageView key={message.id} role={message.role}>
+                {message.text}
+              </MessageView>
+            ) : (
+              <div
+                key={message.id}
+                className={`message message-${message.role}`}
+              >
+                <span className="message-avatar">
+                  {message.role === 'user' ? '林' : <Sparkles size={13} />}
+                </span>
+                <div className="message-copy">
+                  <strong>{message.role === 'user' ? '你' : '产品助手'}</strong>
+                  <p>{message.text}</p>
+                </div>
               </div>
-            </div>
-          ),
-        )}
-        {messages.length === 0 ? (
-          <p className="empty-search">开始一段演示讨论</p>
-        ) : null}
-      </div>
-      <form className="composer" onSubmit={sendMessage}>
-        <Field
-          multiline
-          label="会话输入"
-          placeholder="讨论需求，或引用文档继续完善…"
-          value={input}
-          onChange={setInput}
-        />
-        <div className="composer-tools">
-          <span className="composer-document-context">
-            <FileText size={12} />
-            <span>{current.title}</span>
-          </span>
-          <Action
-            type="submit"
-            tone="primary"
-            disabled={!input.trim()}
-            aria-label="发送模拟消息"
-          >
-            <ArrowUpRight size={16} />
-          </Action>
+            ),
+          )}
+          {messages.length === 0 ? (
+            <p className="empty-search">暂无消息</p>
+          ) : null}
         </div>
-      </form>
+      </div>
+      {Composer ? (
+        <Composer value={input} onChange={setInput} onSubmit={sendMessage} />
+      ) : (
+        <form className="composer" onSubmit={sendMessage}>
+          <Field
+            multiline
+            label="会话输入"
+            placeholder="输入消息…"
+            value={input}
+            onChange={setInput}
+          />
+          <div className="composer-tools">
+            <Action
+              type="submit"
+              tone="primary"
+              disabled={!input.trim()}
+              aria-label="发送消息"
+            >
+              <ArrowUpRight size={16} />
+            </Action>
+          </div>
+        </form>
+      )}
     </section>
   );
 
   const prototype = (
-    <section className="prototype-panel" aria-label="原型预览区">
+    <section
+      className="prototype-panel"
+      id="lab-prototype"
+      aria-label="原型预览区"
+    >
       <div className="pane-heading">
         <div className="pane-breadcrumb">
           <span className="preview-dot" />
@@ -366,9 +372,15 @@ export function Workbench({
         </div>
         <Tooltip label="折叠原型">
           <Action
+            ref={prototypeCollapseRef}
             tone="quiet"
             aria-label="折叠原型"
-            onClick={() => setPrototypeVisible(false)}
+            aria-controls="lab-prototype"
+            aria-expanded={prototypeVisible}
+            onClick={() => {
+              setPrototypeVisible(false);
+              requestAnimationFrame(() => prototypeToggleRef.current?.focus());
+            }}
           >
             <PanelRightClose size={16} />
           </Action>
@@ -481,25 +493,16 @@ export function Workbench({
             </div>
             <button
               type="button"
-              disabled={ordered}
+              aria-disabled={ordered}
               onClick={() => setOrdered(true)}
             >
-              {ordered ? '已模拟提交' : '提交订单'}
+              {ordered ? '已提交' : '提交订单'}
             </button>
+            <span className="visually-hidden" role="status">
+              {ordered ? '订单已提交' : ''}
+            </span>
           </div>
-          {ordered ? (
-            <p className="order-feedback" role="status">
-              演示订单已提交，未创建真实订单。
-            </p>
-          ) : null}
         </div>
-        <p className="prototype-caption">业务原型 · 模拟数据与交互</p>
-      </div>
-      <div className="prototype-footer">
-        <span>Web 原型</span>
-        <span>
-          自适应预览 <ArrowDown size={11} />
-        </span>
       </div>
     </section>
   );
@@ -531,33 +534,35 @@ export function Workbench({
             <Sparkles size={18} />
           </span>
           <strong>PM Copilot</strong>
-          <span className="brand-divider" />
-          <span>产品工作台</span>
         </div>
         <div className="workbench-header-actions">
-          {!sidebarVisible ? (
-            <Action tone="quiet" onClick={() => setSidebarVisible(true)}>
-              展开资料
+          <Tooltip label={sidebarVisible ? '折叠资料' : '展开资料'}>
+            <Action
+              tone="quiet"
+              aria-label={sidebarVisible ? '折叠资料' : '展开资料'}
+              aria-controls="lab-sidebar"
+              aria-expanded={sidebarVisible}
+              onClick={() => setSidebarVisible(!sidebarVisible)}
+            >
+              <PanelLeftClose size={17} />
             </Action>
-          ) : (
-            <Tooltip label="折叠资料">
-              <Action
-                tone="quiet"
-                aria-label="折叠资料"
-                onClick={() => setSidebarVisible(false)}
-              >
-                <PanelLeftClose size={16} />
-              </Action>
-            </Tooltip>
-          )}
+          </Tooltip>
           {!prototypeVisible ? (
-            <Action tone="quiet" onClick={() => setPrototypeVisible(true)}>
+            <Action
+              ref={prototypeToggleRef}
+              tone="quiet"
+              aria-label="展开原型"
+              aria-controls="lab-prototype"
+              onClick={() => {
+                setPrototypeVisible(true);
+                requestAnimationFrame(() =>
+                  prototypeCollapseRef.current?.focus(),
+                );
+              }}
+            >
               展开原型
             </Action>
           ) : null}
-          <Action tone="quiet" onClick={() => setGuideOpen(true)}>
-            选型说明
-          </Action>
           <Action
             tone="quiet"
             aria-label="连接设置"
@@ -587,64 +592,23 @@ export function Workbench({
           </Split>
         )}
       </div>
-      <footer className="workbench-status">
-        <span>
-          <i />
-          本地演示 · 数据仅保存在内存
-        </span>
-        <span role="status">{notice || choice.detail}</span>
-        <span>{choice.name}</span>
-      </footer>
       <Dialog
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         title="连接设置"
       >
         <div className="settings-content">
-          <p className="dialog-intro">当前为本地演示，连接状态仅供体验。</p>
           <div className="connection-row">
-            <div>
-              <strong>AI 助手</strong>
-              <p>仅用于展示优惠处理建议，尚未连接 AI 服务。</p>
-            </div>
+            <strong>AI 助手</strong>
             <span>未接入</span>
           </div>
           <div className="connection-row">
-            <div>
-              <strong>飞书文档</strong>
-              <p>正式发布需要独立授权与验收</p>
-            </div>
+            <strong>飞书文档</strong>
             <span>未连接</span>
           </div>
           <div className="dialog-footer">
             <Action tone="primary" onClick={() => setSettingsOpen(false)}>
               完成
-            </Action>
-          </div>
-        </div>
-      </Dialog>
-      <Dialog
-        open={guideOpen}
-        onOpenChange={setGuideOpen}
-        title={`${choice.name} · ${choice.direction}`}
-      >
-        <div className="settings-content">
-          <p>{choice.detail}</p>
-          <h3>共用操作</h3>
-          <p>{choice.coverage}</p>
-          <h3>视觉特点</h3>
-          <p>{choice.cost}</p>
-          <h3>建议体验</h3>
-          <p>
-            编辑正文并保存，打开文档菜单和连接设置，拖动面板分隔线，切换优惠失效状态。
-          </p>
-          <p>保存、会话和订单状态仅保存在当前页面内存，刷新后恢复初始值。</p>
-          <a href={choice.source} target="_blank" rel="noreferrer">
-            查看设计参考 ↗
-          </a>
-          <div className="dialog-footer">
-            <Action tone="primary" onClick={() => setGuideOpen(false)}>
-              开始体验
             </Action>
           </div>
         </div>

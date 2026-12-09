@@ -1,4 +1,3 @@
-// Adapted from DeepSeek Harness ui-primitives. See THIRD_PARTY_NOTICES.md.
 import type { ComponentPropsWithoutRef } from 'react';
 import css from './UserMessageBubble.module.css';
 

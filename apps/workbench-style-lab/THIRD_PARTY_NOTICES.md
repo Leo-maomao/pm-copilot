@@ -7,7 +7,16 @@
 - 项目：https://github.com/deepseek-ai/deepseek-harness
 - 固定源码版本：`da0d9842537f4ce472691d53ad9467eaa5a0b0a8`
 - 许可：MIT，Copyright (c) 2026 DeepSeek
-- 适配内容：`packages/client/ui-layout/src/client/AppFrame.tsx` 与 `AppFrame.module.css` 的三栏框架、分栏拖动几何和键盘调整行为；`packages/client/ui-primitives/src/client/UserMessageBubble.tsx` 与 `UserMessageBubble.module.css` 的用户消息气泡组件及 CSS 几何规则；`packages/client/ui-conversation/src/client/skeleton/InputBar.module.css` 的输入栏几何、浮起表面和左右工具行样式。演示使用普通 React children 替换 DSH slot/store API，并将 DSH 专用变量映射到本地主题 Token。由于官方 `InputBar.tsx` 依赖 Lexical 编辑器和 DSH 会话 API，本演示保留 Mantine 输入及本地消息状态，只移植输入栏视觉结构。
+
+| 演示源码（`src/vendor/dsh/`） | 上游源码（`packages/client/`） | 适配内容 |
+| --- | --- | --- |
+| `AppFrame.tsx`、`AppFrame.css` | `ui-layout/src/client/AppFrame.tsx`、`AppFrame.module.css` | 三栏网格和分栏调整。React children 接收工作台内容，默认列宽按演示场景计算。 |
+| `DshNavigationRow.tsx`、`DshNavigationRow.css` | `ui-workspace/src/client/rows/Rows.tsx`、`Rows.module.css`，`ui-sidebar/src/client/SidebarRoot.module.css` | 会话行的图标、文字、截断与底色内缩机制映射到资料和会话导航，由演示控制选中项。 |
+| `UserMessageBubble.tsx`、`UserMessageBubble.module.css` | `ui-primitives/src/client/UserMessageBubble.tsx`、`UserMessageBubble.module.css`，`ui-chat/src/client/chat/MessageItem.module.css` | 用户气泡及其在消息列中的对齐，颜色由 Everforest Token 提供。 |
+| `AssistantResponse.tsx`、`AssistantResponse.module.css`、`ConversationViewport.css` | `ui-chat/src/client/chat/AssistantMarkdown.tsx`、`AssistantMarkdown.module.css`、`ChatView.module.css`，`ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 助手回复正文结构、字号行高、回复前后间距及居中的会话阅读列。回复内容由演示提供。 |
+| `InputBar.tsx`、`InputBar.module.css` | `ui-conversation/src/client/skeleton/InputBar.tsx`、`InputBar.module.css`，`ui-conversation/src/client/input/editor/view-binding.ts` | 输入栏结构、浮起表面、发送图标及输入键盘处理。受控原生文本域和表单承载演示草稿及发送动作，对应上游 Lexical 和会话 API 的接缝。 |
+
+这些源码通过普通 React props 和 CSS Token 接入演示场景。保留原许可文本供追溯。
 
 ```text
 MIT License

@@ -1,4 +1,3 @@
-/* Source mappings and licenses are recorded in THIRD_PARTY_NOTICES.md. */
 .workbench.variant-console {
   --surface: var(--everforest-canvas);
   --sidebar: color-mix(in srgb, var(--surface), var(--everforest-layer) 80%);
@@ -6,12 +5,12 @@
   --muted: var(--everforest-muted);
   --line: var(--everforest-border);
   --accent: var(--everforest-accent);
+  --workspace-splitter-color: var(--line);
   --accent-soft: color-mix(in srgb, var(--surface), var(--accent) 17%);
   color-scheme: dark;
 }
 
-.variant-console .workbench-header,
-.variant-console .workbench-status {
+.variant-console .workbench-header {
   background: var(--sidebar);
 }
 
@@ -92,7 +91,6 @@
   background: var(--surface);
 }
 
-/* Adapt Everforest's Markdown roles to the existing Tiptap renderer. */
 .workbench.variant-console .lab-rich-editor .tiptap {
   max-width: 78ch;
   margin-inline: auto;
@@ -151,11 +149,6 @@
   background: var(--accent-soft);
 }
 
-.variant-console .messages {
-  gap: 12px;
-}
-
-/* Adapted from the user row/stack in DeepSeek Harness MessageItem.module.css. */
 .variant-console .everforest-user-turn {
   --dsw-specific-bubble: var(--accent);
   --dsw-alias-label-primary: var(--surface);
@@ -163,145 +156,6 @@
   align-self: flex-end;
   min-width: 0;
   max-width: min(525px, 82%);
-}
-
-.variant-console .everforest-assistant-turn {
-  font-size: 14px;
-  line-height: 22px;
-}
-
-.variant-console .everforest-assistant-turn header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.variant-console .everforest-assistant-turn p {
-  margin: 3px 0 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.variant-console .composer {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px 8px 6px;
-  border: 0;
-  border-radius: 24px;
-  background: var(--everforest-raised);
-  box-shadow:
-    0 1px 2px rgb(28 35 38 / 34%),
-    0 8px 24px rgb(28 35 38 / 18%);
-}
-
-.variant-console .composer-tools-left,
-.variant-console .composer-tools-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.variant-console .composer-tools-left > button {
-  width: 30px;
-  min-width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 50%;
-  color: var(--muted);
-}
-
-.variant-console .composer-tools-left > button:disabled {
-  opacity: 0.72;
-}
-
-.variant-console .composer:focus-within {
-  outline: 1px solid color-mix(in srgb, var(--accent), transparent 40%);
-}
-
-.variant-console .composer > .mantine-Textarea-root {
-  width: 100%;
-  margin: 0;
-}
-
-.variant-console .composer textarea {
-  min-height: 36px;
-  max-height: 132px;
-  padding: 4px 8px 0 10px;
-  resize: none;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font-size: 13px;
-  line-height: 22px;
-  outline: none;
-}
-
-.variant-console .composer-tools {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 0;
-  padding: 0 2px 0 4px;
-}
-
-.variant-console .composer-tools-left,
-.variant-console .composer-tools-right {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 6px;
-}
-
-.variant-console .composer-tools-left > button {
-  width: 30px;
-  min-width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 50%;
-  color: var(--muted);
-}
-
-.variant-console .composer-tools-left > button:disabled {
-  opacity: 0.72;
-}
-
-.variant-console .composer-document-context {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.variant-console .composer-document-context > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.variant-console .composer-tools-right > button {
-  width: 34px;
-  min-width: 34px;
-  height: 34px;
-  padding: 0;
-  border-radius: 50%;
-  background: var(--everforest-green);
-  color: #2d353b;
-}
-
-.variant-console .composer-tools-right > button:disabled {
-  background: var(--everforest-border);
-  color: var(--muted);
-}
-
-.variant-console .composer-tools-right > button:not(:disabled):hover {
-  border-color: var(--accent);
 }
 
 .variant-console .prototype-canvas {
@@ -313,7 +167,7 @@
 }
 
 .variant-console
-  :where(.tiptap, .everforest-user-turn, .everforest-assistant-turn)
+  :where(.tiptap, .everforest-user-turn, [data-chat-group-part="response"])
   ::selection {
   background: var(--everforest-selection);
   color: #fffbee;

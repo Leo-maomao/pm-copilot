@@ -1,4 +1,3 @@
-/** Dark Soft palette roles consumed by the workbench adapter. */
 export function rampFor(
   scheme: 'dark',
   strength: 'soft',

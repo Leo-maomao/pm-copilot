@@ -1,13 +1,13 @@
 import { type CSSVariablesResolver, createTheme } from '@mantine/core';
-import { Bot } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { AssistantResponse } from '../vendor/dsh/AssistantResponse';
 import { foregroundFor, rampFor } from '../vendor/dsh/everforest-palette.js';
 import { UserMessageBubble } from '../vendor/dsh/UserMessageBubble';
 import './everforest.css';
+import '../vendor/dsh/ConversationViewport.css';
 
 const bg = rampFor('dark', 'soft');
 const fg = foregroundFor('dark');
-// Dark Soft secondary label from upstream tokens.js, lifted for 11–13px labels on raised surfaces.
 const secondaryInk = '#b4b5a3';
 
 export const everforestTheme = createTheme({
@@ -86,12 +86,5 @@ export function EverforestMessage({
     );
   }
 
-  return (
-    <article className="everforest-assistant-turn" aria-label="产品助手">
-      <header>
-        <Bot size={14} /> 产品助手
-      </header>
-      <p>{children}</p>
-    </article>
-  );
+  return <AssistantResponse>{children}</AssistantResponse>;
 }

@@ -29,39 +29,8 @@ export const documents = [
   },
 ];
 
-export const projects = [
-  { value: 'commerce', label: '拾物商城' },
-  { value: 'workspace', label: '协作工作台' },
-];
-
 export const variants = {
-  editorial: {
-    name: '文档纸面',
-    direction: '纸面编辑',
-    detail:
-      '参考长文编辑器的阅读表面：正文落在独立纸面上，导航与工具退到安静的外围。',
-    coverage:
-      '共享文档、会话与原型交互；重点改变正文容器、编辑工具和内容层次。',
-    cost: '文档更适合连续阅读与精修，侧栏和会话的视觉权重更低。',
-    source: 'https://www.notion.so/product',
-  },
-  console: {
-    name: 'DSH Everforest',
-    direction: 'Dark Soft 源码移植',
-    detail: '采用 dsh-everforest 的 Dark Soft 调色板和 DSH 用户消息组件。',
-    coverage:
-      '侧栏选中行、富文本标题和表格、右对齐用户气泡采用 Everforest 样式。',
-    cost: '移植范围为工作台演示的主题与组件呈现。',
-    source:
-      'https://github.com/FormalistBlue/dsh-everforest/tree/d9a68d8971ba7311d3e9364d50695ded3a6b5020',
-  },
-  studio: {
-    name: '蓝图界面',
-    direction: '结构与状态精确呈现',
-    detail: '用清晰的边界、蓝色选中轨道和工具分类呈现编辑状态。',
-    coverage:
-      '共享文档、会话与原型交互；导航轨道、元数据栏、表格和状态控件表达工作结构。',
-    cost: '定位与扫描效率更高，界面强调来自信息关系而不是装饰色块。',
-    source: 'https://github.com/deepseek-ai/deepseek-harness',
-  },
+  editorial: { name: '文档纸面' },
+  console: { name: 'DSH Everforest' },
+  studio: { name: '蓝图界面' },
 };

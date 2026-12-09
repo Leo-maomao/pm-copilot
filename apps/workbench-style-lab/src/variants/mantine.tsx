@@ -25,6 +25,8 @@ import {
 } from 'react';
 import type { UiKit, VariantId } from '../ui';
 import { DshAppFrame } from '../vendor/dsh/AppFrame';
+import { DshNavigationRow } from '../vendor/dsh/DshNavigationRow';
+import { DshInputBar } from '../vendor/dsh/InputBar';
 import { Workbench } from '../workbench';
 import {
   EverforestMessage,
@@ -38,9 +40,11 @@ const theme = createTheme({
   primaryColor: 'indigo',
   primaryShade: 7,
   defaultRadius: 'md',
-  fontFamily: 'Inter, "PingFang SC", "Microsoft YaHei", sans-serif',
+  fontFamily:
+    '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
   headings: {
-    fontFamily: 'Inter, "PingFang SC", "Microsoft YaHei", sans-serif',
+    fontFamily:
+      '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
   },
   components: {
     Button: Button.extend({ defaultProps: { size: 'xs', fw: 500 } }),
@@ -166,7 +170,7 @@ const kit: UiKit = {
         className="lab-split"
         h="100%"
         w="100%"
-        lineSize={3}
+        lineSize={1}
         handleColor="var(--workspace-splitter-color, var(--mantine-color-gray-2))"
         getHandleProps={(index) => ({
           'aria-label': `调整面板 ${index + 1}`,
@@ -209,6 +213,10 @@ function useWorkbenchEditor(
   onChange: (content: string) => void,
   onEditorChange?: (editor: NonNullable<ReturnType<typeof useEditor>>) => void,
 ) {
+  const onChangeRef = useRef(onChange);
+  const onEditorChangeRef = useRef(onEditorChange);
+  onChangeRef.current = onChange;
+  onEditorChangeRef.current = onEditorChange;
   const editor = useEditor({
     extensions: [StarterKit.configure({ link: false }), Link, TableKit],
     content,
@@ -216,19 +224,20 @@ function useWorkbenchEditor(
     editorProps: {
       attributes: { 'aria-label': '需求正文', class: 'lab-editor-body' },
     },
-    onCreate: ({ editor: createdEditor }) => onEditorChange?.(createdEditor),
+    onCreate: ({ editor: createdEditor }) =>
+      onEditorChangeRef.current?.(createdEditor),
     onUpdate: ({ editor: updatedEditor }) => {
-      onChange(updatedEditor.getHTML());
-      onEditorChange?.(updatedEditor);
+      onChangeRef.current(updatedEditor.getHTML());
+      onEditorChangeRef.current?.(updatedEditor);
     },
   });
 
   useEffect(() => {
     if (editor && !editor.isDestroyed && editor.getHTML() !== content) {
       editor.commands.setContent(content, { emitUpdate: false });
-      onEditorChange?.(editor);
+      onEditorChangeRef.current?.(editor);
     }
-  }, [content, editor, onEditorChange]);
+  }, [content, editor]);
 
   return editor;
 }
@@ -453,7 +462,11 @@ function EditorialEditor({
 
   return (
     <div className="editorial-editor-layout">
-      <nav className="editorial-outline" aria-label="文档章节">
+      <nav
+        className="editorial-outline"
+        aria-label="文档章节"
+        hidden={!headings.length}
+      >
         <strong>本文结构</strong>
         {headings.length ? (
           <ol>
@@ -484,9 +497,7 @@ function EditorialEditor({
               </li>
             ))}
           </ol>
-        ) : (
-          <p>为正文添加标题后，可从这里快速定位。</p>
-        )}
+        ) : null}
       </nav>
       <RichTextEditor
         editor={editor}
@@ -562,7 +573,12 @@ export function MantineDemo({ variant }: { variant: VariantId }) {
   const demoKit: UiKit = {
     ...kit,
     ...(variant === 'console'
-      ? { Frame: DshAppFrame, Message: EverforestMessage }
+      ? {
+          Frame: DshAppFrame,
+          Message: EverforestMessage,
+          Composer: DshInputBar,
+          NavigationRow: DshNavigationRow,
+        }
       : {}),
     ...(variant === 'studio' ? { Editor: StudioEditor } : {}),
     ...(variant === 'editorial' ? { Editor: EditorialEditor } : {}),

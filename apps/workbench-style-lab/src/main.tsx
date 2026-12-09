@@ -29,10 +29,7 @@ function StyleLab() {
         跳到工作台
       </a>
       <header className="comparison-bar">
-        <div className="comparison-title">
-          <strong>工作台 UI 方向</strong>
-          <span>同一工作区 · 订单结算体验优化</span>
-        </div>
+        <strong className="comparison-title">本地演示</strong>
         <nav aria-label="UI 方案">
           {(Object.keys(variants) as VariantId[]).map((id) => (
             <button
@@ -41,8 +38,7 @@ function StyleLab() {
               aria-pressed={variant === id}
               onClick={() => selectVariant(id)}
             >
-              <strong>{variants[id].name}</strong>
-              <span>{variants[id].direction}</span>
+              {variants[id].name}
             </button>
           ))}
         </nav>

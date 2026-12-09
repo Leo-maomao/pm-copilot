@@ -1,6 +1,6 @@
 # 工作台 UI 方向演示与后续选型
 
-- 状态　`console` 方向进行 DSH 源码移植验证，正式视觉和组件库待用户评审
+- 状态　`console` 方向已完成 DSH 源码适配与 Ego 复核，正式视觉和组件库待用户评审
 - 日期　2026-12-09
 
 ## 历史背景
@@ -26,31 +26,31 @@
 
 ## 新一轮 UI 方向演示
 
-上一轮 Demo 只调整文档、会话与原型面板的位置，没有提供足以比较的 UI 差异，用户已指出这不符合需求。`review`、`document`、`dock` 不再作为当前候选。新一轮 Demo 固定工作区关系、几何比例、业务内容和交互，在同一页面通过 `/?style=editorial`、`/?style=console` 和 `/?style=studio` 比较三种组件表达。
+上一轮 Demo 只调整文档、会话与原型面板的位置，没有提供足以比较的 UI 差异，用户已指出这不符合需求。`review`、`document`、`dock` 不再作为当前候选。新一轮 Demo 对齐工作区关系、桌面初始面板比例、业务内容和主要操作，在同一页面通过 `/?style=editorial`、`/?style=console` 和 `/?style=studio` 比较三种组件表达。
 
 | 候选 | 设计依据 | 映射到工作台的可见表现 |
 | --- | --- | --- |
 | 文档纸面（`editorial`） | Notion 文档阅读表面的内容优先层级，参考 [Notion 产品页](https://www.notion.so/product) | 编辑区形成独立纸面，正文窄栏利于连续阅读。编辑器会从 Tiptap 标题生成“本文结构”目录，点击可定位正文标题。借鉴阅读表面，不复制 Notion 产品布局。 |
-| 深林工作台（`console`） | 移植官方 DSH 的消息气泡与社区 Everforest Dark Soft 皮肤的部分源码。来源及适配范围见下节。 | 用户消息用右对齐的反色气泡呈现，助手回复保留在会话画布上。侧栏选中项与气泡共享强调色，正文标题、引用和表格采用皮肤的内容层次。 |
+| DSH Everforest（`console`） | 基于 DSH 的工作区、导航和会话组件源码及社区 Everforest Dark Soft 皮肤。 | DSH 分栏框架和导航行承载项目资料，用户气泡、助手回复和输入栏沿用 DSH 的内容结构。Everforest 色阶用于导航、会话和富文本层级。 |
 | 蓝图界面（`studio`） | 现有 Demo 中以结构线和位置标示表达的蓝图方向。 | 富文本编辑工具带分为标题、文字、段落、插入和历史五组，每组有可见标签和语义名称，编辑动作由同一 Tiptap 实例执行。 |
 
-各方向复用同一工作区、业务数据和操作。文档纸面从现有 Tiptap 正文提取标题并提供章节导航，深林工作台为同一会话数据组合消息气泡，蓝图界面为同一编辑动作提供分类工具带。
+各方向复用同一工作区状态、文档编辑和原型交互。文档纸面从现有 Tiptap 正文提取标题并提供章节导航，DSH Everforest 为同一会话数据组合 DSH 消息与输入栏，蓝图界面为同一编辑动作提供分类工具带。
 
-三版固定区域关系：项目资料在左，文档与会话位于中间上下区域，原型位于右侧。`editorial` 和 `studio` 保留原演示的 `18/82`、`64/36`、`66/34` 面板比例；`console` 使用 DSH AppFrame 的 `280px` 默认资料侧栏和按工作区宽度计算的右栏，文档/会话主栏最小宽度为 `320px`。文档、会话及原型数据相同，正文编辑与保存、发送会话、切换优惠状态、折叠面板和拖动分隔线行为一致。可按[工作台 UI 实现与复核流程](../workbench-visual-workflow.md#可复现的比较方法)在 Ego 使用同一视口、初始状态和动作顺序逐项比较，记录截图与具体观察。
+项目资料在左，文档与会话位于中间上下区域，原型位于右侧。桌面初始布局以约 18% 给资料侧栏，剩余宽度按约 64:36 分给主栏和原型，文档与会话按约 66:34 分配主栏高度。`console` 使用适配后的 DSH AppFrame，列宽受面板最小可用宽度和拖动范围约束，收窄时可与其他方向不同。各方向都支持选文档、编辑和保存、发送消息、切换优惠状态、折叠面板和调整分隔线。比较时使用同一视口、初始状态和动作顺序。[工作台 UI 实现与复核流程](../workbench-visual-workflow.md#可复现的比较方法)
 
-演示采用现有 Mantine、Tiptap 及业务交互。保存、会话和订单使用页面内存中的模拟数据。组件库、正式视觉系统和生产迁移范围待用户评审。
+页面以「本地演示」标识数据边界，保留方案切换、重置、实际操作和状态反馈。保存、会话和订单使用页面内存中的模拟数据，刷新后恢复初始状态。组件库、正式视觉系统和生产迁移范围待用户评审。
 
 ### DSH 源码移植范围
 
-用户提供官方仓库和社区皮肤市场后，`console` 方向从自定义深色样式调整为基于 DSH 及 Everforest 的源码适配。适配集中于独立演示应用的消息组件与呈现样式。皮肤市场用于定位社区包，移植固定到社区包的源码版本。 [DSH 皮肤市场](https://github.com/kingOfSoySauce/dsh-skin-market)
+用户提供官方仓库和社区皮肤市场后，`console` 方向改用 DSH 组件源码和 Everforest 样式。皮肤市场用于定位社区包，移植固定到对应的源码版本。[DSH 皮肤市场](https://github.com/kingOfSoySauce/dsh-skin-market)
 
 | 固定来源 | 对应上游文件 | Demo 中的适配 |
 | --- | --- | --- |
-| DeepSeek Harness `da0d9842537f4ce472691d53ad9467eaa5a0b0a8` | `packages/client/ui-layout/src/client/AppFrame.tsx` / `.module.css`，`packages/client/ui-primitives/src/client/UserMessageBubble.tsx` / `.module.css`，`packages/client/ui-conversation/src/client/skeleton/InputBar.module.css` | 三栏工作区改用 DSH AppFrame 的真实结构、分栏几何和键盘/指针调整行为，需求编辑器与会话组合进主栏，订单原型作为右栏。用户消息气泡作为可复用组件接入会话面板。Composer 沿用官方输入卡片的浮起表面、24px 圆角、输入区和底部左右分组工具行，仅复用可迁移视觉结构。官方 Composer 的 Lexical 与会话运行时不引入，演示继续使用 Mantine 输入及现有发送状态。 [官方 AppFrame 与输入栏源码](https://github.com/deepseek-ai/deepseek-harness/tree/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/client/ui-layout/src/client) |
+| DeepSeek Harness `da0d9842537f4ce472691d53ad9467eaa5a0b0a8` | `AppFrame`、工作区 `Rows`、`UserMessageBubble`、`AssistantMarkdown`、`ChatView`、`ConversationRoot`、`InputBar` 及对应样式和输入键盘绑定。 | 分栏框架、侧栏导航行、消息气泡、回复正文与阅读列、输入栏和发送图标作为可组合的前端源码适配。演示用普通 React props 提供界面内容和状态，用受控原生文本域连接发送动作。具体路径见第三方源码声明。[固定版本源码](https://github.com/deepseek-ai/deepseek-harness/tree/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/client) |
 | FormalistBlue `dsh-everforest` `1.7.3`，`d9a68d8971ba7311d3e9364d50695ded3a6b5020` | `src/palette.js`、`src/tokens.js` | 采用 Dark Soft 色阶，通过语义 Token 接入表面、文字、边界、控件和状态。 [皮肤源码](https://github.com/FormalistBlue/dsh-everforest/tree/d9a68d8971ba7311d3e9364d50695ded3a6b5020/src) |
 | 同一 Everforest 版本 | `src/active-session.js`、`src/chat-bubble.js`、`src/color-mode.js` | 将当前会话行的选中样式映射到资料导航，将深色反色气泡映射到用户消息，将 Markdown 标题、引用和表格的内容层次映射到 Tiptap 正文。 |
 
-皮肤适配通过 Demo 自己的组件和样式作用域运行。DSH 宿主、插件注入、主题设置与偏好持久化属于上游功能，本次范围是 Demo 的界面呈现。版权、许可证与源码链接记录在 [第三方源码声明](../../apps/workbench-style-lab/THIRD_PARTY_NOTICES.md)。
+Demo 由 Workbench 本地状态连接各区域，正文仍使用 Mantine / Tiptap。DSH 的宿主、插件、Lexical 编辑器和会话运行时属于上游运行环境。每个组件的源码路径、版权和许可证见[第三方源码声明](../../apps/workbench-style-lab/THIRD_PARTY_NOTICES.md)。
 
 ## 适用范围
 

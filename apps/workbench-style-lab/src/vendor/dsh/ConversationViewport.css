@@ -1,0 +1,34 @@
+.variant-console .conversation-panel {
+  --dsh-reading-width: 704px;
+  --dsh-chat-content-width: var(--dsh-reading-width);
+  --dsh-composer-card-max-width: calc(var(--dsh-chat-content-width) + 32px);
+  --dsh-composer-side-clearance: var(--pane-inset);
+}
+
+.variant-console .messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: clip;
+  overflow-y: auto;
+  overscroll-behavior-y: none;
+  padding: 16px calc(var(--dsh-composer-side-clearance) + 16px);
+}
+
+.variant-console .message-flow {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--dsh-chat-content-width);
+  margin: 0 auto;
+}
+
+.variant-console .message-flow > * + * {
+  margin-block-start: 4px;
+}
+
+.variant-console .message-flow > * + [data-chat-group-part="response"],
+.variant-console .message-flow > [data-chat-group-part="response"] + * {
+  margin-block-start: 12px;
+}

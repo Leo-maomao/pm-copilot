@@ -1,4 +1,3 @@
-/* Editorial reading surface for the fixed workbench geometry. */
 .workbench.variant-editorial {
   --accent: #765343;
   --accent-soft: #eee6dd;
@@ -11,7 +10,7 @@
   --pane-inset: 20px;
   color: var(--ink);
   background: #f7f5ef;
-  font-family: "DM Sans", "PingFang SC", sans-serif;
+  font-family: var(--ui-font);
   font-size: 13px;
 }
 
@@ -25,7 +24,7 @@
 }
 
 .workbench.variant-editorial .brand > strong {
-  font-family: "DM Sans", "PingFang SC", sans-serif;
+  font-family: var(--ui-font);
   font-size: 14px;
   letter-spacing: -0.4px;
 }
@@ -33,10 +32,6 @@
 .workbench.variant-editorial .brand-symbol {
   border-radius: 6px;
   background: #765343;
-}
-
-.workbench.variant-editorial .brand-divider {
-  background: #d8d2c8;
 }
 
 .workbench.variant-editorial .workbench-header-actions {
@@ -223,12 +218,6 @@
   white-space: nowrap;
 }
 
-.workbench.variant-editorial .editorial-outline p {
-  max-width: 18ch;
-  margin: 0 0 0 7px;
-  line-height: 1.6;
-}
-
 .workbench.variant-editorial .lab-rich-editor {
   width: 100%;
   min-height: 100%;
@@ -298,7 +287,7 @@
   margin-inline: auto;
   padding: 34px 22px 68px;
   color: #302d26;
-  font-family: "DM Serif Text", "Songti SC", Georgia, serif;
+  font-family: "Songti SC", STSong, "Noto Serif CJK SC", Georgia, serif;
   font-size: 15px;
   line-height: 1.9;
   overflow-wrap: anywhere;
@@ -307,7 +296,7 @@
 .workbench.variant-editorial .lab-rich-editor .tiptap h1 {
   margin: 0 0 17px;
   color: #292720;
-  font-family: "DM Serif Text", "Songti SC", Georgia, serif;
+  font-family: "Songti SC", STSong, "Noto Serif CJK SC", Georgia, serif;
   font-size: 31px;
   font-weight: 400;
   letter-spacing: -0.75px;
@@ -326,7 +315,7 @@
   padding-top: 13px;
   border-top: 1px solid #e8e2d8;
   color: #37332b;
-  font-family: "DM Sans", "PingFang SC", sans-serif;
+  font-family: var(--ui-font);
   font-size: 14px;
   font-weight: 650;
   letter-spacing: 0;
@@ -336,7 +325,7 @@
 .workbench.variant-editorial .lab-rich-editor .tiptap h3 {
   margin: 24px 0 8px;
   color: #403c34;
-  font-family: "DM Sans", "PingFang SC", sans-serif;
+  font-family: var(--ui-font);
   font-size: 13px;
   font-weight: 650;
 }
@@ -358,7 +347,7 @@
 .workbench.variant-editorial .lab-rich-editor .tiptap table {
   margin: 22px 0;
   border-collapse: collapse;
-  font-family: "DM Sans", "PingFang SC", sans-serif;
+  font-family: var(--ui-font);
   font-size: 12px;
   line-height: 1.65;
 }
@@ -391,8 +380,11 @@
 
 .workbench.variant-editorial .messages {
   padding: 16px 18px 7px;
-  gap: 17px;
   background: #fbfaf6;
+}
+
+.workbench.variant-editorial .message-flow {
+  gap: 16px;
 }
 
 .workbench.variant-editorial .message {
@@ -455,20 +447,10 @@
 .workbench.variant-editorial .composer-tools {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-end;
   margin-top: 6px;
   padding-top: 7px;
   border-top: 1px solid #eee9e0;
-}
-
-.workbench.variant-editorial .composer-context {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  color: #77736a;
-  font-size: 10px;
 }
 
 .workbench.variant-editorial .prototype-panel {
@@ -505,12 +487,6 @@
 
 .workbench.variant-editorial .checkout-footer button {
   border-radius: 4px;
-}
-
-.workbench.variant-editorial .workbench-status {
-  background: #f3f1eb;
-  border-color: #ded9cf;
-  color: #706d65;
 }
 
 .workbench.variant-editorial
