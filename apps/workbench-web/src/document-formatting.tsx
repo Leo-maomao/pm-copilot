@@ -202,7 +202,7 @@ export function DocumentFormatting({
             try {
               if (!projectId) throw new Error('未选择项目');
               const path = await uploadDocumentImage(projectId, file);
-              editor
+              const inserted = editor
                 .chain()
                 .focus()
                 .setImage({
@@ -210,6 +210,8 @@ export function DocumentFormatting({
                   alt: file.name.replace(/\.[^.]+$/, ''),
                 })
                 .run();
+              if (!inserted) throw new Error('图片已上传，但未能插入当前文档');
+              onNotice('图片已插入文档');
             } catch (error) {
               onNotice(
                 error instanceof Error ? error.message : '图片上传失败，请重试',
@@ -221,7 +223,13 @@ export function DocumentFormatting({
       <IconButton
         label="插入图片"
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => imageInput.current?.click()}
+        onClick={() => {
+          if (!editor.isEditable) {
+            onNotice('当前文档不可编辑');
+            return;
+          }
+          imageInput.current?.click();
+        }}
       >
         <ImagePlus size={15} aria-hidden="true" />
       </IconButton>

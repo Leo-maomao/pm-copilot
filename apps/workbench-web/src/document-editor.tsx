@@ -263,7 +263,12 @@ function RichDocumentBody({
         }),
       handlePaste: (view, event) => {
         const images = clipboardImages(event.clipboardData);
-        if (!images.length || !projectId) return false;
+        if (!images.length) return false;
+        if (!projectId) {
+          event.preventDefault();
+          onNotice('图片粘贴失败：未选择项目');
+          return true;
+        }
         event.preventDefault();
         let bookmark = view.state.selection.getBookmark();
         const trackPosition = ({
@@ -289,13 +294,18 @@ function RichDocumentBody({
               });
               return image ? [image] : [];
             });
-            if (!imageNodes.length) return;
+            if (!imageNodes.length) {
+              onNotice('图片已上传，但未能插入当前文档');
+              return;
+            }
             const selection = bookmark.resolve(view.state.doc);
-            view.dispatch(
-              view.state.tr
-                .replaceWith(selection.from, selection.to, imageNodes)
-                .scrollIntoView(),
+            const transaction = view.state.tr.replaceWith(
+              selection.from,
+              selection.to,
+              imageNodes,
             );
+            view.dispatch(transaction.scrollIntoView());
+            onNotice('图片已插入文档');
           })
           .catch((error: unknown) =>
             onNotice(

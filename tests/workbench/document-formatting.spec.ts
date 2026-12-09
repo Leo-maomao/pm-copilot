@@ -144,6 +144,9 @@ test('可上传图片并插入文档，保存后通过项目附件地址读取',
   const image = body.getByRole('img', { name: 'clipboard' });
   await expect(image).toHaveAttribute('src', /\/api\/assets\/shop\//);
   await expect(image).toHaveJSProperty('complete', true);
+  await expect(
+    page.getByRole('status').filter({ hasText: '图片已插入文档' }),
+  ).toBeVisible();
   await save.click();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(save).toBeHidden();
@@ -178,6 +181,24 @@ test('粘贴剪贴板图片会上传并插入到光标位置', async ({ page }) 
     'src',
     /\/api\/assets\/shop\//,
   );
+  await expect(
+    page.getByRole('status').filter({ hasText: '图片已插入文档' }),
+  ).toBeVisible();
+});
+
+test('本地图片上传失败时显示具体提示', async ({ page }) => {
+  const { tools } = await openEditableDocument(page);
+  const fileChooserPromise = page.waitForEvent('filechooser');
+  await tools.getByRole('button', { name: '插入图片' }).click();
+  const chooser = await fileChooserPromise;
+  await chooser.setFiles({
+    name: 'broken.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('not an image'),
+  });
+  await expect(
+    page.getByRole('status').filter({ hasText: '图片内容不符合声明格式' }),
+  ).toBeVisible();
 });
 
 test('通过浏览器真实剪贴板粘贴图片会上传并插入文档', async ({
