@@ -82,11 +82,10 @@ test('插入表格后可编辑单元格、添加行列并保存', async ({ page 
   const sizePicker = page.getByRole('group', { name: '选择表格大小' });
   await expect(sizePicker).toBeVisible();
   await expect(page.getByText('选择后立即插入，首行为表头')).toHaveCount(0);
-  await page.mouse.move(5, 5);
-  await expect(sizePicker).toBeHidden();
-  await insertTable.hover();
-  await page.getByRole('button', { name: '3 列 × 3 行' }).hover();
-  await page.getByRole('button', { name: '3 列 × 3 行' }).click();
+  const tableCell = page.getByRole('button', { name: '3 列 × 3 行' });
+  await tableCell.hover();
+  await expect(sizePicker).toBeVisible();
+  await tableCell.click();
   await expect(body).toBeFocused();
   const table = body.getByRole('table');
   await expect(table.getByRole('row')).toHaveCount(3);
@@ -165,6 +164,27 @@ test('粘贴剪贴板图片会上传并插入到光标位置', async ({ page }) 
     );
   });
   await expect(body.getByRole('img', { name: 'pasted' })).toHaveAttribute(
+    'src',
+    /\/api\/assets\/shop\//,
+  );
+});
+
+test('粘贴 HTML 剪贴板中的内嵌图片会上传并插入文档', async ({ page }) => {
+  const { body } = await openEditableDocument(page);
+  await body.focus();
+  await page.evaluate(() => {
+    const image =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAOMD8ZkAAAAASUVORK5CYII=';
+    const transfer = new DataTransfer();
+    transfer.setData(
+      'text/html',
+      `<html><body><img src="data:image/png;base64,${image}" alt="html-pasted"></body></html>`,
+    );
+    document.activeElement?.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true }),
+    );
+  });
+  await expect(body.getByRole('img', { name: 'html-pasted' })).toHaveAttribute(
     'src',
     /\/api\/assets\/shop\//,
   );

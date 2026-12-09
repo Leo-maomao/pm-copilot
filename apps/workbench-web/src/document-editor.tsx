@@ -89,6 +89,58 @@ function documentExtensions(projectId?: string) {
   ];
 }
 
+function clipboardImages(clipboard: DataTransfer | null): File[] {
+  const images = Array.from(clipboard?.items ?? [])
+    .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => Boolean(file));
+
+  for (const file of Array.from(clipboard?.files ?? [])) {
+    if (
+      file.type.startsWith('image/') &&
+      !images.some(
+        (image) => image.name === file.name && image.size === file.size,
+      )
+    )
+      images.push(file);
+  }
+
+  if (images.length) return images;
+  const html = clipboard?.getData('text/html');
+  if (!html) return images;
+
+  const document = new DOMParser().parseFromString(html, 'text/html');
+  for (const [index, image] of Array.from(document.images).entries()) {
+    const source = image.getAttribute('src') ?? '';
+    const match =
+      /^data:(image\/(?:png|jpeg|webp|gif));base64,([\s\S]+)$/i.exec(source);
+    if (!match?.[1] || !match[2]) continue;
+
+    try {
+      const bytes = Uint8Array.from(atob(match[2]), (character) =>
+        character.charCodeAt(0),
+      );
+      const type = match[1].toLowerCase();
+      const extension = type === 'image/jpeg' ? 'jpg' : type.slice(6);
+      const name = image.alt.trim() || `pasted-image-${index + 1}`;
+      const file = new File([bytes], `${name}.${extension}`, {
+        type,
+      });
+      if (
+        !images.some(
+          (existing) =>
+            existing.name === file.name && existing.size === file.size,
+        )
+      )
+        images.push(file);
+    } catch {
+      // Ignore malformed data URLs and let normal rich-text paste continue.
+    }
+  }
+
+  return images;
+}
+
 export function DocumentBody({
   body,
   title,
@@ -210,22 +262,7 @@ function RichDocumentBody({
           FORBID_ATTR: ['srcset', 'style'],
         }),
       handlePaste: (view, event) => {
-        const clipboard = event.clipboardData;
-        const images = Array.from(clipboard?.items ?? [])
-          .filter(
-            (item) => item.kind === 'file' && item.type.startsWith('image/'),
-          )
-          .map((item) => item.getAsFile())
-          .filter((file): file is File => Boolean(file));
-        for (const file of Array.from(clipboard?.files ?? [])) {
-          if (
-            file.type.startsWith('image/') &&
-            !images.some(
-              (image) => image.name === file.name && image.size === file.size,
-            )
-          )
-            images.push(file);
-        }
+        const images = clipboardImages(event.clipboardData);
         if (!images.length || !projectId) return false;
         event.preventDefault();
         let bookmark = view.state.selection.getBookmark();
