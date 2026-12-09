@@ -63,9 +63,8 @@ export const insertBlocks: readonly FormatAction[] = [
   },
   {
     value: 'table',
-    label: '表格（2 × 2）',
-    apply: (chain) =>
-      chain.insertTable({ rows: 2, cols: 2, withHeaderRow: true }),
+    label: '表格',
+    apply: (chain) => chain,
   },
 ];
 

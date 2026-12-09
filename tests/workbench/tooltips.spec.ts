@@ -21,6 +21,4 @@ test('图标操作在悬停和键盘聚焦时显示说明', async ({ page }) => 
     'aria-describedby',
     'workbench-action-tooltip',
   );
-  await page.getByRole('button', { name: '讨论此文档' }).hover();
-  await expect(tooltip).toHaveText('新建 AI 会话，默认参考此文档');
 });

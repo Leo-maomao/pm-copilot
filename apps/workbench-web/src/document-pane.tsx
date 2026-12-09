@@ -5,13 +5,10 @@ import {
   FilePlus2,
   FileText,
   MessageSquare,
-  MessageSquareText,
   PanelTopClose,
   RotateCw,
   Send,
-  SlidersHorizontal,
   TriangleAlert,
-  X,
 } from 'lucide-react';
 import {
   type Dispatch,
@@ -22,7 +19,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { IconButton, Modal, PanelFullscreenButton } from './controls';
+import { IconButton, PanelFullscreenButton } from './controls';
 import {
   DocumentBody,
   type RichBodyDraft,
@@ -73,7 +70,6 @@ interface DocumentPaneProps {
   onCollapse?: (() => void) | undefined;
   onFocus: () => void;
   onNewDocument: () => void;
-  onNewConversation: () => void;
   onPublish: () => void;
   onReviewComments?: (() => void) | undefined;
   onRefresh?: (() => Promise<Doc | undefined>) | undefined;
@@ -96,7 +92,6 @@ export function DocumentPane({
   onCollapse,
   onFocus,
   onNewDocument,
-  onNewConversation,
   onPublish,
   onReviewComments,
   onRefresh,
@@ -323,17 +318,9 @@ export function DocumentPane({
       <header className="pane-header">
         <div className="pane-title">
           <FileText size={16} aria-hidden="true" />
-          <h2 className="doc-breadcrumb">
-            文档
-            {doc && (
-              <span className="doc-breadcrumb-path">
-                <span aria-hidden="true"> / </span>
-                {current?.category}
-              </span>
-            )}
-          </h2>
+          <h2 className="doc-breadcrumb">文档</h2>
           {doc && current && (
-            <DocumentProperties
+            <InlineDocumentProperties
               key={key}
               doc={current}
               needsSync={doc.needsSync}
@@ -367,17 +354,6 @@ export function DocumentPane({
                   </>
                 ) : (
                   <>
-                    <button
-                      type="button"
-                      className="secondary-button doc-discuss-button"
-                      aria-label="讨论此文档"
-                      data-tooltip="新建 AI 会话，默认参考此文档"
-                      disabled={Boolean(operation)}
-                      onClick={onNewConversation}
-                    >
-                      <MessageSquareText size={14} aria-hidden="true" />
-                      <span>讨论此文档</span>
-                    </button>
                     <button
                       type="button"
                       className="primary-button doc-publish-button"
@@ -557,7 +533,7 @@ function DocumentSourceActions({
   );
 }
 
-function DocumentProperties({
+function InlineDocumentProperties({
   doc,
   needsSync,
   locked,
@@ -568,107 +544,54 @@ function DocumentProperties({
   locked: boolean;
   onChange: (update: Partial<DocumentDraft>) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-
-  function close() {
-    setOpen(false);
-    requestAnimationFrame(() =>
-      trigger.current?.focus({ preventScroll: true }),
-    );
-  }
-
   return (
-    <>
-      <IconButton
-        label="文档属性"
-        ref={trigger}
-        aria-haspopup="dialog"
+    <div className="doc-inline-properties">
+      <SelectMenu
+        label="文件类型"
+        value={doc.category}
         disabled={locked}
-        onClick={() => setOpen(true)}
-      >
-        <SlidersHorizontal size={14} aria-hidden="true" />
-      </IconButton>
+        options={categories
+          .filter((item) => item !== '设计稿' || item === doc.category)
+          .map((item) => ({ value: item, label: item }))}
+        onChange={(value) => onChange({ category: value as Doc['category'] })}
+      />
+      {doc.category === '需求文档' && (
+        <>
+          <SelectMenu
+            label="进展"
+            value={doc.status}
+            disabled={locked}
+            options={[
+              ...new Set([
+                doc.status,
+                '规划中',
+                '讨论中',
+                '草稿',
+                '待评审',
+                '已确认',
+                '待开发',
+                '已上线',
+              ]),
+            ].map((status) => ({ value: status, label: status }))}
+            onChange={(status) => onChange({ status })}
+          />
+          <SelectMenu
+            label="优先级"
+            value={doc.priority}
+            disabled={locked}
+            options={[...new Set([doc.priority, '普通', '高', '低'])].map(
+              (priority) => ({ value: priority, label: priority }),
+            )}
+            onChange={(priority) => onChange({ priority })}
+          />
+        </>
+      )}
       {needsSync && (
         <span className="badge doc-sync-warning" title="原型待同步">
           <TriangleAlert size={12} aria-hidden="true" />
           <span>原型待同步</span>
         </span>
       )}
-      {open && (
-        <Modal label="文档属性" onClose={close}>
-          <header className="modal-header">
-            <h2>文档属性</h2>
-            <IconButton label="关闭" onClick={close}>
-              <X size={18} aria-hidden="true" />
-            </IconButton>
-          </header>
-          <div className="modal-body form-stack">
-            <p className="muted">这些属性用于整理项目资料，随文档一起保存。</p>
-            <div className="doc-property-field">
-              <span className="form-field">文件类型</span>
-              <SelectMenu
-                label="文件类型"
-                value={doc.category}
-                disabled={locked}
-                options={categories
-                  .filter((item) => item !== '设计稿' || item === doc.category)
-                  .map((item) => ({ value: item, label: item }))}
-                onChange={(value) =>
-                  onChange({ category: value as Doc['category'] })
-                }
-              />
-            </div>
-            {doc.category === '需求文档' && (
-              <>
-                <div className="doc-property-field">
-                  <span className="form-field">进展</span>
-                  <SelectMenu
-                    label="进展"
-                    value={doc.status}
-                    disabled={locked}
-                    options={[
-                      ...new Set([
-                        doc.status,
-                        '规划中',
-                        '讨论中',
-                        '草稿',
-                        '待评审',
-                        '已确认',
-                        '待开发',
-                        '已上线',
-                      ]),
-                    ].map((status) => ({ value: status, label: status }))}
-                    onChange={(status) => onChange({ status })}
-                  />
-                </div>
-                <div className="doc-property-field">
-                  <span className="form-field">优先级</span>
-                  <SelectMenu
-                    label="优先级"
-                    value={doc.priority}
-                    disabled={locked}
-                    options={[
-                      ...new Set([doc.priority, '普通', '高', '低']),
-                    ].map((priority) => ({ value: priority, label: priority }))}
-                    onChange={(priority) => onChange({ priority })}
-                  />
-                </div>
-              </>
-            )}
-            {needsSync && (
-              <p className="callout">
-                <TriangleAlert size={14} aria-hidden="true" /> 原型待同步
-              </p>
-            )}
-            <div className="form-actions">
-              <button className="primary-button" type="button" onClick={close}>
-                完成
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
-    </>
+    </div>
   );
 }

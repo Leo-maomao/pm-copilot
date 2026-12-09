@@ -77,9 +77,10 @@ test('插入表格后可编辑单元格、添加行列并保存', async ({ page 
   await insert.focus();
   await insert.press('Enter');
   await page.getByRole('option', { name: /表格/ }).click();
+  await page.getByRole('button', { name: '3 列 × 3 行' }).click();
   await expect(body).toBeFocused();
   const table = body.getByRole('table');
-  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(table.getByRole('row')).toHaveCount(3);
   await page.keyboard.insertText('条件');
   await expect(table.getByRole('columnheader').first()).toHaveText('条件');
   await body.press('Enter');
@@ -88,10 +89,10 @@ test('插入表格后可编辑单元格、添加行列并保存', async ({ page 
   const tableTools = tools.getByRole('combobox', { name: '表格操作' });
   await tableTools.click();
   await page.getByRole('option', { name: '在下方插入行' }).click();
-  await expect(table.getByRole('row')).toHaveCount(3);
+  await expect(table.getByRole('row')).toHaveCount(4);
   await tableTools.click();
   await page.getByRole('option', { name: '在右侧插入列' }).click();
-  await expect(table.getByRole('columnheader')).toHaveCount(3);
+  await expect(table.getByRole('columnheader')).toHaveCount(4);
 
   await table.getByRole('cell').first().click();
   await page.keyboard.insertText('已签收');
@@ -102,7 +103,7 @@ test('插入表格后可编辑单元格、添加行列并保存', async ({ page 
   await expect(
     table.getByRole('columnheader', { name: '处理方式' }),
   ).toBeVisible();
-  await expect(table.getByRole('row')).toHaveCount(3);
-  await expect(table.getByRole('columnheader')).toHaveCount(3);
+  await expect(table.getByRole('row')).toHaveCount(4);
+  await expect(table.getByRole('columnheader')).toHaveCount(4);
   await expect(table.getByRole('cell', { name: '已签收' })).toBeVisible();
 });

@@ -62,6 +62,7 @@ test('空行输入半角或全角斜杠打开内容块，正文中的斜杠正�
   await expect(options).toBeVisible();
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: '2 列 × 2 行' }).click();
   await expect(body).toBeFocused();
   const table = body.getByRole('table');
   await expect(table).toBeVisible();

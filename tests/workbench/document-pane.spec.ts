@@ -100,18 +100,7 @@ test('文档打开即可按排版直接编辑，切换文档保留草稿', async
   await expect(editor.locator('ol').first()).toBeVisible();
   await expect(save).toBeHidden();
 
-  const fonts = await header.locator('.doc-breadcrumb').evaluate((element) => {
-    const style = getComputedStyle(element);
-    const category = getComputedStyle(
-      element.querySelector('.doc-breadcrumb-path') as Element,
-    );
-    return [style, category].map(({ fontFamily, fontSize, fontWeight }) => [
-      fontFamily,
-      fontSize,
-      fontWeight,
-    ]);
-  });
-  expect(fonts[0]).toEqual(fonts[1]);
+  await expect(header.locator('.doc-breadcrumb')).toHaveText('文档');
 
   const editedText = '一段未保存的正文';
   await appendParagraph(editor, editedText);
@@ -293,18 +282,17 @@ test('新建文档直接打开，标题、项目资料分类和正文保存后�
   await expect(title).toHaveAttribute('autocomplete', 'off');
   await expect(title).toBeFocused();
   await title.fill('新的商业化方案');
-  await doc.getByRole('button', { name: '文档属性', exact: true }).click();
-  const details = page.getByRole('dialog', { name: '文档属性' });
-  await details.getByRole('combobox', { name: '文件类型' }).click();
-  await details.getByRole('option', { name: '产品规划' }).click();
-  await details.getByRole('button', { name: '完成' }).click();
+  await doc.getByRole('combobox', { name: '文件类型' }).click();
+  await page.getByRole('option', { name: '产品规划' }).click();
   await editor.focus();
   await page.keyboard.insertText('方案正文');
   await save.click();
   await expect(save).toBeHidden();
   await page.reload();
   await expect(title).toHaveValue('新的商业化方案');
-  await expect(doc.locator('.doc-breadcrumb')).toHaveText('文档 / 产品规划');
+  await expect(doc.getByRole('combobox', { name: '文件类型' })).toHaveText(
+    '产品规划',
+  );
   await expect(editor.getByText('方案正文', { exact: true })).toBeVisible();
   await expect(editor).toBeEditable();
 });

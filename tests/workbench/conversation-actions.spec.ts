@@ -127,37 +127,16 @@ test('飞书评论单独打开并带入新会话，不覆盖原会话草稿', as
   await expect(input).toHaveValue('原来写到一半的消息');
 });
 
-test('从文档新建会话时，文档关联会随会话保存', async ({ page }) => {
+test('文档不提供重复的新建会话入口，会话可通过 @ 引用文档', async ({
+  page,
+}) => {
   await page.goto('/');
   const doc = page.getByRole('region', { name: '文档', exact: true });
   const chat = page.getByRole('region', { name: 'AI 会话' });
-  const response = page.waitForResponse(
-    (item) =>
-      item.url().endsWith('/api/projects/shop/conversations') &&
-      item.request().method() === 'POST',
-  );
-  await doc.getByRole('button', { name: '讨论此文档' }).click();
-  expect((await response).request().postDataJSON()).toEqual({
-    documentId: 'refund',
-  });
-  await expect(chat.getByRole('heading', { name: '新会话' })).toBeVisible();
-  await expect(chat.getByRole('textbox', { name: '会话消息' })).toBeFocused();
-  const linked = chat.getByRole('button', {
-    name: '打开关联文档：订单退款 · 一期',
-  });
-  await expect(linked).toHaveText('订单退款 · 一期');
-  await page.getByRole('button', { name: '商业化方案 1' }).click();
-  await page
-    .getByRole('button', { name: '会员商业化方案', exact: true })
-    .click();
-  await expect(doc.getByRole('textbox', { name: '文档标题' })).toHaveValue(
-    '会员商业化方案',
-  );
-  await linked.click();
-  await expect(doc.getByRole('textbox', { name: '文档标题' })).toHaveValue(
-    '订单退款 · 一期',
-  );
-  await page.reload();
-  await expect(chat.getByRole('heading', { name: '新会话' })).toBeVisible();
-  await expect(linked).toBeVisible();
+  await expect(doc.getByRole('button', { name: '讨论此文档' })).toHaveCount(0);
+  const input = chat.getByRole('textbox', { name: '会话消息' });
+  await input.fill('@订单退款');
+  await expect(
+    page.getByRole('listbox', { name: '引用文档候选' }),
+  ).toBeVisible();
 });

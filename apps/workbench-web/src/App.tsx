@@ -723,7 +723,6 @@ export function App() {
               }
               onFocus={() => setFocus(focus === 'document' ? null : 'document')}
               onNewDocument={() => void createDocument()}
-              onNewConversation={() => createConversation(doc?.id)}
               onPublish={() => setDialog('publish')}
               onReviewComments={() => setDialog('comments')}
               onRefresh={

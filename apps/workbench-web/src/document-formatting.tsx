@@ -26,6 +26,7 @@ import {
 import { safeLink } from './markdown';
 import { SelectMenu } from './select-menu';
 import './document-formatting.css';
+import { TableSizePicker } from './table-size-picker';
 
 const marks = [
   {
@@ -104,6 +105,7 @@ const tableActions = [
 
 export function DocumentFormatting({ editor }: { editor: Editor }) {
   const [linkOpen, setLinkOpen] = useState(false);
+  const [tableOpen, setTableOpen] = useState(false);
   const {
     selectedFormat,
     insideTable,
@@ -157,6 +159,10 @@ export function DocumentFormatting({ editor }: { editor: Editor }) {
             editor.commands.focus();
             return;
           }
+          if (value === 'table') {
+            setTableOpen(true);
+            return;
+          }
           paragraphFormats
             .find((action) => action.value === value)
             ?.apply(editor.chain().focus())
@@ -197,6 +203,10 @@ export function DocumentFormatting({ editor }: { editor: Editor }) {
           options={insertBlocks}
           icon={<Plus size={14} />}
           onChange={(value) => {
+            if (value === 'table') {
+              setTableOpen(true);
+              return;
+            }
             insertBlocks
               .find((action) => action.value === value)
               ?.apply(editor.chain().focus())
@@ -212,6 +222,9 @@ export function DocumentFormatting({ editor }: { editor: Editor }) {
           />,
           document.body,
         )}
+      {tableOpen && (
+        <TableSizePicker editor={editor} onClose={() => setTableOpen(false)} />
+      )}
     </fieldset>
   );
 }
