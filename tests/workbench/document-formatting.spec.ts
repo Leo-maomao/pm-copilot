@@ -83,7 +83,18 @@ test('插入表格后可编辑单元格、添加行列并保存', async ({ page 
   await expect(sizePicker).toBeVisible();
   await expect(page.getByText('选择后立即插入，首行为表头')).toHaveCount(0);
   const tableCell = page.getByRole('button', { name: '3 列 × 3 行' });
-  await tableCell.hover();
+  const buttonBox = await insertTable.boundingBox();
+  const cellBox = await tableCell.boundingBox();
+  if (!buttonBox || !cellBox) throw new Error('表格网格未显示');
+  await page.mouse.move(
+    buttonBox.x + buttonBox.width / 2,
+    buttonBox.y + buttonBox.height / 2,
+  );
+  await page.mouse.move(
+    cellBox.x + cellBox.width / 2,
+    cellBox.y + cellBox.height / 2,
+    { steps: 12 },
+  );
   await expect(sizePicker).toBeVisible();
   await tableCell.click();
   await expect(body).toBeFocused();

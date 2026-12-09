@@ -112,6 +112,7 @@ export function DocumentFormatting({
   const [linkOpen, setLinkOpen] = useState(false);
   const [tableHovered, setTableHovered] = useState(false);
   const [tableFocused, setTableFocused] = useState(false);
+  const tableCloseTimer = useRef<number | undefined>(undefined);
   const imageInput = useRef<HTMLInputElement>(null);
   const {
     selectedFormat,
@@ -243,8 +244,16 @@ export function DocumentFormatting({
         <fieldset
           aria-label="表格插入"
           className="table-size-anchor"
-          onMouseEnter={() => setTableHovered(true)}
-          onMouseLeave={() => setTableHovered(false)}
+          onMouseEnter={() => {
+            window.clearTimeout(tableCloseTimer.current);
+            setTableHovered(true);
+          }}
+          onMouseLeave={() => {
+            tableCloseTimer.current = window.setTimeout(
+              () => setTableHovered(false),
+              180,
+            );
+          }}
           onFocusCapture={() => setTableFocused(true)}
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget))
@@ -259,6 +268,7 @@ export function DocumentFormatting({
         >
           <IconButton
             label="插入表格"
+            title=""
             aria-expanded={tableFocused || tableHovered}
             onMouseDown={(event) => event.preventDefault()}
           >
