@@ -22,17 +22,45 @@
   --radius: 16px;
   --radius-sm: 10px;
   --menu-shadow: 0 18px 52px #41324826, 0 2px 9px #41324814;
+  isolation: isolate;
   color: var(--ink);
   background-color: #f5e9ef;
-  background-image:
-    linear-gradient(115deg, #fffaf620 0%, #f7eef218 46%, #eeedfa20 100%),
-    url("./assets/workbench-wallpaper.jpg");
-  background-position: center;
-  background-size:
-    100% 100%,
-    contain;
-  background-repeat: no-repeat;
-  background-attachment: fixed;
+}
+
+.app--anime::before,
+.app--anime::after {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background: url("./assets/workbench-wallpaper.jpg") center / cover no-repeat;
+  content: "";
+  pointer-events: none;
+}
+
+.app--anime::before {
+  filter: blur(24px);
+}
+
+.app--anime::after {
+  --wallpaper-ratio: calc(20 / 9);
+  background-size: contain;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 4%,
+    #000 96%,
+    transparent
+  );
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: min(100vw, 100vh * var(--wallpaper-ratio))
+    min(100vh, 100vw / var(--wallpaper-ratio));
+}
+
+@media (max-aspect-ratio: 20 / 9) {
+  .app--anime::after {
+    mask-image: linear-gradient(transparent, #000 1%, #000 99%, transparent);
+  }
 }
 
 .app--anime button,
