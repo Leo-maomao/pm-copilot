@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Bitable, bitableNumber, bitableText } from './bitable.js';
+import { saveConfig } from './config.js';
 import {
   appendHtml,
   appendMarkdown,
@@ -11,6 +12,7 @@ import {
 import {
   createDocument,
   createFolder,
+  documentUrl,
   shareTenantReadOnly,
   uploadFile,
 } from './drive.js';
@@ -29,6 +31,7 @@ import type {
   SyncRunRecord,
   WorkspaceOverview,
 } from './types.js';
+import { buildWorkbenchHtml } from './workbench-html.js';
 
 const now = () => new Date().toISOString();
 const id = () => randomUUID();
@@ -701,6 +704,92 @@ export class FeishuWorkbench {
         at: item.createdAt,
       })),
     };
+  }
+
+  async syncWorkbench(): Promise<{
+    documentId: string;
+    url: string;
+    blockId: string;
+    generatedAt: string;
+  }> {
+    const [overview, projects, documents, versions, syncs] = await Promise.all([
+      this.overview(),
+      this.listProjects(),
+      this.listDocuments(),
+      this.listPrototypeVersions(),
+      this.listSyncRuns(),
+    ]);
+    const generatedAt = now();
+    const projectViews = projects.map((projectRecord) => {
+      const projectDocuments = documents
+        .filter((item) => item.projectId === projectRecord.projectId)
+        .sort((left, right) =>
+          right.lastSyncedAt.localeCompare(left.lastSyncedAt),
+        );
+      const projectVersions = versions
+        .filter((item) => item.projectId === projectRecord.projectId)
+        .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+      const currentPrototype = projectVersions.find(
+        (item) => item.versionId === projectRecord.currentPrototypeVersion,
+      );
+      return {
+        project: projectRecord,
+        documents: projectDocuments,
+        prototypeVersions: projectVersions,
+        ...(currentPrototype ? { currentPrototype } : {}),
+        recentSyncs: syncs
+          .filter((item) => item.projectId === projectRecord.projectId)
+          .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+          .slice(0, 8),
+      };
+    });
+    const html = buildWorkbenchHtml({
+      generatedAt,
+      overview,
+      projects: projectViews,
+    });
+    let documentId = this.config.workbenchDocumentId;
+    let url = '';
+    if (!documentId) {
+      const created = await createDocument(
+        this.client,
+        'PM Copilot 工作台',
+        this.config.rootFolderToken,
+      );
+      documentId = created.documentId;
+      url = created.url;
+    } else {
+      url = await documentUrl(this.client, documentId);
+    }
+    let blockId = this.config.workbenchBlockId ?? '';
+    if (blockId) {
+      try {
+        const replaced = await replaceHtmlBlock(
+          this.client,
+          documentId,
+          blockId,
+          html,
+        );
+        blockId = replaced.blockId;
+      } catch (error) {
+        if (
+          !(error instanceof Error) ||
+          !/目标段落不存在|不是文档小组件块|目标段落包含子内容/.test(
+            error.message,
+          )
+        )
+          throw error;
+        blockId = '';
+      }
+    }
+    if (!blockId) {
+      const appended = await appendHtml(this.client, documentId, html);
+      blockId = appended.blockId;
+    }
+    this.config.workbenchDocumentId = documentId;
+    this.config.workbenchBlockId = blockId;
+    await saveConfig(this.config);
+    return { documentId, url, blockId, generatedAt };
   }
 
   private async recordSync(input: {

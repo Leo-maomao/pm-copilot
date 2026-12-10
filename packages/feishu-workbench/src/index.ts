@@ -43,4 +43,5 @@ export {
   updateIndex,
 } from './legacy/feishu.js';
 export * from './types.js';
+export { buildWorkbenchHtml } from './workbench-html.js';
 export { FeishuWorkbench } from './workspace.js';

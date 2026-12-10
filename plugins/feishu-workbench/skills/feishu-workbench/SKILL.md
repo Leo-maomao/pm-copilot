@@ -17,12 +17,13 @@ Codex 是唯一的 AI 对话入口；飞书保存结果。不要把 Codex 对话
 ## 工作流
 
 1. 继续已有项目时先调用 `feishu_project_context`，不要凭记忆重建项目。
-2. 读取当前文档必须使用 `feishu_read_document`，把返回的 `revision` 原样传给 `feishu_update_document`。
-3. 只改用户明确要求的 block；不用整篇覆盖，不猜测已经删除的 block。
-4. 原型用单文件 HTML。先调用 `feishu_sync_prototype` 上传版本，再在文档中创建或替换可交互 HTML 小组件块。
-5. 截图只在用户明确要求插入时调用 `feishu_insert_capture`；目标 block 必须来自当前读取结果。
-6. 分享只在用户明确要求时调用 `feishu_share_document`，默认是组织内获得链接只读。
-7. 默认只在用户说“同步到飞书”或明确确认后写入；读取工具可以先调用，写入工具不能自动重试。
+2. 项目或原型同步完成后，调用 `feishu_sync_workbench` 刷新飞书总览面板。
+3. 读取当前文档必须使用 `feishu_read_document`，把返回的 `revision` 原样传给 `feishu_update_document`。
+4. 只改用户明确要求的 block；不用整篇覆盖，不猜测已经删除的 block。
+5. 原型用单文件 HTML。先调用 `feishu_sync_prototype` 上传版本，再在文档中创建或替换可交互 HTML 小组件块。
+6. 截图只在用户明确要求插入时调用 `feishu_insert_capture`；目标 block 必须来自当前读取结果。
+7. 分享只在用户明确要求时调用 `feishu_share_document`，默认是组织内获得链接只读。
+8. 默认只在用户说“同步到飞书”或明确确认后写入；读取工具可以先调用，写入工具不能自动重试。
 
 ## 返回与失败
 

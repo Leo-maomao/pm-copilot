@@ -9,6 +9,7 @@ import {
   Bitable,
   bitableNumber,
   bitableText,
+  buildWorkbenchHtml,
   documentView,
   FeishuWorkbench,
   insertHtmlAfter,
@@ -47,6 +48,41 @@ test('bitable values normalize text and numbers', () => {
   assert.equal(bitableText({ text: '项目' }), '项目');
   assert.equal(bitableNumber('12'), 12);
   assert.equal(bitableNumber('not-a-number'), 0);
+});
+
+test('workbench HTML embeds project data safely', () => {
+  const html = buildWorkbenchHtml({
+    generatedAt: '2026-12-10T10:00:00.000Z',
+    overview: {
+      projects: 1,
+      documents: 1,
+      sharedDocuments: 0,
+      prototypeVersions: 0,
+      syncErrors: 0,
+      recent: [],
+    },
+    projects: [
+      {
+        project: {
+          recordId: 'r1',
+          projectId: 'p1',
+          name: '云栈商城</script><script>alert(1)</script>',
+          description: '退款项目',
+          status: '进行中',
+          owner: 'me',
+          driveFolderToken: 'folder',
+          currentPrototypeVersion: '',
+          lastSyncedAt: '2026-12-10T10:00:00.000Z',
+        },
+        documents: [],
+        prototypeVersions: [],
+        recentSyncs: [],
+      },
+    ],
+  });
+  assert.match(html, /工作台/);
+  assert.match(html, /云栈商城/);
+  assert.doesNotMatch(html, /<\/script><script>alert\(1\)<\/script>/);
 });
 
 test('document view keeps stable block ids and heading paths', () => {
@@ -507,7 +543,8 @@ test('feishu-workbench MCP exposes the documented tools', async () => {
     },
   ]);
   const tools = responses.find((item) => item.id === 2)?.result?.tools ?? [];
-  assert.equal(tools.length, 11);
+  assert.equal(tools.length, 12);
   assert.ok(tools.some((tool) => tool.name === 'feishu_update_document'));
   assert.ok(tools.some((tool) => tool.name === 'feishu_sync_prototype'));
+  assert.ok(tools.some((tool) => tool.name === 'feishu_sync_workbench'));
 });

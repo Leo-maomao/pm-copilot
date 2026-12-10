@@ -84,6 +84,8 @@ export interface FeishuWorkbenchConfig {
   userAccessToken: string;
   baseAppToken: string;
   rootFolderToken?: string;
+  workbenchDocumentId?: string;
+  workbenchBlockId?: string;
   tables: FeishuTableConfig;
 }
 

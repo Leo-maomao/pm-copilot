@@ -74,6 +74,14 @@ function withEnvironment(value: unknown): FeishuWorkbenchConfig {
           ),
         }
       : {}),
+    ...(typeof source.workbenchDocumentId === 'string' &&
+    source.workbenchDocumentId.trim()
+      ? { workbenchDocumentId: source.workbenchDocumentId.trim() }
+      : {}),
+    ...(typeof source.workbenchBlockId === 'string' &&
+    source.workbenchBlockId.trim()
+      ? { workbenchBlockId: source.workbenchBlockId.trim() }
+      : {}),
     tables: tables(rawTables),
   };
 }
@@ -110,6 +118,8 @@ export function redactedConfig(config: FeishuWorkbenchConfig) {
   return {
     baseAppToken: config.baseAppToken,
     rootFolderToken: config.rootFolderToken ?? null,
+    workbenchDocumentId: config.workbenchDocumentId ?? null,
+    workbenchBlockId: config.workbenchBlockId ?? null,
     tables: config.tables,
     userAccessToken: '[configured]',
   };

@@ -40,6 +40,16 @@ const tools = [
     },
   },
   {
+    name: 'feishu_sync_workbench',
+    description:
+      '根据当前项目、文档、原型和同步记录生成或刷新飞书文档里的总览工作台面板。',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+    },
+  },
+  {
     name: 'feishu_project_context',
     description:
       '读取项目、文档索引、当前原型和最近版本；可选读取一份文档的 block 树。用于 Codex 继续已有项目。',
@@ -291,6 +301,7 @@ async function callTool(name, args) {
   }
   const { instance } = await workbench();
   if (name === 'feishu_workspace_overview') return instance.overview();
+  if (name === 'feishu_sync_workbench') return instance.syncWorkbench();
   if (name === 'feishu_project_context')
     return instance.projectContext({
       projectId: string(args.project_id, 'project_id'),

@@ -36,6 +36,7 @@ pnpm build:workbench
 | 工具 | 作用 |
 | --- | --- |
 | `feishu_workspace_overview` | 读取项目、文档、原型和同步异常 |
+| `feishu_sync_workbench` | 生成或刷新飞书文档里的总览工作台面板 |
 | `feishu_project_context` | 读取项目上下文、文档和最近原型版本 |
 | `feishu_create_project` | 创建云盘目录和项目记录 |
 | `feishu_create_requirement` | 创建飞书原生需求文档并登记 |
@@ -46,6 +47,8 @@ pnpm build:workbench
 | `feishu_share_document` | 设置组织内获得链接只读 |
 | `feishu_search` | 跨项目检索文档段落 |
 | `feishu_bootstrap_workspace` | 首次创建多维表格和云盘目录 |
+
+首次调用 `feishu_sync_workbench` 会在根目录创建《PM Copilot 工作台》文档，并把带样式的总览面板写入文档 HTML 小组件块。之后每次调用会刷新同一块：总览显示项目、文档、分享、原型版本和同步异常；点击项目进入项目工作区，文档和原型都通过按钮直接跳转，不需要手动复制链接。
 
 ## 边界
 
