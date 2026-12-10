@@ -2,12 +2,10 @@ import type { Project } from '@pm-copilot/workbench-domain';
 import {
   AppWindow,
   Camera,
-  Crosshair,
   Expand,
   FileText,
   LoaderCircle,
   Monitor,
-  MoreHorizontal,
   PanelRightClose,
   ScanLine,
   Smartphone,
@@ -120,20 +118,26 @@ interface PrototypeProps {
   onCollapse?: (() => void) | undefined;
   onFocus: () => void;
   onReference: (label: string) => void;
-  onCapture: (snapshot: PreviewSnapshot) => Promise<void>;
+  onCapture: (snapshot: Promise<PreviewSnapshot>) => Promise<void>;
+  captureDisabledReason?: string | undefined;
 }
 
 export interface PreviewSnapshot {
   surfaceId: string;
+  prototypeRevision: string;
   title: string;
   width: number;
   height: number;
   pageId: string;
   state: string;
-  fields: { label: string; value: string }[];
-  clicked: string[];
-  result: string;
+  fields: string[];
+  clicked: number[];
+  lastClicked: number | null;
+  scrollX: number;
   scrollY: number;
+  tableX: number;
+  navX: number;
+  clip: { x: number; y: number; width: number; height: number };
 }
 
 type Location = Pick<ProjectView, 'pageId' | 'previewState'>;
@@ -157,6 +161,7 @@ export function PrototypePane({
   onFocus,
   onReference,
   onCapture,
+  captureDisabledReason,
 }: PrototypeProps) {
   const prototype = project?.prototype;
   const surfaces =
@@ -190,16 +195,24 @@ export function PrototypePane({
   }
 
   async function captureSurface() {
-    if (capturing || !surface || !captureCurrent.current) return;
+    if (
+      capturing ||
+      captureDisabledReason ||
+      !surface ||
+      !captureCurrent.current
+    )
+      return;
     setCapturing(true);
     setCaptureMessage('');
     try {
-      const snapshot = await captureCurrent.current();
-      await onCapture({
-        ...snapshot,
-        surfaceId: surface.id,
-        title: surface.name,
-      });
+      const snapshot = captureCurrent.current();
+      try {
+        await onCapture(snapshot);
+      } catch (error) {
+        // The document might reject capture before awaiting the iframe reply.
+        void snapshot.catch(() => {});
+        throw error;
+      }
       setCaptureMessage('已插入文档');
       window.setTimeout(() => setCaptureMessage(''), 2600);
     } catch (error) {
@@ -234,6 +247,7 @@ export function PrototypePane({
         onCapture={captureSurface}
         capturing={capturing}
         captureMessage={captureMessage}
+        captureDisabledReason={captureDisabledReason}
       />
     );
   }
@@ -249,6 +263,26 @@ export function PrototypePane({
           <AppWindow size={16} />
           <h2>交互原型</h2>
         </div>
+        {surfaces.length > 1 && (
+          <fieldset className="device-tabs prototype-device-tabs">
+            <legend className="sr-only">原型演示端</legend>
+            {surfaces.map((item) => {
+              const Device = iconFor(deviceKind(item));
+              return (
+                <button
+                  type="button"
+                  key={item.id}
+                  title={item.name}
+                  aria-pressed={item.id === surface?.id}
+                  onClick={() => changePlatform(item)}
+                >
+                  <Device size={13} />
+                  <span>{item.name}</span>
+                </button>
+              );
+            })}
+          </fieldset>
+        )}
         <div className="icon-row">
           <PanelFullscreenButton active={focused} onToggle={onFocus} />
           <IconButton
@@ -261,31 +295,7 @@ export function PrototypePane({
         </div>
       </header>
       {surface ? (
-        <>
-          {surfaces.length > 1 && (
-            <div className="prototype-toolbar">
-              <fieldset className="device-tabs">
-                <legend className="sr-only">原型演示端</legend>
-                {surfaces.map((item) => {
-                  const Device = iconFor(deviceKind(item));
-                  return (
-                    <button
-                      type="button"
-                      key={item.id}
-                      title={item.name}
-                      aria-pressed={item.id === surface.id}
-                      onClick={() => changePlatform(item)}
-                    >
-                      <Device size={13} />
-                      <span>{item.name}</span>
-                    </button>
-                  );
-                })}
-              </fieldset>
-            </div>
-          )}
-          <div className="prototype-board">{renderFrame(surface)}</div>
-        </>
+        <div className="prototype-board">{renderFrame(surface)}</div>
       ) : (
         <div className="prototype-board prototype-board--empty">
           <div className="prototype-empty">
@@ -308,12 +318,13 @@ interface DeviceProps {
   resize: (id: string) => void;
   page?: Page | undefined;
   state?: string | undefined;
-  revision?: string | number | undefined;
+  revision?: string | undefined;
   onFrameNavigate: (nextPage: string, nextState?: string | undefined) => void;
   captureRef: { current: (() => Promise<PreviewSnapshot>) | undefined };
   onCapture: () => void;
   capturing: boolean;
   captureMessage: string;
+  captureDisabledReason?: string | undefined;
 }
 
 function DeviceFrame({
@@ -330,6 +341,7 @@ function DeviceFrame({
   onCapture,
   capturing,
   captureMessage,
+  captureDisabledReason,
 }: DeviceProps) {
   const slot = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -388,16 +400,42 @@ function DeviceFrame({
     return () => window.removeEventListener('message', receive);
   }, [onFrameNavigate, onSelect, surface.pages]);
   useLayoutEffect(() => {
-    if (!viewport) return;
+    if (!viewport || !page || !revision) return;
     const captureViewport = viewport;
+    const captureRevision = revision;
+    const pageId = page.id;
+    const expectedState = state ?? page.states[0] ?? '默认';
     captureRef.current = () =>
       new Promise<PreviewSnapshot>((resolve, reject) => {
-        const target = frame.current?.contentWindow;
-        if (!target) {
+        const iframe = frame.current;
+        const target = iframe?.contentWindow;
+        const host = slot.current;
+        if (!target || !iframe || !host) {
           reject(new Error('原型画面尚未加载完成'));
           return;
         }
-        const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const box = iframe.getBoundingClientRect();
+        const bounds = host.getBoundingClientRect();
+        const scaleX = box.width / captureViewport.width;
+        const scaleY = box.height / captureViewport.height;
+        const roundIn = (point: number) => Math.ceil(point - 0.0001);
+        const roundOut = (point: number) => Math.floor(point + 0.0001);
+        const x = roundIn(Math.max(0, bounds.left - box.left) / scaleX);
+        const y = roundIn(Math.max(0, bounds.top - box.top) / scaleY);
+        const right = roundOut(
+          Math.min(box.width, bounds.left + host.clientWidth - box.left) /
+            scaleX,
+        );
+        const bottom = roundOut(
+          Math.min(box.height, bounds.top + host.clientHeight - box.top) /
+            scaleY,
+        );
+        if (!(right > x && bottom > y)) {
+          reject(new Error('原型预览不在可见范围内'));
+          return;
+        }
+        const clip = { x, y, width: right - x, height: bottom - y };
+        const requestId = crypto.randomUUID();
         const timeout = window.setTimeout(() => {
           window.removeEventListener('message', receive);
           reject(new Error('原型画面没有响应，请稍后重试'));
@@ -412,51 +450,34 @@ function DeviceFrame({
             return;
           window.clearTimeout(timeout);
           window.removeEventListener('message', receive);
-          const fields = Array.isArray(event.data.fields)
-            ? event.data.fields
-                .filter(
-                  (field: unknown): field is { label: string; value: string } =>
-                    Boolean(
-                      field &&
-                        typeof field === 'object' &&
-                        'label' in field &&
-                        'value' in field &&
-                        typeof field.label === 'string' &&
-                        typeof field.value === 'string',
-                    ),
-                )
-                .slice(0, 30)
-            : [];
+          const payload = event.data;
+          if (
+            frame.current !== iframe ||
+            payload.projectId !== projectId ||
+            payload.prototypeRevision !== captureRevision ||
+            payload.surfaceId !== surface.id ||
+            payload.pageId !== pageId ||
+            payload.state !== expectedState
+          ) {
+            reject(new Error('原型画面已变化，请重新截图'));
+            return;
+          }
           resolve({
             surfaceId: surface.id,
+            prototypeRevision: captureRevision,
             title: surface.name,
             width: captureViewport.width,
             height: captureViewport.height,
-            pageId:
-              typeof event.data.pageId === 'string'
-                ? event.data.pageId
-                : (page?.id ?? ''),
-            state:
-              typeof event.data.state === 'string'
-                ? event.data.state
-                : (state ?? page?.states[0] ?? ''),
-            fields,
-            clicked: Array.isArray(event.data.clicked)
-              ? event.data.clicked
-                  .filter(
-                    (item: unknown): item is string => typeof item === 'string',
-                  )
-                  .slice(0, 20)
-              : [],
-            result:
-              typeof event.data.result === 'string'
-                ? event.data.result.slice(0, 1000)
-                : '',
-            scrollY:
-              typeof event.data.scrollY === 'number' &&
-              Number.isFinite(event.data.scrollY)
-                ? Math.max(0, Math.round(event.data.scrollY))
-                : 0,
+            pageId,
+            state: expectedState,
+            fields: payload.fields,
+            clicked: payload.clicked,
+            lastClicked: payload.lastClicked,
+            scrollX: payload.scrollX,
+            scrollY: payload.scrollY,
+            tableX: payload.tableX,
+            navX: payload.navX,
+            clip,
           });
         }
         window.addEventListener('message', receive);
@@ -470,8 +491,9 @@ function DeviceFrame({
     };
   }, [
     captureRef,
-    page?.id,
-    page?.states,
+    page,
+    projectId,
+    revision,
     state,
     surface.id,
     surface.name,
@@ -551,7 +573,9 @@ function DeviceFrame({
             <button
               type="button"
               className="preview-capture-button"
-              disabled={capturing}
+              aria-label={capturing ? '正在生成截图' : '截图插入'}
+              disabled={capturing || Boolean(captureDisabledReason)}
+              title={captureDisabledReason ?? '截图插入当前原型画面'}
               onClick={onCapture}
             >
               {capturing ? (
@@ -561,20 +585,6 @@ function DeviceFrame({
               )}
               <span>{capturing ? '生成中…' : '截图插入'}</span>
             </button>
-            <details className="preview-more">
-              <summary aria-label="更多原型操作">
-                <MoreHorizontal size={15} />
-              </summary>
-              <div>
-                <button
-                  type="button"
-                  onClick={() => onSelect(state, page?.title)}
-                >
-                  <Crosshair size={14} />
-                  引用当前画面
-                </button>
-              </div>
-            </details>
           </div>
         </div>
         {captureMessage && (

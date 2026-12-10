@@ -25,6 +25,7 @@ import {
   makeDoc,
   now,
   object,
+  type ProjectAsset,
   projectLink,
   readProjects,
   repositoryLink,
@@ -42,16 +43,23 @@ import {
   syncGit,
   updateIndex,
 } from './integrations.js';
-import { renderPreview } from './preview.js';
+import {
+  previewActions,
+  previewHasFields,
+  renderPreview,
+  stateForPreview,
+} from './preview.js';
 import { readPublicRepository } from './repository.js';
 import { runAgent, runtimeAvailable, runtimeModels } from './runtime.js';
 import {
   applyProposal,
   type Illustration,
+  illustrationMarker,
   parseProposal,
   projectBase,
   promptFor,
   simulate,
+  validateIllustrations,
 } from './workflow.js';
 
 const portRaw = process.env.PM_WORKBENCH_PORT ?? '57402';
@@ -113,6 +121,8 @@ const active = new Map<
 >();
 const pending = new Map<string, Promise<void>>();
 const publicationLock = new Set<string>();
+const captureLimit = 2;
+let capturesRunning = 0;
 let syncing = false;
 let origin: string;
 function workspace(notice?: string): Workspace {
@@ -179,79 +189,95 @@ function requireIdleProject(p: Project) {
   requireWrite(p);
   if (pending.has(p.id)) reject(409, '请等此项目的 AI 任务结束再执行');
 }
-function insertion(doc: Doc, filename: string, afterHeading?: string) {
-  const illustration = `![原型演示](assets/${filename})`;
-  if (doc.body.includes(illustration)) return doc.body;
-  if (afterHeading) {
-    const escaped = afterHeading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const headings = [
-      ...doc.body.matchAll(new RegExp(`^#{2,3}\\s+${escaped}\\s*$`, 'gm')),
-    ];
-    if (headings.length !== 1)
-      throw new Error(
-        'AI 配图位置不明确：目标标题不存在或重复，请重新指定正文位置',
-      );
-    const hit = headings[0];
-    if (!hit) throw new Error('AI 配图位置不明确');
-    const at = (hit.index ?? 0) + hit[0].length;
-    const tail = doc.body.slice(at);
-    const next = /\n#{1,6}\s+/.exec(tail)?.index ?? tail.length;
-    return `${doc.body.slice(0, at + next).trimEnd()}\n\n${illustration}\n${doc.body.slice(at + next)}`;
-  }
-  const hit = /^##\s+.*(?:交互|流程).*$/m.exec(doc.body);
-  if (!hit) return `${doc.body.trimEnd()}\n\n## 原型配图\n\n${illustration}\n`;
-  const at = hit.index + hit[0].length;
-  const tail = doc.body.slice(at);
-  const next = /\n##\s+/.exec(tail)?.index ?? tail.length;
-  return `${doc.body.slice(0, at + next).trimEnd()}\n\n${illustration}\n${doc.body.slice(at + next)}`;
-}
 interface CaptureTransient {
   width: number;
   height: number;
+  scrollX: number;
   scrollY: number;
-  fields: { label: string; value: string }[];
-  clicked: string[];
-  result: string;
+  tableX: number;
+  navX: number;
+  fields: string[];
+  clicked: number[];
+  lastClicked: number | null;
+  clip: { x: number; y: number; width: number; height: number };
 }
 
 function captureTransient(value: unknown): CaptureTransient {
-  const input = object(value ?? {});
-  const text = (entry: unknown, max: number) => {
-    if (typeof entry !== 'string' || entry.length > max)
+  const input = object(value);
+  const text = (entry: unknown) => {
+    if (typeof entry !== 'string' || entry.length > 1200)
       throw new Error('截图内容无效或过长');
     return entry;
   };
-  const width = Number(input.width);
-  const height = Number(input.height);
-  const scrollY = Number(input.scrollY ?? 0);
+  const dimensions = (entry: unknown, min: number, max: number) => {
+    if (
+      typeof entry !== 'number' ||
+      !Number.isInteger(entry) ||
+      entry < min ||
+      entry > max
+    )
+      throw new Error('截图尺寸、裁切或操作无效');
+    return entry;
+  };
+  const offset = (entry: unknown) => {
+    if (
+      typeof entry !== 'number' ||
+      !Number.isFinite(entry) ||
+      entry < 0 ||
+      entry > 100_000
+    )
+      throw new Error('截图滚动位置无效');
+    return entry;
+  };
+  const width = dimensions(input.width, 280, 2400);
+  const height = dimensions(input.height, 280, 2400);
+  const rawClip = object(input.clip);
+  const clip = {
+    x: dimensions(rawClip.x, 0, width - 1),
+    y: dimensions(rawClip.y, 0, height - 1),
+    width: dimensions(rawClip.width, 1, width),
+    height: dimensions(rawClip.height, 1, height),
+  };
+  if (clip.x + clip.width > width || clip.y + clip.height > height)
+    throw new Error('截图裁切超出原型视口');
+  const clicked = list(input.clicked, 14).map((entry) =>
+    dimensions(entry, 0, 13),
+  );
+  const lastClicked =
+    input.lastClicked === null ? null : dimensions(input.lastClicked, 0, 13);
   if (
-    !Number.isInteger(width) ||
-    !Number.isInteger(height) ||
-    width < 240 ||
-    height < 240 ||
-    width > 2560 ||
-    height > 1800 ||
-    width * height > 4_000_000 ||
-    !Number.isFinite(scrollY) ||
-    scrollY < 0 ||
-    scrollY > 100_000
+    new Set(clicked).size !== clicked.length ||
+    (lastClicked === null
+      ? clicked.length !== 0
+      : !clicked.includes(lastClicked))
   )
-    throw new Error('截图尺寸或滚动位置无效');
+    throw new Error('截图操作状态无效');
   return {
     width,
     height,
-    scrollY: Math.round(scrollY),
-    fields: list(input.fields ?? [], 30).map((entry) => {
-      const field = object(entry);
-      return {
-        label: str(field.label, 200),
-        value: text(field.value, 600),
-      };
-    }),
-    clicked: list(input.clicked ?? [], 20).map((entry) => str(entry, 200)),
-    result: text(input.result ?? '', 1000),
+    clip,
+    scrollX: offset(input.scrollX),
+    scrollY: offset(input.scrollY),
+    tableX: offset(input.tableX),
+    navX: offset(input.navX),
+    fields: list(input.fields, 36).map(text),
+    clicked,
+    lastClicked,
   };
 }
+function illustrationScene(
+  p: Project,
+  surfaceId: string,
+  pageId: string,
+  state: string,
+) {
+  const surface = p.prototype.surfaces.find((entry) => entry.id === surfaceId);
+  const page = surface?.pages.find((entry) => entry.id === pageId);
+  if (!surface || !page || stateForPreview(page, state) !== state)
+    throw new Error('找不到配图场景');
+  return { surface, page };
+}
+
 async function screenshot(
   p: Project,
   surfaceId: string,
@@ -259,14 +285,21 @@ async function screenshot(
   state: string,
   transient?: CaptureTransient,
 ) {
-  const s = p.prototype.surfaces.find((s) => s.id === surfaceId);
-  if (
-    !s?.pages.some((page) => page.id === pageId && page.states.includes(state))
-  )
-    throw new Error('找不到配图场景');
+  const { surface, page } = illustrationScene(p, surfaceId, pageId, state);
+  if (transient) {
+    const actions = previewActions(page, state);
+    if (
+      transient.fields.length !==
+        (previewHasFields(page, state) ? page.fields.length : 0) ||
+      transient.clicked.some(
+        (index) => !actions[index] || actions[index].target,
+      )
+    )
+      throw new Error('截图内容与当前原型不一致');
+  }
   const browser = await chromium
-    .launch({ headless: true, channel: 'chrome' })
-    .catch(() => chromium.launch({ headless: true }))
+    .launch({ headless: true, channel: 'chrome', timeout: 8000 })
+    .catch(() => chromium.launch({ headless: true, timeout: 8000 }))
     .catch(() => {
       throw new Error(
         '未安装截图所需的浏览器，请安装 Chrome 或 Playwright Chromium。',
@@ -275,10 +308,11 @@ async function screenshot(
   try {
     const browserPage = await browser.newPage({
       viewport: {
-        width: transient?.width ?? s.width,
-        height: transient?.height ?? s.height,
+        width: transient?.width ?? surface.width,
+        height: transient?.height ?? surface.height,
       },
     });
+    browserPage.setDefaultTimeout(8000);
     await browserPage.route('**/*', (route) => route.abort());
     const render = renderPreview(
       p,
@@ -288,93 +322,120 @@ async function screenshot(
     await browserPage.setContent(render.markup, { timeout: 7000 });
     if (transient) {
       await browserPage.evaluate((snapshot) => {
-        for (const field of snapshot.fields) {
-          const label = [...document.querySelectorAll('.form label')].find(
-            (candidate) =>
-              candidate.querySelector('span')?.textContent?.trim() ===
-              field.label,
-          );
-          const input = label?.querySelector('input');
-          if (input) input.value = field.value;
-        }
+        document
+          .querySelectorAll<HTMLInputElement>('.form input')
+          .forEach((input, index) => {
+            input.value = snapshot.fields[index] ?? '';
+          });
         const result = document.getElementById('result');
-        if (result) result.textContent = snapshot.result;
-        for (const button of document.querySelectorAll(
+        for (const button of document.querySelectorAll<HTMLButtonElement>(
           'button[data-message]',
         )) {
-          if (snapshot.clicked.includes(button.textContent?.trim() ?? ''))
-            (button as HTMLButtonElement).disabled = true;
+          const index = Number(button.dataset.action);
+          if (snapshot.clicked.includes(index)) button.disabled = true;
+          if (index === snapshot.lastClicked && result)
+            result.textContent = button.dataset.message ?? '';
         }
-        window.scrollTo(0, snapshot.scrollY);
+        window.scrollTo(snapshot.scrollX, snapshot.scrollY);
+        const table = document.querySelector('.table-wrap');
+        const nav = document.querySelector('.nav');
+        if (table) table.scrollLeft = snapshot.tableX;
+        if (nav) nav.scrollLeft = snapshot.navX;
       }, transient);
     }
     return await browserPage.screenshot({
       type: 'png',
       animations: 'disabled',
       timeout: 8000,
+      ...(transient ? { clip: transient.clip } : {}),
     });
+  } catch {
+    throw new Error('无法生成原型截图，请确认该场景可以预览后重试');
   } finally {
-    await browser.close();
+    await browser.close().catch(() => {});
   }
 }
-async function decorate(
-  p: Project,
-  request: {
-    documentId: string;
-    surfaceId: string;
-    pageId: string;
-    state: string;
-    afterHeading?: string;
-  },
-) {
+type ManagedIllustration = NonNullable<Doc['managedIllustrations']>[number];
+
+function managedAsset(
+  doc: Doc,
+  placement: string,
+  bytes: Buffer,
+): ProjectAsset {
+  const prefix = hash(JSON.stringify([doc.id, placement, hash(bytes)]));
+  return { filename: `preview-${prefix.slice(0, 24)}.png`, bytes };
+}
+
+async function decorate(p: Project, request: Illustration) {
   const doc = findDoc(p, request.documentId);
-  const { surfaceId, pageId, state, afterHeading } = request;
+  const { surfaceId, pageId, state, placement } = request;
   const bytes = await screenshot(p, surfaceId, pageId, state);
-  const prior = doc.managedIllustrations?.find(
-    (x) =>
-      x.surfaceId === surfaceId &&
-      x.pageId === pageId &&
-      x.state === state &&
-      x.afterHeading === afterHeading,
+  const asset = managedAsset(doc, placement, bytes);
+  const body = doc.body.replace(
+    illustrationMarker(placement),
+    `![原型演示](assets/${asset.filename})`,
   );
-  const filename = `preview-${hash(bytes).slice(0, 24)}.png`;
-  await store.asset(p.id, filename, bytes);
-  const body = prior
-    ? doc.body.replaceAll(`assets/${prior.filename}`, `assets/${filename}`)
-    : insertion(doc, filename, afterHeading);
   const managedIllustrations = [
-    ...(doc.managedIllustrations ?? []).filter((x) => x !== prior),
+    ...(doc.managedIllustrations ?? []).filter(
+      (x) => x.placement !== placement,
+    ),
     {
       surfaceId,
       pageId,
       state,
-      filename,
+      filename: asset.filename,
       prototypeRevision: p.prototype.revision,
-      ...(afterHeading ? { afterHeading } : {}),
+      placement,
     },
   ];
-  return replaceDoc(p, withBody({ ...doc, managedIllustrations }, body));
+  return {
+    project: replaceDoc(p, withBody({ ...doc, managedIllustrations }, body)),
+    asset,
+  };
 }
 
-function resolveIllustration(p: Project, illustration: Illustration) {
-  let documentId = illustration.documentId;
-  if (!documentId && illustration.documentTitle) {
-    const matches = p.documents.filter(
-      (doc) => doc.title === illustration.documentTitle,
-    );
-    if (matches.length !== 1)
-      throw new Error('AI 配图无法绑定到唯一文档：目标文档不存在或标题重复');
-    documentId = matches[0]?.id;
+async function refreshIllustration(
+  p: Project,
+  doc: Doc,
+  entry: ManagedIllustration,
+) {
+  const bytes = await screenshot(p, entry.surfaceId, entry.pageId, entry.state);
+  const asset = managedAsset(
+    doc,
+    entry.placement ??
+      `${entry.surfaceId}/${entry.pageId}/${entry.state}/${entry.afterHeading ?? ''}`,
+    bytes,
+  );
+  const previousPath = `assets/${entry.filename}`;
+  const nextPath = `assets/${asset.filename}`;
+  // New figures have a placement-specific filename. If the user copied that
+  // reference in the same document, do not guess which copy should update.
+  const token = `](${previousPath})`;
+  if (
+    entry.placement &&
+    previousPath !== nextPath &&
+    doc.body.split(token).length !== 2
+  )
+    throw new Error('正文中的受管配图位置无法验证');
+  const body = entry.placement
+    ? doc.body.replace(token, `](${nextPath})`)
+    : doc.body.replaceAll(token, `](${nextPath})`);
+  if (body === doc.body && previousPath !== nextPath) {
+    throw new Error('正文中的受管配图位置无法验证');
   }
-  if (!documentId) throw new Error('AI 配图没有绑定目标文档');
+  const managedIllustrations =
+    doc.managedIllustrations?.map((item) =>
+      item === entry
+        ? {
+            ...entry,
+            filename: asset.filename,
+            prototypeRevision: p.prototype.revision,
+          }
+        : item,
+    ) ?? [];
   return {
-    documentId,
-    surfaceId: illustration.surfaceId,
-    pageId: illustration.pageId,
-    state: illustration.state,
-    ...(illustration.afterHeading
-      ? { afterHeading: illustration.afterHeading }
-      : {}),
+    doc: withBody({ ...doc, managedIllustrations }, body),
+    asset,
   };
 }
 
@@ -570,18 +631,22 @@ function schedule(projectId: string, chatId: string, input: JobInput) {
       if (proposal.question && runtimeAvailable()) {
         delete proposal.prototype;
         delete proposal.documents;
-        delete proposal.illustration;
         delete proposal.illustrations;
         delete proposal.baseline;
       }
-      const applied = applyProposal(base, proposal);
-      let next = applied;
-      const illustrations = [
-        ...(proposal.illustrations ?? []),
-        ...(proposal.illustration ? [proposal.illustration] : []),
-      ];
-      for (const illustration of illustrations)
-        next = await decorate(next, resolveIllustration(next, illustration));
+      validateIllustrations(proposal);
+      let next = applyProposal(base, proposal);
+      const assets: ProjectAsset[] = [];
+      for (const { surfaceId, pageId, state } of proposal.illustrations ?? []) {
+        illustrationScene(base, surfaceId, pageId, state);
+        illustrationScene(next, surfaceId, pageId, state);
+      }
+      for (const illustration of proposal.illustrations ?? []) {
+        if (controller.signal.aborted) return;
+        const result = await decorate(next, illustration);
+        next = result.project;
+        assets.push(result.asset);
+      }
       await store.exclusive(async () => {
         if (controller.signal.aborted) return;
         base = store.get(projectId);
@@ -611,7 +676,7 @@ function schedule(projectId: string, chatId: string, input: JobInput) {
             ],
           },
         );
-        await store.save(next);
+        await store.save(next, assets);
       });
     } catch (e) {
       await store
@@ -741,11 +806,15 @@ async function preparePublication(p: Project, doc: Doc) {
       blocked: '正文与原型尚未同步，修复并更新截图后再发布。',
     };
   let project = p;
+  const assets: ProjectAsset[] = [];
   for (const entry of doc.managedIllustrations ?? []) {
     if (!doc.body.includes(`assets/${entry.filename}`)) continue;
     if (entry.prototypeRevision !== project.prototype.revision) {
       try {
-        project = await decorate(project, { documentId: doc.id, ...entry });
+        const current = findDoc(project, doc.id);
+        const refreshed = await refreshIllustration(project, current, entry);
+        project = replaceDoc(project, refreshed.doc);
+        assets.push(refreshed.asset);
       } catch {
         return {
           project: p,
@@ -767,12 +836,13 @@ async function preparePublication(p: Project, doc: Doc) {
         blocked: '正文含外部或无法读取的配图，请先导入图片。',
       };
     try {
-      await store.asset(p.id, name);
+      if (!assets.some((asset) => asset.filename === name))
+        await store.asset(p.id, name);
     } catch {
       return { project: p, doc, blocked: '有配图文件缺失，请先补图。' };
     }
   }
-  return { project, doc: withImgs };
+  return { project, doc: withImgs, assets };
 }
 function publicationChange(doc: Doc, value: unknown) {
   if (doc.category !== '需求文档' || typeof value !== 'string') return '';
@@ -823,7 +893,7 @@ const server = createServer(async (req, res) => {
       reject(403, '禁止跨站访问');
     if (parts[0] === 'preview' && method === 'GET' && parts.length === 3) {
       const p = store.get(ident(parts[1]));
-      const rendered = renderPreview(p, ident(parts[2]), url);
+      const rendered = renderPreview(p, ident(parts[2]), url, `http://${host}`);
       res.writeHead(200, {
         'Content-Type': type['.html'] ?? 'text/html',
         'Content-Security-Policy': rendered.policy,
@@ -921,17 +991,29 @@ const server = createServer(async (req, res) => {
       const project = store.get(projectId);
       requireWrite(project);
       const transient = captureTransient(b.transient);
-      const bytes = await screenshot(
-        project,
-        ident(b.surfaceId),
-        ident(b.pageId),
-        str(b.state, 80),
-        transient,
-      ).catch(() => {
-        throw new Error('无法生成当前原型截图，请确认场景仍可预览后重试');
-      });
+      const revision = ident(b.prototypeRevision);
+      if (revision !== project.prototype.revision)
+        reject(409, '原型已更新，请重新截图');
+      const surface = ident(b.surfaceId);
+      const page = ident(b.pageId);
+      const state = str(b.state, 80);
+      if (capturesRunning >= captureLimit)
+        reject(429, '正在生成其他截图，请稍后重试');
+      let bytes: Buffer;
+      capturesRunning++;
+      try {
+        bytes = await screenshot(project, surface, page, state, transient);
+      } finally {
+        capturesRunning--;
+      }
       const filename = `capture-${hash(bytes).slice(0, 24)}.png`;
-      await store.asset(projectId, filename, bytes);
+      await store.exclusive(async () => {
+        const current = store.get(projectId);
+        requireWrite(current);
+        if (revision !== current.prototype.revision)
+          reject(409, '原型已更新，请重新截图');
+        await store.asset(projectId, filename, bytes);
+      });
       return send(res, { path: `assets/${filename}` }, 201);
     }
     if (method === 'PUT' && parts.length === 3) {
@@ -1147,9 +1229,17 @@ const server = createServer(async (req, res) => {
           mirroredDocumentHeading(d.body, d.title).length,
         );
         const after = body.slice(mirroredDocumentHeading(body, title).length);
+        const comparable = (markdown: string) =>
+          markdown
+            .replace(
+              /(?<!\\)!\[(?:\\.|[^\]\\\r\n])*\]\((?:\.\/)?assets\/(?:capture|preview)-[a-f0-9]{24}\.png\)/g,
+              '',
+            )
+            .replace(/\s+/g, '');
+        const compared = comparable(after);
         const semantic =
-          /退款|预约|按钮|资格|跳转|状态|到期/.test(after) &&
-          after.replace(/\s+/g, '') !== before.replace(/\s+/g, '');
+          /退款|预约|按钮|资格|跳转|状态|到期/.test(compared) &&
+          compared !== comparable(before);
         const need =
           d.needsSync ||
           (bodyChanged &&
@@ -1278,7 +1368,9 @@ const server = createServer(async (req, res) => {
               current.updated,
             );
             if (ready.project !== current.next)
-              await store.exclusive(() => store.save(ready.project));
+              await store.exclusive(() =>
+                store.save(ready.project, ready.assets),
+              );
             const change = publicationChange(ready.doc, b.change);
             return {
               body: releaseNotes(ready.doc, change),
@@ -1323,7 +1415,10 @@ const server = createServer(async (req, res) => {
             loadAsset: async (path) => {
               const filename = path.match(/^assets\/([^/]+)$/)?.[1];
               if (!safeAsset(filename)) throw new Error('不能发布未导入的配图');
-              return store.asset(projectId, filename);
+              return (
+                ready.assets?.find((asset) => asset.filename === filename)
+                  ?.bytes ?? store.asset(projectId, filename)
+              );
             },
           });
           if (result.remote) {
@@ -1350,7 +1445,7 @@ const server = createServer(async (req, res) => {
             body,
           );
           let next = replaceDoc(ready.project, published);
-          await store.exclusive(() => store.save(next));
+          await store.exclusive(() => store.save(next, ready.assets));
           let directoryNotice: string | undefined;
           if (indexed || d.publication?.indexed)
             try {

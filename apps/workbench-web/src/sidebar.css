@@ -25,7 +25,7 @@
 }
 
 .side-heading {
-  min-height: 29px;
+  min-height: var(--wb-control, 30px);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -39,8 +39,8 @@
 }
 
 .side-heading .icon-button {
-  width: 25px;
-  height: 27px;
+  width: var(--wb-action, 28px);
+  height: var(--wb-action, 28px);
 }
 
 .side-list {
@@ -54,7 +54,7 @@
   gap: 8px;
   width: 100%;
   min-width: 0;
-  min-height: 30px;
+  min-height: var(--wb-row, 34px);
   padding: 0 9px;
   border-radius: var(--radius-sm);
   color: var(--ink);
@@ -120,23 +120,23 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 1px;
-  padding-inline-end: 2px;
+  gap: 2px;
+  padding-inline-end: 3px;
 }
 
 .side-item-actions > .icon-button {
-  width: 26px;
-  height: 26px;
+  width: var(--wb-action, 28px);
+  height: var(--wb-action, 28px);
 }
 
 .side-item-actions > .side-move-menu {
-  width: 25px;
+  width: var(--wb-action, 28px);
 }
 
 .side-item-actions > .side-move-menu > .select-menu-trigger {
-  width: 25px;
-  height: 25px;
-  min-height: 25px;
+  width: var(--wb-action, 28px);
+  height: var(--wb-action, 28px);
+  min-height: var(--wb-action, 28px);
   padding: 0;
   justify-content: center;
   border-color: transparent;
@@ -158,7 +158,7 @@
 }
 
 .side-item-actions > .icon-button:hover:not(:disabled) {
-  background: var(--panel);
+  background: color-mix(in srgb, var(--panel) 18%, transparent);
 }
 
 .side-item-actions > .side-delete:is(:hover, :focus-visible) {
@@ -166,7 +166,7 @@
 }
 
 /* Keep the controls in the tab order while hiding them at rest. */
-.side-item:not(:hover, :has(:focus-visible)) .side-item-actions {
+.side-item:not(:hover, :focus-within) .side-item-actions {
   opacity: 0;
   pointer-events: none;
 }

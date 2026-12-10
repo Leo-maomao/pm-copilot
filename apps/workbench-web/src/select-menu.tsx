@@ -135,6 +135,8 @@ export function OptionPopup({
   }, [position, active]);
 
   if (!position) return null;
+  const anchorElement = anchor.current;
+  const theme = anchorElement?.closest('.app--anime') ? 'anime' : undefined;
   return createPortal(
     options.length === 0 ? (
       <div
@@ -142,9 +144,7 @@ export function OptionPopup({
         id={id}
         role="status"
         className="select-menu-list"
-        data-theme={
-          anchor.current?.closest('.app--anime') ? 'anime' : undefined
-        }
+        data-theme={theme}
         style={position}
       >
         <p className="select-menu-empty">{emptyMessage}</p>
@@ -156,9 +156,7 @@ export function OptionPopup({
         role="listbox"
         aria-label={label}
         className="select-menu-list"
-        data-theme={
-          anchor.current?.closest('.app--anime') ? 'anime' : undefined
-        }
+        data-theme={theme}
         style={position}
       >
         {options.map((option, index) => (
@@ -182,7 +180,7 @@ export function OptionPopup({
         ))}
       </div>
     ),
-    anchor.current?.closest('dialog') ?? document.body,
+    anchorElement?.closest('dialog') ?? document.body,
   );
 }
 

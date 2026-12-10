@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
-import { Store } from '../dist/data.js';
+import { Store, withBody } from '../dist/data.js';
 import { demoProjects } from '../dist/samples.js';
 import { parseProposal } from '../dist/workflow.js';
 
@@ -216,50 +216,197 @@ test('capture endpoint rejects untrusted dimensions before rendering', async (t)
   const p = await project();
   const surface = p.prototype.surfaces[0];
   const page = surface.pages[0];
-  const response = await write('/api/projects/shop/captures', {
+  const path = '/api/projects/shop/captures';
+  const payload = {
     surfaceId: surface.id,
     pageId: page.id,
     state: page.states[0],
+    prototypeRevision: p.prototype.revision,
     transient: {
-      width: 20,
-      height: 20,
+      width: surface.width,
+      height: surface.height,
+      scrollX: 0,
       scrollY: 0,
+      tableX: 0,
+      navX: 0,
       fields: [],
       clicked: [],
-      result: '',
+      lastClicked: null,
+      clip: { x: 0, y: 0, width: surface.width, height: surface.height },
     },
+  };
+  const patch = (transient) => ({
+    ...payload,
+    transient: { ...payload.transient, ...transient },
   });
-  assert.equal(response.status, 400);
+  assert.equal((await write(path, patch({ width: 20 }))).status, 400);
+  assert.equal(
+    (await write(path, patch({ width: String(surface.width) }))).status,
+    400,
+  );
+  assert.equal(
+    (await write(path, patch({ clip: { ...payload.transient.clip, x: 1 } })))
+      .status,
+    400,
+  );
+  assert.equal(
+    (await write(path, patch({ clicked: [13], lastClicked: 13 }))).status,
+    400,
+  );
+  assert.equal(
+    (await write(path, { ...payload, prototypeRevision: 'stale-revision' }))
+      .status,
+    409,
+  );
+  assert.equal(
+    (await write(path, payload, 'POST', 'http://other.invalid')).status,
+    403,
+  );
 });
 
-test('AI proposals can bind multiple illustrations to document headings', () => {
+test('AI proposals bind multiple scenes to unique markers in new and existing documents', () => {
   const project = demoProjects()[0];
-  const proposal = parseProposal(
-    JSON.stringify({
-      reply: '补齐正式需求和配图',
-      illustrations: [
-        {
-          documentId: 'refund',
-          surfaceId: 'mobile',
-          pageId: 'refund-form',
-          state: '可申请',
-          afterHeading: '交互与异常',
-        },
-        {
-          documentTitle: '订单退款 · 一期',
-          surfaceId: 'admin',
-          pageId: 'refund-review',
-          state: '有待审核退款',
-          afterHeading: '接口与数据',
-        },
-      ],
-    }),
-    project,
-  );
+  const mark = (id) => `<!-- pm-copilot-illustration:${id} -->`;
+  const draft = {
+    reply: '补齐正式需求和配图',
+    documents: [
+      {
+        id: 'refund',
+        documentKey: 'existing',
+        title: '订单退款 · 一期',
+        category: '需求文档',
+        body: `## 交互与异常\n\n${mark('form')}`,
+      },
+      {
+        documentKey: 'added',
+        title: '订单退款 · 一期',
+        category: '需求文档',
+        body: `## 接口与数据\n\n${mark('review')}`,
+      },
+    ],
+    illustrations: [
+      {
+        documentKey: 'existing',
+        placement: 'form',
+        surfaceId: 'mobile',
+        pageId: 'refund-form',
+        state: '可申请',
+      },
+      {
+        documentKey: 'added',
+        placement: 'review',
+        surfaceId: 'admin',
+        pageId: 'refund-review',
+        state: '有待审核退款',
+      },
+    ],
+  };
+  const parse = (value) => parseProposal(JSON.stringify(value), project);
+  const proposal = parse(draft);
   assert.equal(proposal.illustrations?.length, 2);
   assert.equal(proposal.illustrations?.[0]?.documentId, 'refund');
-  assert.equal(proposal.illustrations?.[1]?.documentTitle, '订单退款 · 一期');
-  assert.equal(proposal.illustrations?.[1]?.afterHeading, '接口与数据');
+  assert.equal(
+    proposal.illustrations?.[1]?.documentId,
+    proposal.documents?.[1]?.id,
+  );
+  assert.notEqual(proposal.illustrations?.[1]?.documentId, 'refund');
+  assert.equal(proposal.illustrations?.[1]?.placement, 'review');
+  for (const body of [
+    `\x60\x60\x60md\n\n${mark('form')}\n\n\x60\x60\x60`,
+    `${mark('form')}\n\n${mark('form')}`,
+    '## 缺少插图位置',
+    `段落中的 ${mark('form')}`,
+  ]) {
+    assert.throws(
+      () =>
+        parse({
+          ...draft,
+          documents: [{ ...draft.documents[0], body }, draft.documents[1]],
+        }),
+      /配图/,
+    );
+  }
+  assert.throws(() => parse({ ...draft, illustrations: [] }), /未绑定/);
+  assert.throws(() => parse({ ...draft, documents: [] }), /目标文档/);
+  assert.throws(
+    () =>
+      parse({
+        ...draft,
+        illustrations: [draft.illustrations[0], ...draft.illustrations],
+      }),
+    /唯一插图位置/,
+  );
+});
+
+test('only adding or removing a captured figure does not mark prototype sync pending', async (t) => {
+  const { write, project } = await launch(t);
+  const path = '/api/projects/shop/documents/refund';
+  async function save(body) {
+    const original = (await project()).documents.find(
+      (doc) => doc.id === 'refund',
+    );
+    assert.equal(
+      (await write(path, { body, revision: original.revision }, 'PUT')).status,
+      200,
+    );
+    return (await project()).documents.find((doc) => doc.id === 'refund');
+  }
+  const original = (await project()).documents.find(
+    (doc) => doc.id === 'refund',
+  );
+  const picture =
+    '![运营后台 · 原型截图](assets/capture-abcdef0123456789abcdef01.png)';
+  const inline = original.body.replace('退款。', `退款${picture}。`);
+  assert.notEqual(inline, original.body);
+  for (const body of [`${original.body}\n\n${picture}\n`, inline]) {
+    assert.notEqual((await save(body)).needsSync, true);
+    assert.notEqual((await save(original.body)).needsSync, true);
+  }
+  const changed = `${original.body}\n调整退款资格：签收后八天内可申请。`;
+  assert.equal((await save(changed + picture)).needsSync, true);
+  assert.equal((await save(changed)).needsSync, true);
+});
+
+test('illustrated project commits recover attachments together with Markdown after interruption', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'pm-workbench-illustration-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = new Store(root);
+  await store.init(true);
+  const project = store.get('shop');
+  const original = project.documents[0];
+  const filename = 'preview-abcdef0123456789abcdef01.png';
+  const bytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a//sAAAAASUVORK5CYII=',
+    'base64',
+  );
+  const doc = withBody(
+    original,
+    `${original.body}\n\n![原型演示](assets/${filename})\n`,
+  );
+  const updated = {
+    ...project,
+    documents: [doc, ...project.documents.slice(1)],
+  };
+  await assert.rejects(
+    store.save(project, [{ filename, bytes }]),
+    /与正文不一致/,
+  );
+  await assert.rejects(store.asset('shop', filename));
+  const writeAsset = store.asset.bind(store);
+  store.asset = async (...args) => {
+    await writeAsset(...args);
+    throw new Error('interrupted after asset write');
+  };
+  await assert.rejects(
+    store.save(updated, [{ filename, bytes }]),
+    /interrupted/,
+  );
+  assert.equal(store.get('shop').documents[0].body, original.body);
+  const recovery = new Store(root);
+  await recovery.init(false);
+  assert.equal(recovery.get('shop').documents[0].body, doc.body);
+  assert.deepEqual(await recovery.asset('shop', filename), bytes);
+  await assert.rejects(readFile(recovery.journal), { code: 'ENOENT' });
 });
 
 test('conversation deletion removes local chat state without changing documents or prototype', async (t) => {

@@ -237,6 +237,7 @@ function safeMetadata(d: ProjectDisk, slug: string): ProjectDisk {
       ident(link.prototypeRevision);
       if (!safeAsset(link.filename)) throw new Error('配图标识无效');
       if (link.afterHeading !== undefined) str(link.afterHeading, 300);
+      if (link.placement !== undefined) ident(link.placement);
     }
   }
   const history = list(d.history, 60).map((item) => {
@@ -292,8 +293,14 @@ export async function readProjects(root: string): Promise<Project[]> {
   return output;
 }
 type Device = Record<string, Conversation[]>;
+export type ProjectAsset = { filename: string; bytes: Buffer };
 type PendingWrite =
   | Project
+  | {
+      operation: 'save-illustrated-project';
+      project: Project;
+      assets: { filename: string; base64: string }[];
+    }
   | { operation: 'delete-project'; projectId: string }
   | { operation: 'delete-document'; project: Project; documentId: string };
 
@@ -375,12 +382,23 @@ export class Store {
     await atomic(this.deviceFile, json(device));
     this.replace(p);
   }
-  async save(p: Project) {
+  async save(p: Project, assets: readonly ProjectAsset[] = []) {
     const updated = {
       ...p,
       documents: p.documents.map((d) => withBody(d, d.body)),
     };
-    await this.commit(updated);
+    await this.commit(
+      assets.length
+        ? {
+            operation: 'save-illustrated-project',
+            project: updated,
+            assets: assets.map(({ filename, bytes }) => ({
+              filename,
+              base64: bytes.toString('base64'),
+            })),
+          }
+        : updated,
+    );
     this.replace(updated);
   }
   async deleteProject(projectId: string) {
@@ -446,6 +464,44 @@ export class Store {
         const device = await this.device();
         delete device[projectId];
         await atomic(this.deviceFile, json(device));
+      };
+    }
+    if (write.operation === 'save-illustrated-project') {
+      const { project, assets } = write;
+      const projectId = ident(project.id);
+      safeMetadata(envelope(project), projectId);
+      await this.checkProjectDirectories(projectId);
+      await requireRealDirectory(join(this.dataRoot, 'projects', projectId));
+      await requireRealDirectoryIfPresent(
+        join(this.dataRoot, 'projects', projectId, 'assets'),
+      );
+      const attachments = list(assets, 12).map((entry) => {
+        const asset = object(entry);
+        const { filename, base64 } = asset;
+        if (
+          !safeAsset(filename) ||
+          !/^preview-[a-f0-9]{24}\.png$/.test(filename) ||
+          typeof base64 !== 'string' ||
+          base64.length > 32 * 1024 * 1024 ||
+          !/^[a-zA-Z0-9+/]+={0,2}$/.test(base64)
+        )
+          throw new Error('配图附件无效');
+        const bytes = Buffer.from(base64, 'base64');
+        if (
+          !bytes
+            .subarray(0, 8)
+            .equals(Buffer.from('89504e470d0a1a0a', 'hex')) ||
+          !project.documents.some((doc) =>
+            doc.body.includes(`assets/${filename}`),
+          )
+        )
+          throw new Error('配图附件与正文不一致');
+        return { filename, bytes };
+      });
+      return async () => {
+        for (const { filename, bytes } of attachments)
+          await this.asset(projectId, filename, bytes);
+        await this.writeProject(project);
       };
     }
     const { project, documentId } = write;

@@ -3,6 +3,8 @@ import type { Doc } from '@pm-copilot/workbench-domain';
 import {
   AlertCircle,
   ArrowUpRight,
+  Check,
+  Circle,
   FilePlus2,
   FileText,
   LoaderCircle,
@@ -12,11 +14,10 @@ import {
   Send,
 } from 'lucide-react';
 import {
-  type Dispatch,
-  type RefObject,
-  type SetStateAction,
-  useEffect,
+  type Ref,
+  useCallback,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -24,42 +25,22 @@ import {
 import { IconButton, PanelFullscreenButton } from './controls';
 import {
   DocumentBody,
+  type PrepareImageInsertion,
   type RichBodyDraft,
-  renameMirroredHeading,
 } from './document-editor';
+import type { DocumentEdits } from './document-edits';
+import { documentEditKey } from './document-save-queue';
 import { inlineMarkdownText, sectionId } from './markdown';
-import { showError } from './state';
 import './document-pane.css';
+
+export { useDocumentEdits } from './document-edits';
 
 export interface Jump {
   token: number;
   section?: string | undefined;
 }
-type DocumentDraft = Pick<
-  Doc,
-  'title' | 'category' | 'body' | 'revision' | 'status' | 'priority'
->;
-
-function startDocumentDraft(doc: Doc): DocumentDraft {
-  const { title, category, body, revision, status, priority } = doc;
-  return { title, category, body, revision, status, priority };
-}
-
-function sameDraft(first: DocumentDraft, second: DocumentDraft) {
-  return (Object.keys(first) as (keyof DocumentDraft)[]).every(
-    (key) => first[key] === second[key],
-  );
-}
-
-type DocumentOperation = 'save' | 'refresh';
-
-export interface DocumentEditorView {
-  draft?: DocumentDraft;
-  base?: DocumentDraft;
-  editorRevision?: string;
-  richBody?: RichBodyDraft;
-  operation?: DocumentOperation;
-  error?: string;
+export interface DocumentPaneHandle {
+  prepareImageInsertion: PrepareImageInsertion;
 }
 
 interface DocumentPaneProps {
@@ -71,11 +52,9 @@ interface DocumentPaneProps {
   jump?: Jump | undefined;
   newDocumentKey?: string | undefined;
   onNewDocumentOpened: () => void;
-  editorViews: Record<string, DocumentEditorView>;
-  setEditorViews: Dispatch<SetStateAction<Record<string, DocumentEditorView>>>;
-  insertImageRef?: RefObject<
-    ((path: string, alt: string) => boolean) | undefined
-  >;
+  ref?: Ref<DocumentPaneHandle>;
+  edits: DocumentEdits;
+  onImageAvailabilityChange?: (available: boolean) => void;
   readPositions: Map<string, number>;
   onReadPosition: () => void;
   onCollapse?: (() => void) | undefined;
@@ -85,7 +64,6 @@ interface DocumentPaneProps {
   onReviewComments?: (() => void) | undefined;
   onRefresh?: (() => Promise<Doc | undefined>) | undefined;
   onNotice: (message: string) => void;
-  onSave: (draft: DocumentDraft) => Promise<Doc>;
 }
 
 export function DocumentPane({
@@ -97,9 +75,9 @@ export function DocumentPane({
   jump,
   newDocumentKey,
   onNewDocumentOpened,
-  editorViews,
-  setEditorViews,
-  insertImageRef,
+  ref,
+  edits,
+  onImageAvailabilityChange,
   readPositions,
   onReadPosition,
   onCollapse,
@@ -109,18 +87,42 @@ export function DocumentPane({
   onReviewComments,
   onRefresh,
   onNotice,
-  onSave,
 }: DocumentPaneProps) {
   const reader = useRef<HTMLDivElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
-  const validateBody = useRef<(() => boolean) | undefined>(undefined);
+  const imageInsertion = useRef<PrepareImageInsertion>(undefined);
+  const registerInsertion = useCallback(
+    (prepare?: PrepareImageInsertion) => {
+      imageInsertion.current = prepare;
+      onImageAvailabilityChange?.(Boolean(prepare));
+    },
+    [onImageAvailabilityChange],
+  );
+  useImperativeHandle(
+    ref,
+    () => ({ prepareImageInsertion: () => imageInsertion.current?.() }),
+    [],
+  );
   const editorId = useId();
   const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
-  const key = doc ? `${projectId ?? 'unknown'}/${doc.id}` : '';
-  const { draft, base, editorRevision, richBody, operation, error } =
-    editorViews[key] ?? {};
-  const saveRef = useRef<() => Promise<void>>(async () => {});
-  const savingDocuments = useRef(new Set<string>());
+  const docId = doc?.id;
+  const key = documentEditKey(projectId, docId);
+  const { pauseAutoSave, resumeAutoSave } = edits;
+  const setBodyComposing = useCallback(
+    (isComposing: boolean) => {
+      if (!projectId || !docId) return;
+      if (isComposing) pauseAutoSave(projectId, docId);
+      else resumeAutoSave(projectId, docId);
+    },
+    [docId, pauseAutoSave, projectId, resumeAutoSave],
+  );
+  useLayoutEffect(
+    () => () => {
+      if (projectId && docId) resumeAutoSave(projectId, docId);
+    },
+    [docId, projectId, resumeAutoSave],
+  );
+  const { draft, base, richBody, operation, error } = edits.views[key] ?? {};
   const current = draft ?? doc;
   const isFeishuBound = Boolean(doc?.publication || doc?.source?.owned);
   const canRefresh = Boolean(isFeishuBound && onRefresh);
@@ -129,29 +131,27 @@ export function DocumentPane({
     : isFeishuBound
       ? '更新飞书'
       : '发布到飞书';
-  const publishButtonLabel =
+  const saveLabel =
     operation === 'save'
       ? '保存中…'
       : error && draft
-        ? '保存失败 · 重试'
+        ? '保存失败'
         : draft
-          ? '保存中…'
-          : publicationLabel;
-  const automaticRefresh = useRef({
-    key: '',
-    canRefresh: false,
-    pending: false,
-  });
-  if (
-    automaticRefresh.current.key !== key ||
-    automaticRefresh.current.canRefresh !== canRefresh
-  ) {
-    automaticRefresh.current = {
-      key,
-      canRefresh,
-      pending: Boolean(key && canRefresh && !draft),
-    };
-  }
+          ? '未保存'
+          : '已保存';
+  const automaticRefresh = useRef('');
+  const refreshRef = useRef(onRefresh);
+  refreshRef.current = onRefresh;
+  const refresh = edits.refresh;
+  useLayoutEffect(() => {
+    if (!canRefresh || !projectId || !docId || !refreshRef.current) {
+      automaticRefresh.current = '';
+      return;
+    }
+    if (automaticRefresh.current === key) return;
+    automaticRefresh.current = key;
+    void refresh(projectId, docId, refreshRef.current);
+  }, [canRefresh, docId, key, projectId, refresh]);
   useLayoutEffect(() => {
     if (reader.current && key)
       reader.current.scrollTop = readPositions.get(key) ?? 0;
@@ -172,7 +172,8 @@ export function DocumentPane({
       !key ||
       !jump ||
       completedJump.current === jump ||
-      automaticRefresh.current.pending ||
+      (automaticRefresh.current === key &&
+        edits.getSnapshot()[key]?.operation === 'refresh') ||
       operation
     )
       return;
@@ -204,182 +205,22 @@ export function DocumentPane({
     } else if (!jump.section) {
       titleInput.current?.focus({ preventScroll: true });
     }
-  }, [jump, key, operation]);
+  }, [edits.getSnapshot, jump, key, operation]);
 
-  const refreshRef = useRef(onRefresh);
-  refreshRef.current = onRefresh;
-  const viewsRef = useRef(editorViews);
-  viewsRef.current = editorViews;
-  useEffect(() => {
-    if (!key || !canRefresh || viewsRef.current[key]?.draft) return;
-    let active = true;
-    setEditorViews((previous) => ({
-      ...previous,
-      [key]: { operation: 'refresh' },
-    }));
-    void refreshRef
-      .current?.()
-      .then(() => {
-        if (active) {
-          automaticRefresh.current.pending = false;
-          setEditorViews((previous) => ({ ...previous, [key]: {} }));
-        }
-      })
-      .catch((error: unknown) => {
-        if (active) {
-          automaticRefresh.current.pending = false;
-          setEditorViews((previous) => ({
-            ...previous,
-            [key]: { error: showError(error) },
-          }));
-        }
+  function save() {
+    if (projectId && docId)
+      void edits.flush(projectId, docId).catch(() => {
+        // The queue exposes the error in the document header and keeps the draft.
       });
-    return () => {
-      active = false;
-      setEditorViews((previous) => {
-        if (previous[key]?.operation !== 'refresh') return previous;
-        const next = { ...previous };
-        delete next[key];
-        return next;
-      });
-    };
-  }, [key, canRefresh, setEditorViews]);
-
-  function setView(view: DocumentEditorView) {
-    if (!key) return;
-    setEditorViews((previous) => {
-      const next = { ...previous };
-      if (view.draft || view.operation || view.error) next[key] = view;
-      else delete next[key];
-      return next;
-    });
-  }
-
-  async function refreshDocument() {
-    if (!onRefresh || operation || draft) return;
-    setView({ operation: 'refresh' });
-    try {
-      await onRefresh();
-      setView({});
-    } catch (error) {
-      setView({ error: showError(error) });
-    }
   }
 
   function updateDraft(
     change:
-      | { metadata: Partial<DocumentDraft> }
+      | { metadata: { title: string } }
       | { richBody: RichBodyDraft | undefined },
   ) {
-    if (!doc) return;
-    setEditorViews((previous) => {
-      const prior = previous[key];
-      if (prior?.operation === 'refresh') return previous;
-      const base = prior?.base ?? startDocumentDraft(doc);
-      const richBody = 'richBody' in change ? change.richBody : prior?.richBody;
-      const draft = {
-        ...(prior?.draft ?? base),
-        ...('metadata' in change
-          ? change.metadata
-          : { body: change.richBody?.markdown ?? base.body }),
-      };
-      if (!prior?.operation && sameDraft(draft, base)) {
-        if (!previous[key]) return previous;
-        const next = { ...previous };
-        delete next[key];
-        return next;
-      }
-      return {
-        ...previous,
-        [key]: {
-          base,
-          draft,
-          editorRevision: prior?.editorRevision ?? base.revision,
-          ...(prior?.operation ? { operation: prior.operation } : {}),
-          ...(richBody && (draft.body !== base.body || prior?.operation)
-            ? { richBody }
-            : {}),
-        },
-      };
-    });
+    if (projectId && doc) edits.edit(projectId, doc, change);
   }
-
-  async function save() {
-    if (
-      !doc ||
-      !base ||
-      !draft?.title.trim() ||
-      operation ||
-      savingDocuments.current.has(key)
-    )
-      return;
-    const snapshot = { base, draft, ...(richBody ? { richBody } : {}) };
-    if (richBody && !validateBody.current?.()) {
-      setView({
-        ...snapshot,
-        error:
-          '这次正文改动无法完整保存为 Markdown。请撤销不受支持的格式后重试；原文未被改写。',
-      });
-      return;
-    }
-    savingDocuments.current.add(key);
-    setView({ ...snapshot, operation: 'save' });
-    try {
-      const saved = await onSave({
-        ...draft,
-        body: renameMirroredHeading(draft.body, base.title, draft.title),
-      });
-      setEditorViews((previous) => {
-        const latest = previous[key];
-        if (latest?.operation !== 'save' || !latest.draft) return previous;
-        const next = { ...previous };
-        delete next[key];
-        const sameSavedDraft =
-          latest.draft.title === draft.title &&
-          latest.draft.category === draft.category &&
-          latest.draft.body === draft.body &&
-          latest.draft.status === draft.status &&
-          latest.draft.priority === draft.priority;
-        if (sameSavedDraft) return next;
-
-        const savedBase = startDocumentDraft(saved);
-        const body = renameMirroredHeading(
-          latest.draft.body,
-          base.title,
-          savedBase.title,
-        );
-        const rebased = { ...latest.draft, body, revision: savedBase.revision };
-        if (!sameDraft(rebased, savedBase))
-          next[key] = {
-            base: savedBase,
-            draft: rebased,
-            editorRevision: latest.editorRevision ?? snapshot.base.revision,
-            ...(latest.richBody && body !== savedBase.body
-              ? { richBody: { ...latest.richBody, markdown: body } }
-              : {}),
-          };
-        return next;
-      });
-    } catch (error) {
-      const message = showError(error);
-      setEditorViews((previous) => {
-        const latest = previous[key];
-        if (latest?.operation !== 'save') return previous;
-        const { operation: _operation, ...pending } = latest;
-        return { ...previous, [key]: { ...pending, error: message } };
-      });
-    } finally {
-      savingDocuments.current.delete(key);
-    }
-  }
-
-  saveRef.current = save;
-
-  useEffect(() => {
-    if (!draft || !base || operation || error) return;
-    const timeout = window.setTimeout(() => void saveRef.current(), 700);
-    return () => window.clearTimeout(timeout);
-  }, [draft, base, operation, error]);
 
   return (
     <section
@@ -388,67 +229,74 @@ export function DocumentPane({
       aria-label="文档"
     >
       <header className="pane-header">
-        <div className="pane-title">
+        <nav className="pane-title doc-breadcrumb-path" aria-label="文档路径">
           <FileText size={16} aria-hidden="true" />
-          <h2 className="doc-breadcrumb-path">
-            <span className="doc-breadcrumb">资料</span>
-            {current && (
-              <>
-                <span aria-hidden="true">/</span>
-                <span className="doc-breadcrumb">{current.category}</span>
-                <span aria-hidden="true">/</span>
-                <span
-                  className="doc-breadcrumb doc-breadcrumb--current"
-                  title={current.title}
-                >
-                  {current.title || '未命名文档'}
-                </span>
-              </>
-            )}
-          </h2>
-        </div>
+          {current ? (
+            <ol>
+              <li className="doc-breadcrumb-root">资料</li>
+              <li className="doc-breadcrumb-category" title={current.category}>
+                {current.category}
+              </li>
+              <li
+                className="doc-breadcrumb-title"
+                aria-current="page"
+                title={current.title || '未命名文档'}
+              >
+                {current.title || '未命名文档'}
+              </li>
+            </ol>
+          ) : (
+            <span className="doc-breadcrumb-empty">文档</span>
+          )}
+        </nav>
         <div className="icon-row">
           {doc && (
-            <>
-              <div className="doc-header-actions">
-                <button
-                  type="button"
-                  className={`primary-button doc-publish-button${draft ? ' is-saving-state' : ''}`}
-                  aria-label={publishButtonLabel}
-                  data-tooltip={publishButtonLabel}
-                  disabled={operation === 'save' || operation === 'refresh'}
-                  onClick={() => {
-                    if (draft) void save();
-                    else onPublish();
-                  }}
-                >
-                  {operation === 'save' ? (
-                    <LoaderCircle
-                      className="doc-save-spinner"
-                      size={14}
-                      aria-hidden="true"
-                    />
-                  ) : error && draft ? (
-                    <AlertCircle size={14} aria-hidden="true" />
-                  ) : draft ? (
-                    <FileText size={13} aria-hidden="true" />
-                  ) : (
-                    <Send size={13} aria-hidden="true" />
-                  )}
-                  <span
-                    className="doc-publish-button-label"
-                    key={publishButtonLabel}
-                  >
-                    {publishButtonLabel}
-                  </span>
-                </button>
+            <div className="doc-header-actions">
+              <div
+                className="doc-save-state"
+                data-error={Boolean(draft && error)}
+                title={draft && error ? error : saveLabel}
+              >
+                {operation === 'save' ? (
+                  <LoaderCircle
+                    className="doc-save-spinner"
+                    size={14}
+                    aria-hidden="true"
+                  />
+                ) : error && draft ? (
+                  <AlertCircle size={14} aria-hidden="true" />
+                ) : draft ? (
+                  <Circle size={12} aria-hidden="true" />
+                ) : (
+                  <Check size={14} aria-hidden="true" />
+                )}
+                <span role="status" className="doc-save-label">
+                  {saveLabel}
+                </span>
               </div>
-              <span className="tool-rule" aria-hidden="true" />
-            </>
+              {draft && error && (
+                <IconButton label="重试保存" onClick={save}>
+                  <RotateCw size={14} aria-hidden="true" />
+                </IconButton>
+              )}
+              <button
+                type="button"
+                className="primary-button doc-publish-button"
+                aria-label={publicationLabel}
+                data-tooltip={publicationLabel}
+                disabled={Boolean(operation || draft)}
+                onClick={onPublish}
+              >
+                <Send size={13} aria-hidden="true" />
+                <span>{publicationLabel}</span>
+              </button>
+            </div>
           )}
           <PanelFullscreenButton active={focused} onToggle={onFocus} />
           <IconButton
             label="折叠文档栏"
+            aria-controls="panel-document"
+            aria-expanded="true"
             onClick={onCollapse}
             disabled={!onCollapse}
           >
@@ -478,12 +326,12 @@ export function DocumentPane({
                 ) {
                   event.preventDefault();
                   event.stopPropagation();
-                  void save();
+                  save();
                 }
               }}
               onSubmit={(event) => {
                 event.preventDefault();
-                void save();
+                save();
               }}
             >
               <Input
@@ -495,6 +343,8 @@ export function DocumentPane({
                 placeholder="未命名文档"
                 maxLength={180}
                 readOnly={operation === 'refresh'}
+                onCompositionStart={() => setBodyComposing(true)}
+                onCompositionEnd={() => setBodyComposing(false)}
                 onChange={(event) =>
                   updateDraft({ metadata: { title: event.target.value } })
                 }
@@ -514,10 +364,14 @@ export function DocumentPane({
               <DocumentSourceActions
                 doc={doc}
                 locked={Boolean(operation || draft)}
-                onRefresh={onRefresh ? () => void refreshDocument() : undefined}
+                onRefresh={
+                  onRefresh && projectId
+                    ? () => void edits.refresh(projectId, doc.id, onRefresh)
+                    : undefined
+                }
                 onReviewComments={onReviewComments}
               />
-              {error && !draft && (
+              {error && (
                 <p className="inline-error doc-notice" role="alert">
                   {error}
                 </p>
@@ -528,17 +382,19 @@ export function DocumentPane({
                 </p>
               )}
               <DocumentBody
-                revision={editorRevision ?? base?.revision ?? doc.revision}
+                revision={base?.revision ?? doc.revision}
+                preserveDraft={Boolean(draft)}
                 body={base?.body ?? doc.body}
                 title={base?.title ?? doc.title}
+                draftBody={draft?.body}
                 snapshot={richBody}
                 projectId={projectId}
                 onNotice={onNotice}
                 locked={operation === 'refresh'}
                 onChange={(richBody) => updateDraft({ richBody })}
+                onCompositionChange={setBodyComposing}
                 toolbarHost={toolbarHost}
-                validator={validateBody}
-                {...(insertImageRef ? { insertImageRef } : {})}
+                onImageInsertionChange={registerInsertion}
               />
             </form>
           </article>

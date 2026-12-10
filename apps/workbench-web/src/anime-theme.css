@@ -82,6 +82,11 @@
   letter-spacing: 0;
 }
 
+.app--anime
+  :is(.ui-input:not(.ui-input--borderless), .ui-textarea, .ui-select) {
+  min-height: var(--wb-control, 30px);
+}
+
 .app--anime :is(button, a, input, textarea, [role="separator"]):focus-visible {
   outline-color: var(--focus-ring);
 }
@@ -91,7 +96,7 @@
   min-height: 48px;
   height: 48px;
   background: #fffaf680;
-  border-bottom: 1px solid transparent;
+  border-bottom: 0;
   backdrop-filter: blur(2px);
 }
 
@@ -108,8 +113,8 @@
 }
 
 .app--anime .app-header[data-rail="true"] .app-identity {
-  flex-basis: calc(var(--left) + 1px);
-  border-right: 1px solid #50445a55;
+  flex-basis: var(--left);
+  border-right: 0;
   background:
     radial-gradient(circle at 82% 0%, #d08ca8aa 0, transparent 36%),
     linear-gradient(125deg, #211f33df 0%, #352c43da 58%, #513c51d4 100%);
@@ -152,8 +157,8 @@
 }
 
 .app--anime .brand-actions .icon-button {
-  width: 27px;
-  height: 27px;
+  width: var(--wb-action, 28px);
+  height: var(--wb-action, 28px);
   color: #d9bdc7;
 }
 
@@ -224,7 +229,11 @@
 }
 
 .app--anime .workspace {
-  background: transparent;
+  background: linear-gradient(
+    180deg,
+    rgb(255 250 246 / 7%),
+    rgb(247 238 242 / 10%)
+  );
 }
 
 .app--anime .workspace-center {
@@ -238,7 +247,7 @@
   position: relative;
   overflow: hidden;
   color: #f4eaf0;
-  border-right: 1px solid #50445a;
+  border-right: 0;
   background:
     radial-gradient(circle at 100% 0%, #78506f8c 0, transparent 30%),
     linear-gradient(180deg, #242135a8 0%, #2d283da3 46%, #3a32489e 100%);
@@ -334,14 +343,9 @@
   background: #ffffff30;
 }
 
-.app--anime .side-item.is-active .side-item-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
 .app--anime .side-item-actions > .icon-button {
-  width: 25px;
-  height: 25px;
+  width: var(--wb-action, 28px);
+  height: var(--wb-action, 28px);
   color: #d1b2be;
 }
 
@@ -408,7 +412,7 @@
 }
 
 .app--anime .connections-link {
-  min-height: 32px;
+  min-height: var(--wb-row, 34px);
 }
 
 .app--anime .divider {
@@ -430,10 +434,11 @@
 }
 
 .app--anime .pane-header {
-  min-height: 44px;
-  padding-inline: 16px;
+  height: var(--wb-pane-header, 48px);
+  min-height: var(--wb-pane-header, 48px);
+  padding-inline: var(--wb-gutter, 16px);
   border-bottom-color: transparent;
-  background: #fffaf6a8;
+  background: #fffaf6f5;
   backdrop-filter: blur(2px);
 }
 
@@ -460,6 +465,15 @@
   background: var(--hover);
 }
 
+.app--anime :where(.collapsed-left) .icon-button {
+  color: #e8d6df;
+}
+
+.app--anime :where(.collapsed-left) .icon-button:hover:not(:disabled) {
+  color: #fff8fd;
+  background: #ffffff1c;
+}
+
 .app--anime
   .icon-button:is(
     .is-active,
@@ -473,7 +487,7 @@
 
 .app--anime .primary-button,
 .app--anime .secondary-button {
-  min-height: 32px;
+  min-height: var(--wb-control, 30px);
   padding-inline: 12px;
   border-radius: 999px;
   font-size: 11px;
@@ -520,6 +534,7 @@
 }
 
 .app--anime .document-scroll {
+  padding-bottom: 146px;
   background: transparent;
   scrollbar-color: #d2acbb transparent;
 }
@@ -623,21 +638,23 @@
 }
 
 .app--anime .doc-formatting {
+  min-height: var(--wb-tool-rail, 40px);
   border-bottom-color: var(--line);
-  background: #fffaf6a8;
+  background: transparent;
   backdrop-filter: blur(2px);
 }
 
 .app--anime .chat-pane {
   --chat-inset: clamp(18px, 3.8vw, 48px);
-  --chat-surface: #f4e4e9;
+  --chat-surface: rgb(255 250 246 / 68%);
   flex: none;
   min-height: 0;
-  background: linear-gradient(180deg, #fffaf6e8, #fffaf6f7 34%);
+  background: transparent;
 }
 
-.app--anime .chat-pane:not(.is-open) {
-  position: relative;
+.app--anime .chat-pane .pane-header {
+  background: transparent;
+  border-bottom-color: transparent;
 }
 
 .app--anime .chat-pane .chat-content,
@@ -660,10 +677,10 @@
 
 .app--anime .chat-message--assistant {
   align-self: stretch;
-  padding: 12px 16px;
-  border-radius: 14px;
-  background: #fffaf6bd;
-  backdrop-filter: blur(2px);
+  padding: 7px 2px;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
 }
 
 .app--anime .chat-message--user {
@@ -764,9 +781,9 @@
   padding: 28px 34px;
   color: var(--muted);
   text-align: center;
-  border: 1px dashed #e2ced7;
-  border-radius: 24px;
-  background: #fffaf6db;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .app--anime .chat-welcome strong {
@@ -851,20 +868,15 @@
 }
 
 .app--anime .prototype {
-  background: #f6eef126;
+  background: transparent;
 }
 
 .app--anime .prototype .pane-header {
-  background: #fffaf6a8;
-}
-
-.app--anime .prototype-toolbar {
-  border-bottom-color: transparent;
-  background: #fffaf6a8;
+  background: #fffaf6f5;
 }
 
 .app--anime .device-tabs button {
-  border-radius: 9px;
+  border-radius: var(--wb-radius-control, 10px);
   color: var(--muted);
 }
 
@@ -888,17 +900,22 @@
   background: #f4ecef1a;
 }
 
+.app--anime .preview-controls {
+  border-color: rgb(225 211 218 / 68%);
+  background: rgb(255 250 246 / 82%);
+}
+
 .app--anime .preview-page-name {
-  min-height: 32px;
+  min-height: var(--wb-control, 30px);
   border-radius: var(--control-radius);
   color: var(--ink);
   background: #fffaf6eb;
 }
 
 .app--anime .preview-device-tools {
-  padding: 2px;
+  padding: 0;
   border-radius: var(--control-radius);
-  background: #fffaf6eb;
+  background: transparent;
 }
 
 .app--anime .preview-device-tools :is(button, a, summary):focus-visible {

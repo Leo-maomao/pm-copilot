@@ -10,7 +10,31 @@ export const escapeHtml = (input: string) =>
       ] ?? x,
   );
 
-export function renderPreview(project: Project, surfaceId: string, url: URL) {
+export function stateForPreview(page: Page, requested: string | null) {
+  return (
+    page.states.find((state) => state === requested) ?? page.states[0] ?? '默认'
+  );
+}
+
+export function previewHasFields(page: Page, state: string) {
+  return page.layout === 'form' && !/无订单|无待审核|已约满/.test(state);
+}
+
+export function previewActions(page: Page, state: string) {
+  return page.actions.filter(
+    (action) => !(/超出|约满/.test(state) && !action.label.startsWith('返回')),
+  );
+}
+
+const scriptValue = (value: unknown) =>
+  JSON.stringify(value).replaceAll('<', '\\u003c');
+
+export function renderPreview(
+  project: Project,
+  surfaceId: string,
+  url: URL,
+  parentOrigin?: string,
+) {
   const history = url.searchParams.get('history');
   const embedded = url.searchParams.get('embedded') === '1';
   const prototype = history
@@ -22,10 +46,7 @@ export function renderPreview(project: Project, surfaceId: string, url: URL) {
     surface.pages.find((p) => p.id === url.searchParams.get('page')) ??
     surface.pages[0];
   if (!page) throw new Error('此端暂无页面');
-  const state =
-    page.states.find((s) => s === url.searchParams.get('state')) ??
-    page.states[0] ??
-    '默认';
+  const state = stateForPreview(page, url.searchParams.get('state'));
   const mobile = surface.width < 600;
   const nonce = randomBytes(20).toString('base64');
   const esc = escapeHtml;
@@ -47,12 +68,10 @@ export function renderPreview(project: Project, surfaceId: string, url: URL) {
         })
         .join('')}</tbody></table></div>`;
     if (p.layout === 'form')
-      return `<div class="surface-card form">${p.fields.map(({ label, value }) => `<label><span>${esc(label)}</span><input value="${esc(value)}"></label>`).join('')}</div>`;
+      return `<div class="surface-card form">${p.fields.map(({ label, value }) => `<label><span>${esc(label)}</span><input maxlength="1200" value="${esc(value)}"></label>`).join('')}</div>`;
     return `<div class="${p.layout === 'dashboard' ? 'cards' : 'surface-card details'}">${p.fields.map(({ label, value }) => `<div><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}</div>`;
   }
-  const actions = page.actions.filter(
-    (a) => !(/超出|约满/.test(state) && !a.label.startsWith('返回')),
-  );
+  const actions = previewActions(page, state);
   const title = esc(surface.name);
   const markup = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(page.title)}</title>
   <style nonce="${nonce}">
@@ -72,10 +91,12 @@ export function renderPreview(project: Project, surfaceId: string, url: URL) {
   <div><header class="top"><b>${title}</b><span>模拟环境</span></header><main class="main">
   <span class="tag">${esc(state)}</span><h1>${esc(page.title)}</h1><p class="lead">${esc(page.description)}</p>
   ${fieldMarkup(page)}
-  <div class="actions">${actions.map((a) => (a.target ? `<a class="action" href="${esc(link(a.target))}" data-page="${esc(a.target)}">${esc(a.label)}</a>` : `<button type="button" class="action" data-message="${esc(a.message ?? '操作完成（模拟）')}">${esc(a.label)}</button>`)).join('')}</div>
+  <div class="actions">${actions.map((a, index) => (a.target ? `<a class="action" href="${esc(link(a.target))}" data-page="${esc(a.target)}">${esc(a.label)}</a>` : `<button type="button" class="action" data-action="${index}" data-message="${esc(a.message ?? '操作完成（模拟）')}">${esc(a.label)}</button>`)).join('')}</div>
   <p class="result" id="result" role="status"></p>
   </main></div></div>
   <script nonce="${nonce}">
+    const parentOrigin = ${scriptValue(parentOrigin ?? null)};
+    let lastClicked = null;
     document.addEventListener('click',(e)=>{
       if (${embedded} && window.parent !== window) {
         if (e.altKey) {
@@ -95,30 +116,33 @@ export function renderPreview(project: Project, surfaceId: string, url: URL) {
         }
       }
       const button=e.target.closest('button[data-message]');
-      if(button){document.getElementById('result').textContent=button.dataset.message;button.disabled=true;}
+      if(button){document.getElementById('result').textContent=button.dataset.message;button.disabled=true;lastClicked=Number(button.dataset.action);}
     });
-    if (${embedded}) {
+    if (${embedded} && parentOrigin && window.parent !== window) {
       window.addEventListener('message', (event) => {
-        const requestId = event.data && event.data.type === 'pm-workbench-capture-request'
-          ? event.data.requestId : null;
-        if (typeof requestId !== 'string' || !event.source) return;
-        const fields = [...document.querySelectorAll('.form label')].map((label) => ({
-          label: label.querySelector('span')?.textContent?.trim() ?? '',
-          value: label.querySelector('input')?.value ?? '',
-        }));
+        if (event.source !== window.parent || event.origin !== parentOrigin ||
+            event.data?.type !== 'pm-workbench-capture-request') return;
+        const requestId = event.data.requestId;
+        if (typeof requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(requestId)) return;
+        const fields = [...document.querySelectorAll('.form input')].map((input) => input.value);
         const clicked = [...document.querySelectorAll('button[data-message]:disabled')]
-          .map((button) => button.textContent?.trim() ?? '')
-          .filter(Boolean);
-        event.source.postMessage({
+          .map((button) => Number(button.dataset.action));
+        window.parent.postMessage({
           type: 'pm-workbench-capture-state',
           requestId,
-          pageId: ${JSON.stringify(page.id).replace(/</g, '\\u003c')},
-          state: ${JSON.stringify(state).replace(/</g, '\\u003c')},
+          projectId: ${scriptValue(project.id)},
+          prototypeRevision: ${scriptValue(prototype.revision)},
+          surfaceId: ${scriptValue(surface.id)},
+          pageId: ${scriptValue(page.id)},
+          state: ${scriptValue(state)},
           fields,
           clicked,
-          result: document.getElementById('result')?.textContent ?? '',
+          lastClicked,
+          scrollX: window.scrollX,
           scrollY: window.scrollY,
-        }, '*');
+          tableX: document.querySelector('.table-wrap')?.scrollLeft ?? 0,
+          navX: document.querySelector('.nav')?.scrollLeft ?? 0,
+        }, parentOrigin);
       });
     }
   </script></body></html>`;

@@ -104,18 +104,15 @@ test('标题可直接编辑且无焦点外框，标题栏不展示文档属性�
   await expect(pane.getByLabel('文件类型')).toHaveCount(0);
   await expect(pane.getByLabel('进展')).toHaveCount(0);
   await expect(pane.getByLabel('优先级')).toHaveCount(0);
-  await expect(pane.locator('.doc-breadcrumb-path')).toHaveText(
-    '文档/需求文档',
-  );
+  const path = pane.getByRole('navigation', { name: '文档路径' }).locator('li');
+  await expect(path).toHaveText(['资料', '需求文档', documentTitle]);
   await expect(pane.getByRole('button', { name: '发布预览' })).toBeVisible({
     timeout: 5000,
   });
 
   await page.reload();
   await expect(title).toHaveValue(documentTitle);
-  await expect(pane.locator('.doc-breadcrumb-path')).toHaveText(
-    '文档/需求文档',
-  );
+  await expect(path).toHaveText(['资料', '需求文档', documentTitle]);
 
   await sidebar
     .getByRole('button', { name: documentTitle, exact: true })

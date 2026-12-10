@@ -60,7 +60,7 @@ test('顶部工具能手动设置标题、加粗和链接，无需连接 AI', as
   await tools.getByRole('button', { name: '重做' }).click();
   await expect(body.getByText(/临时文字/)).toBeVisible();
 
-  await expect(saved).toBeVisible({ timeout: 5000 });
+  await expect(saved).toBeEnabled({ timeout: 5000 });
   await page.reload();
   await expect(title).toHaveValue('工具栏排版测试');
   await expect(
@@ -128,7 +128,7 @@ test('插入表格后可编辑单元格、添加行列并保存', async ({ page 
 
   await table.getByRole('cell').first().click();
   await page.keyboard.insertText('已签收');
-  await expect(saved).toBeVisible({ timeout: 5000 });
+  await expect(saved).toBeEnabled({ timeout: 5000 });
   await page.reload();
   await expect(title).toHaveValue('手动表格测试');
   await expect(

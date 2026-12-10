@@ -18,6 +18,7 @@ import {
 import {
   type KeyboardEvent,
   useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -107,6 +108,7 @@ export function ChatPane({
   }>({ chatId: undefined, lastMessage: undefined });
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const glanceRef = useRef<HTMLButtonElement>(null);
+  const priorFocus = useRef<HTMLElement | null>(null);
   const wasHistoryOpen = useRef(historyOpen);
   const caretAfterMention = useRef<number | null>(null);
   const composing = useRef(false);
@@ -266,10 +268,34 @@ export function ChatPane({
     reader.readAsDataURL(file);
   }
 
-  function closeHistory() {
+  const closeHistory = useCallback(() => {
     setFullscreen(false);
     onHistoryClose();
-  }
+  }, [onHistoryClose]);
+
+  useEffect(() => {
+    if (!historyOpen) {
+      const previous = priorFocus.current;
+      if (document.activeElement === document.body) {
+        const target =
+          previous?.isConnected && previous !== document.body
+            ? previous
+            : glanceRef.current;
+        target?.focus();
+      }
+      priorFocus.current = null;
+      return;
+    }
+    if (document.activeElement instanceof HTMLElement)
+      priorFocus.current = document.activeElement;
+    function closeOnEscape(event: globalThis.KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      closeHistory();
+    }
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [closeHistory, historyOpen]);
 
   return (
     <section

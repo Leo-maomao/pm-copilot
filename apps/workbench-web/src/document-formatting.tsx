@@ -20,7 +20,7 @@ import {
   Type,
   Undo2,
 } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton, Modal } from './controls';
 import { blockFormats, paragraphAction } from './document-format-actions';
@@ -88,9 +88,14 @@ export function DocumentFormatting({
 }) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [tableHovered, setTableHovered] = useState(false);
-  const [tableFocused, setTableFocused] = useState(false);
+  const [tableOpen, setTableOpen] = useState(false);
   const tableCloseTimer = useRef<number | undefined>(undefined);
   const imageInput = useRef<HTMLInputElement>(null);
+  const tableTrigger = useRef<HTMLButtonElement>(null);
+  const firstTableCell = useRef<HTMLButtonElement>(null);
+  const showTablePicker = tableOpen || tableHovered;
+  const tablePickerId = useId();
+  useEffect(() => () => window.clearTimeout(tableCloseTimer.current), []);
   const {
     selectedFormat,
     insideTable,
@@ -175,6 +180,9 @@ export function DocumentFormatting({
             try {
               if (!projectId) throw new Error('未选择项目');
               const path = await uploadDocumentImage(projectId, file);
+              if (editor.isDestroyed || !editor.isEditable) {
+                throw new Error('图片已上传，但当前文档已切换或不可编辑。');
+              }
               const inserted = editor
                 .chain()
                 .focus()
@@ -289,31 +297,51 @@ export function DocumentFormatting({
               180,
             );
           }}
-          onFocusCapture={() => setTableFocused(true)}
           onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget))
-              setTableFocused(false);
+            if (event.currentTarget.contains(event.relatedTarget)) return;
+            setTableOpen(false);
+            setTableHovered(false);
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              setTableFocused(false);
+            if (event.key === 'Escape' && showTablePicker) {
+              event.preventDefault();
+              event.stopPropagation();
+              window.clearTimeout(tableCloseTimer.current);
+              setTableOpen(false);
               setTableHovered(false);
+              tableTrigger.current?.focus({ preventScroll: true });
             }
           }}
         >
           <IconButton
+            ref={tableTrigger}
             label="插入表格"
             title=""
-            aria-expanded={tableFocused || tableHovered}
-            onMouseDown={(event) => event.preventDefault()}
+            aria-controls={showTablePicker ? tablePickerId : undefined}
+            aria-expanded={showTablePicker}
+            onClick={(event) => {
+              const next = !tableOpen;
+              setTableOpen(next);
+              if (!next) setTableHovered(false);
+              else if (event.detail === 0)
+                requestAnimationFrame(() => firstTableCell.current?.focus());
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowDown') return;
+              event.preventDefault();
+              setTableOpen(true);
+              requestAnimationFrame(() => firstTableCell.current?.focus());
+            }}
           >
             <Table2 size={15} aria-hidden="true" />
           </IconButton>
-          {(tableFocused || tableHovered) && (
+          {showTablePicker && (
             <TableSizePicker
+              id={tablePickerId}
+              firstCell={firstTableCell}
               editor={editor}
               onClose={() => {
-                setTableFocused(false);
+                setTableOpen(false);
                 setTableHovered(false);
               }}
             />

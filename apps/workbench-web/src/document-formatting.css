@@ -2,15 +2,14 @@
   position: relative;
   display: flex;
   flex-wrap: wrap;
+  align-content: center;
   align-items: center;
   gap: 2px;
   min-width: 0;
-  min-height: 38px;
+  min-height: var(--wb-tool-rail, 40px);
   margin: 0;
-  padding: 4px 14px;
+  padding: 4px var(--wb-gutter, 16px);
   border: 0;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel);
 }
 
 .table-size-anchor {
@@ -33,7 +32,7 @@
 }
 
 .doc-formatting .select-menu > .select-menu-trigger {
-  min-height: 28px;
+  min-height: var(--wb-control, 30px);
   padding-inline: 6px;
   border-color: transparent;
 }
@@ -43,8 +42,8 @@
 }
 
 .doc-formatting .icon-button {
-  width: 28px;
-  height: 28px;
+  width: var(--wb-action, 28px);
+  height: var(--wb-action, 28px);
 }
 
 .doc-formatting .table-tools-label {
@@ -61,6 +60,10 @@
   padding-inline: 7px;
   color: var(--ink);
   font-size: 12px;
+}
+
+.doc-formatting .table-action-button:focus-visible {
+  outline-color: var(--focus-ring);
 }
 
 .doc-formatting .table-action-button:hover:not(:disabled) {
@@ -83,7 +86,6 @@
 @container document-formatting (max-width: 400px) {
   .doc-formatting {
     gap: 1px;
-    padding-inline: 6px;
   }
 
   .doc-formatting .tool-rule {
@@ -103,12 +105,13 @@
     display: none;
   }
 
-  .doc-formatting .icon-button {
-    width: 26px;
+  .doc-formatting .table-action-button {
+    width: var(--wb-action, 28px);
+    padding-inline: 0;
   }
 
-  .doc-formatting .table-action-button {
-    width: auto;
-    padding-inline: 5px;
+  .doc-formatting .table-action-button span,
+  .doc-formatting .table-tools-label {
+    display: none;
   }
 }

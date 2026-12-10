@@ -8,7 +8,7 @@
   gap: 7px;
   width: 100%;
   min-width: 0;
-  min-height: 32px;
+  min-height: var(--wb-control, 30px);
   padding: 0 9px;
   border: 1px solid var(--control-border);
   border-radius: var(--control-radius);
@@ -21,7 +21,8 @@
   white-space: nowrap;
 }
 
-.select-menu > .select-menu-trigger:hover:not(:disabled) {
+.select-menu
+  > .select-menu-trigger:hover:where(:not(:disabled, [aria-expanded="true"])) {
   border-color: var(--control-hover-border);
   background: var(--hover);
 }
@@ -35,7 +36,7 @@
 .select-menu > .select-menu-trigger:focus-visible {
   border-color: var(--focus-ring);
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .select-menu > .select-menu-trigger:disabled {

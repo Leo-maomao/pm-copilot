@@ -47,68 +47,80 @@
   outline-offset: 1px;
 }
 
-.document-pane .doc-breadcrumb {
+.document-pane .doc-breadcrumb-path > svg {
+  flex: 0 0 auto;
+}
+
+.doc-breadcrumb-path ol {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.doc-breadcrumb-path li {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.doc-breadcrumb-path > span {
-  margin-inline: 2px;
-  color: var(--quiet);
-}
-
-.doc-breadcrumb-path {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  margin: 0;
-  font: inherit;
-  flex: 1;
-}
-
-.doc-breadcrumb-path .doc-breadcrumb {
-  margin: 0;
-  font: inherit;
-  font-size: inherit;
-}
-
-.doc-breadcrumb-path > span[aria-hidden="true"] {
+.doc-breadcrumb-path li + li::before {
+  content: "/" / "";
+  margin-inline-end: 7px;
   color: var(--quiet);
   font-weight: 400;
 }
 
-.doc-breadcrumb-path > .doc-breadcrumb--current {
-  min-width: 0;
-  overflow: hidden;
+.doc-breadcrumb-root {
+  flex: 0 0 auto;
+  color: var(--quiet);
+}
+
+.doc-breadcrumb-category {
+  flex: 0 5 auto;
+  color: var(--muted);
+}
+
+.doc-breadcrumb-title {
+  flex: 0 1 auto;
   color: var(--ink);
+  font-size: 12px;
   font-weight: 650;
-  text-overflow: ellipsis;
+}
+
+.doc-breadcrumb-empty {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.doc-header-actions,
+.doc-save-state {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   white-space: nowrap;
 }
 
-.doc-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+.doc-save-state {
+  min-width: 53px;
+  color: var(--muted);
+  font-size: 11px;
 }
 
-.doc-header-actions :is(.secondary-button, .primary-button) {
-  gap: 5px;
+.doc-save-state[data-error="true"] {
+  color: var(--error);
 }
 
 .doc-publish-button {
-  min-width: 118px;
   justify-content: center;
 }
 
 .doc-save-spinner {
   animation: doc-save-spin 900ms linear infinite;
-}
-
-.doc-publish-button-label {
-  animation: doc-publish-label-in 160ms ease-out both;
 }
 
 @keyframes doc-save-spin {
@@ -117,19 +129,9 @@
   }
 }
 
-@keyframes doc-publish-label-in {
-  from {
-    opacity: 0.45;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .doc-save-spinner,
-  .doc-publish-button-label {
-    animation-duration: 0.01ms;
+  .doc-save-spinner {
+    animation: none;
   }
 }
 
@@ -191,16 +193,6 @@
 
 .document-title-input::placeholder {
   color: #8f959e;
-}
-
-.doc-property-field {
-  display: grid;
-  gap: 5px;
-}
-
-.doc-sync-warning {
-  background: #fcf0da;
-  color: #765511;
 }
 
 .doc-notice,
@@ -306,53 +298,43 @@
   color: #245bdb;
 }
 
-@container (max-width: 420px) {
-  .doc-header-actions :is(.primary-button, .secondary-button) svg {
+@container (max-width: 475px) {
+  .doc-breadcrumb-root {
     display: none;
   }
 
-  .doc-sync-warning {
-    gap: 0;
+  .doc-breadcrumb-path li.doc-breadcrumb-category::before {
+    content: none;
   }
 
-  .doc-sync-warning > span {
-    width: 0;
+  .doc-save-state {
+    min-width: 16px;
+    justify-content: center;
+  }
+
+  .doc-save-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
     overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
-@container (max-width: 440px) {
-  .doc-header-actions .doc-discuss-button {
-    width: 30px;
-    padding: 0;
-  }
-
-  .doc-header-actions .doc-discuss-button svg {
-    display: block;
-  }
-
-  .doc-discuss-button span {
-    display: none;
-  }
-}
-
-@container (max-width: 320px) {
-  .document-pane .pane-title {
-    gap: 4px;
-    margin-left: -4px;
-  }
-
-  .document-pane .pane-title > svg,
+@container (max-width: 380px) {
+  .doc-breadcrumb-category,
+  .document-pane .doc-breadcrumb-path > svg,
   .doc-publish-button span {
     display: none;
   }
 
-  .doc-header-actions .doc-publish-button {
-    width: 30px;
-    padding: 0;
+  .doc-breadcrumb-path li.doc-breadcrumb-title::before {
+    content: none;
   }
 
-  .doc-header-actions .doc-publish-button svg {
-    display: block;
+  .doc-header-actions .doc-publish-button {
+    width: var(--wb-control, 30px);
+    padding-inline: 0;
   }
 }

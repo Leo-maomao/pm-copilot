@@ -9,6 +9,7 @@ function documentPane(page: Page) {
     title: doc.getByRole('textbox', { name: '文档标题', exact: true }),
     editor: doc.getByRole('textbox', { name: '正文', exact: true }),
     publish: header.locator('.doc-publish-button'),
+    saveStatus: header.getByRole('status'),
     publishDialog: page.getByRole('dialog', { name: '发布到飞书' }),
   };
 }
@@ -83,7 +84,8 @@ test('文档编辑后自动保存，切换文档再返回内容仍保留', async
   const initialConversationCount = initialWorkspace.projects.find(
     (item: { id: string }) => item.id === 'shop',
   ).conversations.length;
-  const { header, title, editor, publish, publishDialog } = documentPane(page);
+  const { header, title, editor, publish, publishDialog, saveStatus } =
+    documentPane(page);
   await expect(publish).toBeVisible();
   await expect(
     header.getByRole('button', { name: /^(编辑|更多文档操作)$/ }),
@@ -103,18 +105,26 @@ test('文档编辑后自动保存，切换文档再返回内容仍保留', async
     editor.getByRole('heading', { name: '订单退款 · 一期', exact: true }),
   ).toHaveCount(0);
   await expect(editor.locator('ol').first()).toBeVisible();
-  await expect(header.getByRole('status')).toHaveCount(0);
+  await expect(saveStatus).toHaveText('已保存');
 
-  await expect(header.locator('.doc-breadcrumb-path')).toHaveText(
-    '文档/需求文档',
+  const path = header.getByRole('navigation', { name: '文档路径' });
+  await expect(path.locator('li')).toHaveText([
+    '资料',
+    '需求文档',
+    '订单退款 · 一期',
+  ]);
+  await expect(path.locator('[aria-current="page"]')).toHaveText(
+    '订单退款 · 一期',
   );
   await expect(header.getByRole('combobox')).toHaveCount(0);
 
   const editedText = '一段未保存的正文';
   await appendParagraph(editor, editedText);
   await expect(editor.getByText(editedText, { exact: true })).toBeVisible();
-  await expect(publish).toHaveText('保存中…');
-  await expect(publish).toHaveText('发布预览', { timeout: 5000 });
+  await expect(saveStatus).toHaveText('未保存');
+  await expect(publish).toBeDisabled();
+  await expect(saveStatus).toHaveText('已保存', { timeout: 5000 });
+  await expect(publish).toBeEnabled();
   await publish.click();
   await expect(publishDialog.locator('.publication-save-state')).toContainText(
     '已自动保存',
@@ -146,9 +156,10 @@ test('文档编辑后自动保存，切换文档再返回内容仍保留', async
   await expect(editor).toBeEditable();
 });
 
-test('保存失败时在发布预览显示错误，重试成功后预览草稿', async ({ page }) => {
+test('保存失败时保留草稿；保存与发布预览有独立入口', async ({ page }) => {
   await page.goto('/');
-  const { editor, publish, publishDialog } = documentPane(page);
+  const { doc, editor, publish, publishDialog, saveStatus } =
+    documentPane(page);
   await openBusinessDoc(page);
   const path = '**/api/projects/shop/documents/shop-business';
   const workspace = async () =>
@@ -162,11 +173,13 @@ test('保存失败时在发布预览显示错误，重试成功后预览草稿',
 
   const editedText = '保存后的补充文字。';
   await appendParagraph(editor, editedText);
-  await expect(publish).toHaveText('保存失败 · 重试', { timeout: 5000 });
+  await expect(saveStatus).toHaveText('保存失败', { timeout: 5000 });
+  await expect(doc.getByRole('alert')).toContainText('保存失败，请重试。');
+  await expect(publish).toBeDisabled();
   await expect(editor.getByText(editedText, { exact: true })).toBeVisible();
   await page.unroute(path);
-  await publish.click();
-  await expect(publish).toHaveText('发布预览', { timeout: 5000 });
+  await doc.getByRole('button', { name: '重试保存' }).click();
+  await expect(publish).toBeEnabled({ timeout: 5000 });
   await publish.click();
   await expect(
     publishDialog.getByRole('region', { name: '正文发布预览' }),
@@ -196,7 +209,7 @@ test('保存期间继续输入时焦点与选区保持，后续保存基于新�
 }) => {
   await page.goto('/');
   await openBusinessDoc(page);
-  const { editor, publish } = documentPane(page);
+  const { editor, publish, saveStatus } = documentPane(page);
   let releaseFirstSave: (() => void) | undefined;
   const firstSaveGate = new Promise<void>((resolve) => {
     releaseFirstSave = resolve;
@@ -221,7 +234,7 @@ test('保存期间继续输入时焦点与选区保持，后续保存基于新�
   const firstEdit = '保存请求期间先输入';
   await appendParagraph(editor, firstEdit);
   await firstSaveStarted;
-  await expect(publish).toHaveText('保存中…');
+  await expect(saveStatus).toHaveText('保存中…');
   await expect(publish).toBeDisabled();
   const selectionBefore = await editor.evaluate(() => {
     const selection = window.getSelection();
@@ -383,7 +396,9 @@ test('新建文档直接打开，标题、文档分类面包屑和正文保存�
   });
   await page.reload();
   await expect(title).toHaveValue('新的商业化方案');
-  await expect(doc.locator('.doc-breadcrumb-path')).toHaveText('文档/需求文档');
+  await expect(
+    doc.getByRole('navigation', { name: '文档路径' }).locator('li'),
+  ).toHaveText(['资料', '需求文档', '新的商业化方案']);
   await expect(editor.getByText('方案正文', { exact: true })).toBeVisible();
   await expect(editor).toBeEditable();
 });

@@ -3,6 +3,7 @@ import { Image } from '@tiptap/extension-image';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { TableKit } from '@tiptap/extension-table';
 import { Markdown as MarkdownExtension } from '@tiptap/markdown';
+import { closeHistory } from '@tiptap/pm/history';
 import {
   NodeSelection,
   TextSelection,
@@ -21,13 +22,7 @@ import { StarterKit } from '@tiptap/starter-kit';
 import DOMPurify from 'dompurify';
 import { Trash2 } from 'lucide-react';
 import { Lexer, walkTokens } from 'marked';
-import {
-  type RefObject,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton } from './controls';
 import { DocumentBlockMenu } from './document-block-menu';
@@ -67,6 +62,51 @@ export function renameMirroredHeading(
 export interface RichBodyDraft {
   markdown: string;
   content: JSONContent;
+  validate: () => boolean;
+}
+
+export interface DocumentImageInsertion {
+  insert(path: string, alt: string): boolean;
+  cancel(): void;
+}
+
+export type PrepareImageInsertion = () => DocumentImageInsertion | undefined;
+
+function normalizeMarkdownImages(parsed: JSONContent): JSONContent {
+  if (!parsed.content?.length) return parsed;
+  return {
+    ...parsed,
+    content: parsed.content.map((node) =>
+      node.type === 'image' ? { type: 'paragraph', content: [node] } : node,
+    ),
+  };
+}
+
+function parseMarkdownBody(
+  manager: Editor['markdown'],
+  markdown: string,
+): JSONContent | undefined {
+  if (!manager) return undefined;
+  return normalizeMarkdownImages(manager.parse(markdown));
+}
+
+function validateBody(
+  schema: Editor['schema'],
+  manager: Editor['markdown'],
+  markdown: string,
+  content: JSONContent,
+) {
+  try {
+    if (!manager || protectsSource(markdown)) return false;
+    const parsed = parseMarkdownBody(manager, markdown);
+    if (!parsed) return false;
+    const reloaded = parsed.content?.length
+      ? schema.nodeFromJSON(parsed)
+      : schema.topNodeType.createAndFill();
+    return Boolean(reloaded?.eq(schema.nodeFromJSON(content)));
+  } catch {
+    return false;
+  }
 }
 
 function documentExtensions(projectId?: string) {
@@ -157,104 +197,97 @@ export function DocumentBody({
   revision,
   body,
   title,
+  draftBody,
   projectId,
   locked,
+  preserveDraft,
   snapshot,
   onChange,
-  validator,
+  onCompositionChange,
+  onImageInsertionChange,
   toolbarHost,
   onNotice,
-  insertImageRef,
 }: {
   revision: string;
   body: string;
   title: string;
+  draftBody?: string | undefined;
   projectId?: string | undefined;
   locked: boolean;
+  preserveDraft: boolean;
   snapshot?: RichBodyDraft | undefined;
   onChange: (body: RichBodyDraft | undefined) => void;
-  validator: RefObject<(() => boolean) | undefined>;
+  onCompositionChange: (isComposing: boolean) => void;
+  onImageInsertionChange: (prepare?: PrepareImageInsertion) => void;
   toolbarHost?: HTMLElement | null | undefined;
   onNotice: (message: string) => void;
-  insertImageRef?: RefObject<
-    ((path: string, alt: string) => boolean) | undefined
-  >;
 }) {
-  // The pane keys by the draft's base revision, not by the live Markdown.
-  const [source] = useState(() => ({
-    revision,
-    body,
-    heading: mirroredDocumentHeading(body, title),
-    protected: protectsSource(body),
-    snapshot,
-  }));
-  const displayedBody = source.revision === revision ? source.body : body;
-
-  if (source.protected)
+  const protectedSource = useMemo(() => protectsSource(body), [body]);
+  if (protectedSource)
     return (
       <div className="doc-body">
         <p className="doc-protected-note" role="note">
           正文暂不可编辑：包含此编辑器无法无损保存的内容。原文不会被改写。
         </p>
-        <Markdown
-          text={displayedBody}
-          documentTitle={title}
-          projectId={projectId}
-        />
+        <Markdown text={body} documentTitle={title} projectId={projectId} />
       </div>
     );
 
   return (
     <RichDocumentBody
-      source={source}
       revision={revision}
       body={body}
       title={title}
+      draftBody={draftBody}
       projectId={projectId}
       locked={locked}
+      preserveDraft={preserveDraft}
       onChange={onChange}
-      validator={validator}
+      onCompositionChange={onCompositionChange}
+      snapshot={snapshot}
+      onImageInsertionChange={onImageInsertionChange}
       toolbarHost={toolbarHost}
       onNotice={onNotice}
-      {...(insertImageRef ? { insertImageRef } : {})}
     />
   );
 }
 
 function RichDocumentBody({
-  source,
   revision,
   body,
   title,
+  draftBody,
   projectId,
   locked,
+  preserveDraft,
+  snapshot,
   onChange,
-  validator,
+  onCompositionChange,
+  onImageInsertionChange,
   toolbarHost,
   onNotice,
-  insertImageRef,
 }: {
-  source: {
-    revision: string;
-    body: string;
-    heading: string;
-    snapshot?: RichBodyDraft | undefined;
-  };
   revision: string;
   body: string;
   title: string;
+  draftBody?: string | undefined;
   projectId?: string | undefined;
   locked: boolean;
+  preserveDraft: boolean;
+  snapshot?: RichBodyDraft | undefined;
   onChange: (body: RichBodyDraft | undefined) => void;
-  validator: RefObject<(() => boolean) | undefined>;
+  onCompositionChange: (isComposing: boolean) => void;
+  onImageInsertionChange: (prepare?: PrepareImageInsertion) => void;
   toolbarHost?: HTMLElement | null | undefined;
   onNotice: (message: string) => void;
-  insertImageRef?: RefObject<
-    ((path: string, alt: string) => boolean) | undefined
-  >;
 }) {
-  const [extensions] = useState(() => documentExtensions(projectId));
-  const [baseRevision, setBaseRevision] = useState(source.revision);
+  const extensions = useMemo(() => documentExtensions(projectId), [projectId]);
+  const baseRevision = useRef(revision);
+  const source = useRef({
+    body,
+    heading: mirroredDocumentHeading(body, title),
+  });
+  const hasBodyCaret = useRef(false);
   const original = useRef<
     ReturnType<Editor['schema']['nodeFromJSON']> | undefined
   >(undefined);
@@ -262,8 +295,14 @@ function RichDocumentBody({
     extensions,
     editable: !locked,
     content:
-      source.snapshot?.content ?? source.body.slice(source.heading.length),
-    contentType: source.snapshot ? 'json' : 'markdown',
+      snapshot?.content ??
+      (draftBody ?? body).slice(
+        mirroredDocumentHeading(draftBody ?? body, title).length,
+      ),
+    contentType: snapshot ? 'json' : 'markdown',
+    onFocus: () => {
+      hasBodyCaret.current = true;
+    },
     editorProps: {
       attributes: {
         class: 'markdown doc-rich-body',
@@ -271,6 +310,16 @@ function RichDocumentBody({
         'aria-label': '正文',
         'aria-multiline': 'true',
         spellcheck: 'false',
+      },
+      handleDOMEvents: {
+        compositionstart: () => {
+          onCompositionChange(true);
+          return false;
+        },
+        compositionend: () => {
+          onCompositionChange(false);
+          return false;
+        },
       },
       handleClick: (view, _position, event) => {
         const image =
@@ -344,7 +393,10 @@ function RichDocumentBody({
           })),
         )
           .then((uploads) => {
-            if (view.isDestroyed) return;
+            if (view.isDestroyed || !view.editable) {
+              onNotice('图片已上传，但当前文档已切换或不可编辑。');
+              return;
+            }
             const imageNodes = uploads.flatMap(({ file, path }) => {
               const image = view.state.schema.nodes.image?.create({
                 src: path,
@@ -362,7 +414,7 @@ function RichDocumentBody({
               selection.to,
               imageNodes,
             );
-            view.dispatch(transaction.scrollIntoView());
+            view.dispatch(closeHistory(transaction).scrollIntoView());
             onNotice('图片已插入文档');
           })
           .catch((error: unknown) =>
@@ -376,8 +428,9 @@ function RichDocumentBody({
     },
     onUpdate: ({ editor, transaction }) => {
       if (!transaction.docChanged) return;
+      const { body: sourceBody, heading } = source.current;
       original.current ??= editor.state.schema.nodeFromJSON(
-        editor.markdown?.parse(source.body.slice(source.heading.length)) ??
+        parseMarkdownBody(editor.markdown, sourceBody.slice(heading.length)) ??
           transaction.before.toJSON(),
       );
       const before =
@@ -389,79 +442,153 @@ function RichDocumentBody({
         return;
       }
       const markdown = editor.getMarkdown();
+      if (
+        !markdown &&
+        before &&
+        editor.markdown?.serialize(before.toJSON()) === markdown
+      ) {
+        // An empty formatted block is a typing state, not a persistent change.
+        onChange(undefined);
+        return;
+      }
+      const content = editor.getJSON();
+      const { schema, markdown: manager } = editor;
       onChange({
-        markdown: source.heading
+        markdown: heading
           ? markdown
-            ? `${source.heading.trimEnd()}\n\n${markdown}`
-            : source.heading.trimEnd()
+            ? `${heading.trimEnd()}\n\n${markdown}`
+            : heading.trimEnd()
           : markdown,
-        content: editor.getJSON(),
+        content,
+        validate: () => validateBody(schema, manager, markdown, content),
       });
     },
   });
 
-  useEffect(() => {
-    if (!editor || baseRevision === revision) return;
+  const pendingInsertions = useRef(new Set<() => void>());
+  useLayoutEffect(() => {
+    if (!editor || baseRevision.current === revision) return;
     const heading = mirroredDocumentHeading(body, title);
-    const content = editor.markdown?.parse(body.slice(heading.length));
+    const content = parseMarkdownBody(
+      editor.markdown,
+      body.slice(heading.length),
+    );
     if (!content) return;
-    const parsed = editor.schema.nodeFromJSON(content);
-    if (!parsed.eq(editor.state.doc))
-      editor.commands.setContent(content, { emitUpdate: false });
-    original.current = parsed;
-    setBaseRevision(revision);
-  }, [baseRevision, body, editor, revision, title]);
-
-  useLayoutEffect(() => {
-    editor?.setEditable(!locked, false);
-  }, [editor, locked]);
-
-  useLayoutEffect(() => {
-    if (!editor || !insertImageRef) return;
-    insertImageRef.current = (path, alt) => {
-      const image = editor.state.schema.nodes.image?.create({ src: path, alt });
-      const paragraph = editor.state.schema.nodes.paragraph?.create(
-        null,
-        image,
-      );
-      if (!image || !paragraph || editor.isDestroyed) return false;
-      const { state, view } = editor;
-      const { $from } = state.selection;
-      const at = $from.depth >= 1 ? $from.after(1) : $from.end(0);
-      const transaction = state.tr.insert(at, paragraph);
-      transaction.setSelection(
-        TextSelection.near(transaction.doc.resolve(at + 2)),
-      );
-      view.dispatch(transaction.scrollIntoView());
-      editor.commands.focus();
-      return true;
-    };
-    return () => {
-      insertImageRef.current = undefined;
-    };
-  }, [editor, insertImageRef]);
+    const parsed = content.content?.length
+      ? editor.schema.nodeFromJSON(content)
+      : editor.schema.topNodeType.createAndFill();
+    if (!preserveDraft && parsed && !parsed.eq(editor.state.doc)) {
+      for (const cancel of pendingInsertions.current) cancel();
+      const transaction = editor.state.tr
+        .replaceWith(0, editor.state.doc.content.size, parsed.content)
+        .setMeta('preventUpdate', true)
+        .setMeta('addToHistory', false);
+      editor.view.dispatch(transaction);
+      hasBodyCaret.current = editor.isFocused;
+    }
+    original.current = parsed ?? undefined;
+    source.current = { body, heading };
+    baseRevision.current = revision;
+  }, [body, editor, preserveDraft, revision, title]);
 
   useLayoutEffect(() => {
     if (!editor) return;
-    validator.current = () => {
-      const markdown = editor.getMarkdown();
-      const parsed = editor.markdown?.parse(markdown);
-      if (protectsSource(markdown)) return false;
-      if (!parsed) return false;
-      // An empty editor is represented by a single empty paragraph in ProseMirror.
-      const reloaded = parsed.content?.length
-        ? editor.schema.nodeFromJSON(parsed)
-        : editor.schema.topNodeType.createAndFill();
-      return Boolean(
-        reloaded &&
-          (reloaded.eq(editor.state.doc) ||
-            editor.markdown?.serialize(reloaded.toJSON()) === markdown),
-      );
-    };
+    const insertions = pendingInsertions.current;
+    editor.setEditable(!locked, false);
+    if (!locked && projectId)
+      onImageInsertionChange(() => {
+        if (editor.isDestroyed || !editor.isEditable) return;
+        const { state } = editor;
+        const { $to } = state.selection;
+        let bookmark =
+          hasBodyCaret.current && $to.parent.inlineContent
+            ? TextSelection.create(state.doc, $to.pos).getBookmark()
+            : undefined;
+        let blockBoundary =
+          hasBodyCaret.current && !bookmark
+            ? $to.depth > 0
+              ? $to.after(1)
+              : $to.pos
+            : undefined;
+        let pending = true;
+        const trackPosition = ({
+          transaction,
+        }: {
+          transaction: Transaction;
+        }) => {
+          bookmark = bookmark?.map(transaction.mapping);
+          if (blockBoundary !== undefined)
+            blockBoundary = transaction.mapping.map(blockBoundary, 1);
+        };
+        const cancel = () => {
+          if (!pending) return;
+          pending = false;
+          editor.off('transaction', trackPosition);
+          insertions.delete(cancel);
+        };
+        editor.on('transaction', trackPosition);
+        insertions.add(cancel);
+        return {
+          cancel,
+          insert(path, alt) {
+            if (
+              !pending ||
+              editor.isDestroyed ||
+              !editor.isEditable ||
+              editor.view.composing
+            )
+              return false;
+            cancel();
+            if (!/^assets\/[a-z0-9_-]+\.png$/i.test(path)) return false;
+            const { state, view } = editor;
+            const image = state.schema.nodes.image?.create({ src: path, alt });
+            const paragraph = image
+              ? state.schema.nodes.paragraph?.create(null, image)
+              : undefined;
+            if (!image || !paragraph) return false;
+            const target = bookmark?.resolve(state.doc).$to;
+            const boundary =
+              blockBoundary === undefined
+                ? undefined
+                : state.doc.resolve(blockBoundary);
+            const transaction = state.tr;
+            // Keep the screenshot separate from code and GFM table cells.
+            const inCodeOrTable = target
+              ? Array.from({ length: target.depth }, (_, i) =>
+                  target.node(i + 1),
+                ).some(
+                  (node) => node.type.spec.code || node.type.name === 'table',
+                )
+              : false;
+            if (
+              !inCodeOrTable &&
+              target?.parent.canReplaceWith(
+                target.index(),
+                target.index(),
+                image.type,
+              )
+            ) {
+              transaction.insert(target.pos, image);
+            } else {
+              const anchor = target ?? boundary;
+              const position = anchor
+                ? anchor.depth > 0
+                  ? anchor.after(1)
+                  : anchor.pos
+                : state.doc.content.size;
+              transaction.insert(position, paragraph);
+            }
+            if (!transaction.docChanged) return false;
+            view.dispatch(closeHistory(transaction));
+            return true;
+          },
+        };
+      });
     return () => {
-      validator.current = undefined;
+      for (const cancel of insertions) cancel();
+      onImageInsertionChange();
     };
-  }, [editor, validator]);
+  }, [editor, locked, onImageInsertionChange, projectId]);
 
   return (
     <div className="doc-body">

@@ -40,6 +40,7 @@ export interface Doc {
     filename: string;
     prototypeRevision: string;
     afterHeading?: string;
+    placement?: string;
   }[];
 }
 export interface Message {

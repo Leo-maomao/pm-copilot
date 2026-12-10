@@ -28,9 +28,10 @@ import { type ChatInput, ChatPane } from './chat-pane';
 import { Divider, IconButton } from './controls';
 import { type DialogMode, WorkspaceDialog } from './dialogs';
 import {
-  type DocumentEditorView,
   DocumentPane,
+  type DocumentPaneHandle,
   type Jump,
+  useDocumentEdits,
 } from './document-pane';
 import { type PreviewSnapshot, PrototypePane } from './prototype';
 import { Sidebar } from './sidebar';
@@ -92,9 +93,7 @@ export function App() {
   const [dialog, setDialog] = useState<
     Exclude<DialogMode, ManagementDialog['mode']> | ManagementDialog | null
   >(null);
-  const [editorViews, setEditorViews] = useState<
-    Record<string, DocumentEditorView>
-  >({});
+  const [imageInsertionAvailable, setImageInsertionAvailable] = useState(false);
   const [newDocumentKey, setNewDocumentKey] = useState<string>();
   const [composerFocus, setComposerFocus] = useState(0);
   const [chatOpen, setChatOpen] = useState(false);
@@ -109,13 +108,23 @@ export function App() {
   const creatingConversation = useRef(new Set<string>());
   const creatingDocument = useRef(new Set<string>());
   const filesToggle = useRef<HTMLButtonElement>(null);
-  const insertDocumentImage = useRef<
-    ((path: string, alt: string) => boolean) | undefined
-  >(undefined);
+  const documentPane = useRef<DocumentPaneHandle>(null);
   const layoutControls = useRef<
     Partial<Record<Panel, HTMLButtonElement | null>>
   >({});
   const [positions] = useState(loadReadPositions);
+  const edits = useDocumentEdits(async (projectId, documentId, draft) => {
+    const result = await mutate(
+      apiDocument(projectId, documentId),
+      draft,
+      'PUT',
+    );
+    const saved = result.projects
+      .find((project) => project.id === projectId)
+      ?.documents.find((document) => document.id === documentId);
+    if (!saved) throw new Error('未找到已保存的文档');
+    return saved;
+  });
   const management = typeof dialog === 'object' ? dialog : null;
   const dialogMode =
     management?.mode ?? (typeof dialog === 'string' ? dialog : null);
@@ -134,7 +143,7 @@ export function App() {
   const docId = doc?.id;
   const docCategory = doc?.category;
   const activeEditorView =
-    projectId && docId ? editorViews[`${projectId}/${docId}`] : undefined;
+    projectId && docId ? edits.views[`${projectId}/${docId}`] : undefined;
   const publicationSaveStatus: 'saved' | 'pending' | 'saving' | 'error' =
     activeEditorView?.operation === 'save'
       ? 'saving'
@@ -146,7 +155,7 @@ export function App() {
   const documentTitles = Object.fromEntries(
     (project?.documents ?? []).flatMap((document) => {
       const title =
-        editorViews[`${projectId}/${document.id}`]?.draft?.title.trim();
+        edits.views[`${projectId}/${document.id}`]?.draft?.title.trim();
       return title ? [[document.id, title]] : [];
     }),
   );
@@ -375,22 +384,9 @@ export function App() {
     if (!project || !projectId) throw new Error('未找到项目');
     const target = project.documents.find((item) => item.id === id);
     if (!target) throw new Error('未找到文档');
-    if (editorViews[`${projectId}/${id}`]?.draft)
-      throw new Error('文档正在保存，请稍后再重命名');
     const trimmed = title.trim();
     if (!trimmed) throw new Error('请输入文档名称');
-    await mutate(
-      apiDocument(projectId, id),
-      {
-        title: trimmed,
-        body: target.body,
-        revision: target.revision,
-        category: target.category,
-        status: target.status,
-        priority: target.priority,
-      },
-      'PUT',
-    );
+    await edits.updateMetadata(projectId, target, { title: trimmed });
   }
 
   async function moveDocument(id: string, category: Doc['category']) {
@@ -398,62 +394,55 @@ export function App() {
     const target = project.documents.find((item) => item.id === id);
     if (!target) throw new Error('未找到文档');
     if (target.category === category) return;
-    if (editorViews[`${projectId}/${id}`]?.draft)
-      throw new Error('文档正在保存，请稍后再移动');
-    await mutate(
-      apiDocument(projectId, id),
-      {
-        title: target.title,
-        body: target.body,
-        revision: target.revision,
-        category,
-        status: target.status,
-        priority: target.priority,
-      },
-      'PUT',
-    );
+    await edits.updateMetadata(projectId, target, { category });
     changeView({
       folderVisibility: { ...view.folderVisibility, [category]: true },
     });
     setNotice(`已移动到「${category}」`);
   }
 
-  async function capturePreview(snapshot: PreviewSnapshot) {
+  async function capturePreview(snapshotPromise: Promise<PreviewSnapshot>) {
     if (!projectId || !doc) throw new Error('请先打开要插入配图的文档');
-    if (!insertDocumentImage.current)
+    const insertion = documentPane.current?.prepareImageInsertion();
+    if (!insertion)
       throw new Error('当前文档无法插入图片，请先打开可编辑的正文');
-    const result = await request<{ path: string }>(
-      `${apiProject(projectId)}/captures`,
-      {
-        method: 'POST',
-        body: {
-          surfaceId: snapshot.surfaceId,
-          pageId: snapshot.pageId,
-          state: snapshot.state,
-          transient: {
-            width: snapshot.width,
-            height: snapshot.height,
-            scrollY: snapshot.scrollY,
-            fields: snapshot.fields,
-            clicked: snapshot.clicked,
-            result: snapshot.result,
+    try {
+      const snapshot = await snapshotPromise;
+      const result = await request<{ path: string }>(
+        `${apiProject(projectId)}/captures`,
+        {
+          method: 'POST',
+          body: {
+            surfaceId: snapshot.surfaceId,
+            prototypeRevision: snapshot.prototypeRevision,
+            pageId: snapshot.pageId,
+            state: snapshot.state,
+            transient: {
+              width: snapshot.width,
+              height: snapshot.height,
+              scrollX: snapshot.scrollX,
+              scrollY: snapshot.scrollY,
+              tableX: snapshot.tableX,
+              navX: snapshot.navX,
+              fields: snapshot.fields,
+              clicked: snapshot.clicked,
+              lastClicked: snapshot.lastClicked,
+              clip: snapshot.clip,
+            },
           },
         },
-      },
-    );
-    if (
-      !insertDocumentImage.current(result.path, `${snapshot.title} · 原型截图`)
-    )
-      throw new Error('截图已生成，但当前光标无法插入正文');
-    setNotice('当前原型画面已插入文档，可继续编辑或撤销');
+      );
+      if (!insertion.insert(result.path, `${snapshot.title} · 原型截图`))
+        throw new Error('截图已生成，但当前光标无法插入正文');
+      setNotice('当前原型画面已插入文档，可继续编辑或撤销');
+    } catch (error) {
+      insertion.cancel();
+      throw error;
+    }
   }
 
   function clearDocumentViews(matches: (key: string) => boolean) {
-    setEditorViews((previous) =>
-      Object.fromEntries(
-        Object.entries(previous).filter(([key]) => !matches(key)),
-      ),
-    );
+    edits.clear(matches);
     for (const key of positions.keys()) if (matches(key)) positions.delete(key);
     saveReadPositions(positions);
   }
@@ -713,37 +702,6 @@ export function App() {
   const centerPresent = centerVisible || (!mobile && !focus);
   return (
     <div className="app app--anime" style={columnStyle}>
-      <header
-        className="app-header"
-        data-rail={Boolean(workspace) && visible('files')}
-      >
-        <div className="app-identity">
-          <span className="brand-copy">
-            <span className="brand-text">PM Copilot</span>
-          </span>
-          <div className="brand-actions">
-            <IconButton label="连接设置" onClick={() => setDialog('settings')}>
-              <Settings2 size={15} />
-            </IconButton>
-            {visible('files') && (
-              <IconButton
-                ref={filesToggle}
-                label="收起项目栏"
-                onClick={() => collapse('files', true)}
-                disabled={!canCollapsePanel(layout, 'files')}
-              >
-                <PanelLeftClose size={15} />
-              </IconButton>
-            )}
-          </div>
-        </div>
-        <div className="header-stage">
-          <span className="header-state">
-            <i aria-hidden="true" />
-            本地工作区
-          </span>
-        </div>
-      </header>
       {mobile && (
         <nav className="mobile-tabs" aria-label="工作区面板">
           {panels.map((panel) => {
@@ -786,59 +744,99 @@ export function App() {
           data-prototype={visible('prototype')}
         >
           {!mobile && !focus && layout.hidden.files && (
-            <button
-              className="collapsed-panel collapsed-panel--vertical"
-              type="button"
-              aria-controls="panel-files"
-              aria-label="展开项目"
-              title="展开项目"
-              ref={(node) => {
-                layoutControls.current.files = node;
-              }}
-              onClick={() => expand('files')}
-            >
-              <PanelLeftOpen size={18} aria-hidden="true" />
-            </button>
+            <div className="collapsed-left">
+              <IconButton
+                className="collapsed-left-settings"
+                label="连接设置"
+                onClick={() => setDialog('settings')}
+              >
+                <Settings2 size={15} />
+              </IconButton>
+              <button
+                className="collapsed-panel collapsed-panel--vertical"
+                type="button"
+                aria-controls="panel-files"
+                aria-label="展开项目"
+                title="展开项目"
+                ref={(node) => {
+                  layoutControls.current.files = node;
+                }}
+                onClick={() => expand('files')}
+              >
+                <PanelLeftOpen size={18} aria-hidden="true" />
+              </button>
+            </div>
           )}
-          <Sidebar
-            projects={workspace.projects}
-            project={project}
-            view={view}
-            documentId={doc?.id}
-            documents={project?.documents ?? []}
-            documentTitles={documentTitles}
-            conversationId={chat?.id}
-            onProject={openProject}
-            onEditProject={(id) => manageProject(id, 'edit-project')}
-            onDeleteProject={(id) => manageProject(id, 'delete-project')}
-            onDocument={(id) => openDocument(id)}
-            onDeleteDocument={confirmDocumentDeletion}
-            onRenameDocument={renameDocument}
-            onMoveDocument={moveDocument}
-            onConversation={(id) => {
-              changeView({ conversationId: id });
-              showPanel('document');
-              setChatOpen(true);
-            }}
-            onDeleteConversation={confirmConversationDeletion}
-            onFolder={(category, open) =>
-              changeView({
-                folderVisibility: {
-                  ...view.folderVisibility,
-                  [category]: open,
-                },
-              })
-            }
-            onNewProject={() => setDialog('project')}
-            onNewDocument={() => void createDocument()}
-            onNewConversation={() => createConversation()}
-            onRenameConversation={async (id, title) => {
-              if (!projectId) throw new Error('未找到项目');
-              await mutate(apiConversation(projectId, id), { title }, 'PUT');
-            }}
-            onImport={() => setDialog('import')}
-            onError={setNotice}
-          />
+          {visible('files') && (
+            <div className="left-column">
+              <header className="app-header" data-rail="true">
+                <div className="app-identity">
+                  <span className="brand-copy">
+                    <span className="brand-text">PM Copilot</span>
+                  </span>
+                  <div className="brand-actions">
+                    <IconButton
+                      label="连接设置"
+                      onClick={() => setDialog('settings')}
+                    >
+                      <Settings2 size={15} />
+                    </IconButton>
+                    <IconButton
+                      ref={filesToggle}
+                      label="收起项目栏"
+                      onClick={() => collapse('files', true)}
+                      disabled={!canCollapsePanel(layout, 'files')}
+                    >
+                      <PanelLeftClose size={15} />
+                    </IconButton>
+                  </div>
+                </div>
+              </header>
+              <Sidebar
+                projects={workspace.projects}
+                project={project}
+                view={view}
+                documentId={doc?.id}
+                documents={project?.documents ?? []}
+                documentTitles={documentTitles}
+                conversationId={chat?.id}
+                onProject={openProject}
+                onEditProject={(id) => manageProject(id, 'edit-project')}
+                onDeleteProject={(id) => manageProject(id, 'delete-project')}
+                onDocument={(id) => openDocument(id)}
+                onDeleteDocument={confirmDocumentDeletion}
+                onRenameDocument={renameDocument}
+                onMoveDocument={moveDocument}
+                onConversation={(id) => {
+                  changeView({ conversationId: id });
+                  showPanel('document');
+                  setChatOpen(true);
+                }}
+                onDeleteConversation={confirmConversationDeletion}
+                onFolder={(category, open) =>
+                  changeView({
+                    folderVisibility: {
+                      ...view.folderVisibility,
+                      [category]: open,
+                    },
+                  })
+                }
+                onNewProject={() => setDialog('project')}
+                onNewDocument={() => void createDocument()}
+                onNewConversation={() => createConversation()}
+                onRenameConversation={async (id, title) => {
+                  if (!projectId) throw new Error('未找到项目');
+                  await mutate(
+                    apiConversation(projectId, id),
+                    { title },
+                    'PUT',
+                  );
+                }}
+                onImport={() => setDialog('import')}
+                onError={setNotice}
+              />
+            </div>
+          )}
           {visible('files') &&
             !mobile &&
             (centerVisible || visible('prototype')) && (
@@ -868,6 +866,7 @@ export function App() {
               </button>
             )}
             <DocumentPane
+              ref={documentPane}
               doc={doc}
               projectId={projectId}
               enabled={Boolean(projectId)}
@@ -876,9 +875,8 @@ export function App() {
               jump={jump}
               newDocumentKey={newDocumentKey}
               onNewDocumentOpened={() => setNewDocumentKey(undefined)}
-              editorViews={editorViews}
-              setEditorViews={setEditorViews}
-              insertImageRef={insertDocumentImage}
+              edits={edits}
+              onImageAvailabilityChange={setImageInsertionAvailable}
               readPositions={positions}
               onReadPosition={() => saveReadPositions(positions)}
               onCollapse={
@@ -906,28 +904,6 @@ export function App() {
                     }
                   : undefined
               }
-              onSave={async (payload) => {
-                if (projectId && doc) {
-                  const result = await mutate(
-                    apiDocument(projectId, doc.id),
-                    payload,
-                    'PUT',
-                  );
-                  const saved = result.projects
-                    .find((p) => p.id === projectId)
-                    ?.documents.find((d) => d.id === doc.id);
-                  if (!saved) throw new Error('未找到已保存的文档');
-                  if (saved.category !== doc.category)
-                    changeView({
-                      folderVisibility: {
-                        ...view.folderVisibility,
-                        [saved.category]: true,
-                      },
-                    });
-                  return saved;
-                }
-                throw new Error('当前没有可保存的文档');
-              }}
             />
             <ChatPane
               chat={chat}
@@ -994,6 +970,13 @@ export function App() {
             onFocus={() => setFocus(focus === 'prototype' ? null : 'prototype')}
             onReference={(prototypeRef) => reference({ prototypeRef })}
             onCapture={capturePreview}
+            captureDisabledReason={
+              !doc
+                ? '请先打开要插入配图的文档'
+                : !imageInsertionAvailable
+                  ? '当前文档正文不可插入图片'
+                  : undefined
+            }
           />
           {!mobile && !focus && layout.hidden.prototype && (
             <button

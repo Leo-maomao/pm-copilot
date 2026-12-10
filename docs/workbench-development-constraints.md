@@ -2,7 +2,7 @@
 
 本规范约束 AI 对仓库中 AI 产品工作台的开发和维护。每次修改工作台前先阅读本规范、[架构说明](./architecture.md#ai-产品工作台)、[已确认产品决策](./workbench-product.md)以及本次变更涉及的 ADR；遵循仓库根目录 `AGENTS.md` 的通用要求。本文不约束工作台生成的需求、原型或其他业务内容。
 
-UI 方向的调研、设计拆解和视觉验收遵循[工作台 UI 实现与复核流程](./workbench-visual-workflow.md)。正式视觉由 [ADR 0040](./decisions/0040-workbench-anime-wallpaper-theme.md) 确认，组件仍使用现有共享基础控件。
+UI 方向的调研、设计拆解和视觉验收遵循[工作台 UI 实现与复核流程](./workbench-visual-workflow.md)。Token、区域几何、接缝、控件状态和公共验收清单以[工作台界面设计规范](./workbench-design-system.md)为准。正式视觉由 [ADR 0040](./decisions/0040-workbench-anime-wallpaper-theme.md) 确认，组件仍使用现有共享基础控件。
 
 ## 开发前
 
@@ -34,7 +34,7 @@ UI 方向的调研、设计拆解和视觉验收遵循[工作台 UI 实现与复
 ## UI 与交互
 
 - 工作台自身仅面向桌面 Web，按稳定版 Chrome、Edge 验证。交互式浏览器检查使用 Ego Browser，复用当前任务的 Ego 空间；不得启动或占用用户日常 Chrome。完整浏览器使用方式遵循 `ego-browser` skill。
-- UI 改动遵循[工作台 UI 实现与复核流程](./workbench-visual-workflow.md)：先盘点真实场景、既有组件与参考证据，再确定布局和视觉约定，之后编码、测量和截图复核。不能用“简洁”“高级”“统一”等形容词代替验收依据。
+- UI 改动遵循[工作台 UI 实现与复核流程](./workbench-visual-workflow.md)和[界面设计规范](./workbench-design-system.md)：先盘点真实场景、既有组件与参考证据，再确定布局和视觉约定，之后编码、测量和截图复核。不能用“简洁”“高级”“统一”等形容词代替验收依据。
 - 风格 Demo 使用工作台真实的区域结构、现有交互与经过核实的业务内容；模拟数据需与正式数据边界一致并明确说明。不得使用“测试文案”“虚构调研资料”等面向开发者的占位文本充当体验文案。
 - 组件复用和布局验收以工作台 UI 流程中的组件映射、几何与内容检查为准；不因某个风格参考或组件库提供了相似控件就复制一套实现。
 

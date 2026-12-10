@@ -1,12 +1,16 @@
 import type { Editor } from '@tiptap/react';
-import { useRef, useState } from 'react';
+import { type RefObject, useRef, useState } from 'react';
 
 const maximumSize = 8;
 
 export function TableSizePicker({
+  id,
+  firstCell,
   editor,
   onClose,
 }: {
+  id: string;
+  firstCell: RefObject<HTMLButtonElement | null>;
   editor: Editor;
   onClose: () => void;
 }) {
@@ -25,16 +29,7 @@ export function TableSizePicker({
   }
 
   return (
-    <fieldset
-      className="table-size-picker"
-      aria-label="选择表格大小"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          onClose();
-        }
-      }}
-    >
+    <fieldset className="table-size-picker" id={id} aria-label="选择表格大小">
       <p aria-live="polite">
         {size.columns} 列 × {size.rows} 行
       </p>
@@ -55,6 +50,7 @@ export function TableSizePicker({
                 }
                 className={selected ? 'is-selected' : ''}
                 ref={(element) => {
+                  if (rows === 2 && columns === 2) firstCell.current = element;
                   if (element) cells.current.set(`${rows}-${columns}`, element);
                   else cells.current.delete(`${rows}-${columns}`);
                 }}
