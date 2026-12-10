@@ -1,0 +1,42 @@
+export { Bitable, bitableNumber, bitableText } from './bitable.js';
+export { bootstrapWorkspace } from './bootstrap.js';
+export {
+  defaultConfigPath,
+  loadConfig,
+  redactedConfig,
+  saveConfig,
+} from './config.js';
+export {
+  appendMarkdown,
+  applyDocumentEdits,
+  documentView,
+  insertImageAfter,
+  insertMarkdownAfter,
+  loadDocumentView,
+} from './docx.js';
+export {
+  createDocument,
+  createFolder,
+  documentUrl,
+  fileUrl,
+  shareTenantReadOnly,
+  uploadDocxImage,
+  uploadFile,
+} from './drive.js';
+export {
+  bindingUrl,
+  Feishu,
+  type Fields,
+  feishuConfigured,
+  importFeishu,
+  objectId,
+  publishFeishu,
+  type RemoteDocument,
+  readDocument,
+  readFeishuComments,
+  readPublishedFeishu,
+  trustedLink,
+  updateIndex,
+} from './legacy/feishu.js';
+export * from './types.js';
+export { FeishuWorkbench } from './workspace.js';

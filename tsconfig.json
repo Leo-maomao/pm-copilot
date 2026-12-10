@@ -14,6 +14,9 @@
       "path": "./packages/workbench-domain"
     },
     {
+      "path": "./packages/feishu-workbench"
+    },
+    {
       "path": "./packages/ui"
     },
     {

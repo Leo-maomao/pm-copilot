@@ -79,6 +79,56 @@ export interface Prototype {
   revision: string;
   surfaces: Surface[];
 }
+export interface FeishuDocumentBinding {
+  documentId: string;
+  url: string;
+  revision: number;
+  shareStatus: 'private' | 'tenant_readable';
+  syncStatus: 'synced' | 'conflict' | 'error';
+  lastSyncedAt: string;
+}
+export interface PrototypeVersion {
+  versionId: string;
+  projectId: string;
+  fileToken: string;
+  fileUrl?: string;
+  label: string;
+  createdAt: string;
+  basedOnVersionId?: string;
+}
+export interface IllustrationBinding {
+  illustrationId: string;
+  documentId: string;
+  blockId: string;
+  fileToken: string;
+  prototypeVersion: string;
+  status: 'inserted' | 'failed' | 'orphaned';
+  createdAt: string;
+}
+export interface SyncRun {
+  syncRunId: string;
+  projectId?: string;
+  operation: string;
+  result: 'success' | 'failed';
+  documentId?: string;
+  prototypeVersion?: string;
+  error?: string;
+  createdAt: string;
+}
+export interface FeishuOverview {
+  projects: number;
+  documents: number;
+  sharedDocuments: number;
+  prototypeVersions: number;
+  syncErrors: number;
+  recent: {
+    projectId: string;
+    projectName: string;
+    operation: string;
+    result: 'success' | 'failed';
+    at: string;
+  }[];
+}
 export interface Project {
   id: string;
   name: string;

@@ -1,0 +1,122 @@
+import type { Feishu } from './legacy/feishu.js';
+import type { FeishuRecord, TableKey } from './types.js';
+
+function object(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function array(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+export function bitableText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number') return String(value);
+  if (Array.isArray(value))
+    return value
+      .map((item) => bitableText(object(item).text ?? item))
+      .filter(Boolean)
+      .join('');
+  const record = object(value);
+  if (typeof record.text === 'string') return record.text;
+  if (typeof record.link === 'string') return record.link;
+  if (typeof record.name === 'string') return record.name;
+  return '';
+}
+
+export function bitableNumber(value: unknown): number {
+  const text = bitableText(value);
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function record(value: unknown): FeishuRecord {
+  const item = object(value);
+  const recordId = typeof item.record_id === 'string' ? item.record_id : '';
+  if (!recordId) throw new Error('飞书多维表格返回了没有 record_id 的记录');
+  return { recordId, fields: object(item.fields) };
+}
+
+export class Bitable {
+  constructor(
+    private readonly client: Feishu,
+    private readonly appToken: string,
+  ) {}
+
+  private path(tableId: string) {
+    return `bitable/v1/apps/${this.appToken}/tables/${tableId}/records`;
+  }
+
+  async list(tableId: string): Promise<FeishuRecord[]> {
+    const output: FeishuRecord[] = [];
+    const seen = new Set<string>();
+    let pageToken = '';
+    for (let page = 0; page < 100; page++) {
+      const data = await this.client.json(this.path(tableId), {
+        page_size: 500,
+        ...(pageToken ? { page_token: pageToken } : {}),
+      });
+      output.push(...array(data.items).map(record));
+      if (data.has_more !== true) return output;
+      const next = typeof data.page_token === 'string' ? data.page_token : '';
+      if (!next || seen.has(next))
+        throw new Error('飞书多维表格分页未完整返回');
+      seen.add(next);
+      pageToken = next;
+    }
+    throw new Error('飞书多维表格记录过多，未读取不完整数据');
+  }
+
+  async create(
+    tableId: string,
+    fields: Record<string, unknown>,
+  ): Promise<FeishuRecord> {
+    const data = await this.client.json(this.path(tableId), {}, 'POST', {
+      fields,
+    });
+    return record(data.record);
+  }
+
+  async update(
+    tableId: string,
+    recordId: string,
+    fields: Record<string, unknown>,
+  ): Promise<FeishuRecord> {
+    const data = await this.client.json(
+      `${this.path(tableId)}/${recordId}`,
+      {},
+      'PUT',
+      { fields },
+    );
+    return record(data.record);
+  }
+
+  async remove(tableId: string, recordId: string): Promise<void> {
+    await this.client.json(`${this.path(tableId)}/${recordId}`, {}, 'DELETE');
+  }
+
+  async createTable(name: string, fields: string[]): Promise<string> {
+    const data = await this.client.json(
+      `bitable/v1/apps/${this.appToken}/tables`,
+      {},
+      'POST',
+      {
+        name,
+        default_view_name: '全部',
+        fields: fields.map((field_name) => ({ field_name, type: 1 })),
+      },
+    );
+    const id = typeof data.table_id === 'string' ? data.table_id : '';
+    if (!id) throw new Error(`创建多维表格数据表失败：${name}`);
+    return id;
+  }
+}
+
+export function tableConfigFor(
+  tables: Record<TableKey, string>,
+  key: TableKey,
+): string {
+  return tables[key];
+}

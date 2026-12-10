@@ -1,0 +1,486 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import test from 'node:test';
+import {
+  applyDocumentEdits,
+  Bitable,
+  bitableNumber,
+  bitableText,
+  documentView,
+  FeishuWorkbench,
+  loadConfig,
+  saveConfig,
+  shareTenantReadOnly,
+} from '../dist/index.js';
+
+const repoRoot = resolve(new URL('../../..', import.meta.url).pathname);
+
+test('config round-trips and redacts the user token', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'feishu-workbench-config-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, 'config.json');
+  const config = {
+    userAccessToken: 'secret-token',
+    baseAppToken: 'bascn-demo',
+    rootFolderToken: 'fld-demo',
+    tables: {
+      projects: 'tbl-projects',
+      documents: 'tbl-documents',
+      docChunks: 'tbl-chunks',
+      prototypeVersions: 'tbl-prototypes',
+      illustrations: 'tbl-illustrations',
+      syncRuns: 'tbl-syncs',
+    },
+  };
+  await saveConfig(config, path);
+  const loaded = await loadConfig(path);
+  assert.deepEqual(loaded, config);
+  assert.equal(loaded.userAccessToken, 'secret-token');
+});
+
+test('bitable values normalize text and numbers', () => {
+  assert.equal(bitableText([{ text: '云' }, { text: '栈' }]), '云栈');
+  assert.equal(bitableText({ text: '项目' }), '项目');
+  assert.equal(bitableNumber('12'), 12);
+  assert.equal(bitableNumber('not-a-number'), 0);
+});
+
+test('document view keeps stable block ids and heading paths', () => {
+  const view = documentView({
+    title: '退款',
+    revision: 4,
+    rootId: 'doc1',
+    topLevel: ['h1', 'p1'],
+    hash: 'hash',
+    blocks: [
+      {
+        block_id: 'doc1',
+        block_type: 1,
+        children: ['h1', 'p1'],
+      },
+      {
+        block_id: 'h1',
+        parent_id: 'doc1',
+        block_type: 3,
+        children: ['p1'],
+        heading1: { elements: [{ text_run: { content: '退款规则' } }] },
+      },
+      {
+        block_id: 'p1',
+        parent_id: 'h1',
+        block_type: 2,
+        children: [],
+        text: { elements: [{ text_run: { content: '签收后 7 天' } }] },
+      },
+    ],
+  });
+  assert.equal(view.revision, 4);
+  assert.equal(
+    view.blocks.find((block) => block.blockId === 'p1')?.headingPath,
+    '退款规则',
+  );
+  assert.equal(
+    view.blocks.find((block) => block.blockId === 'p1')?.indexInParent,
+    0,
+  );
+});
+
+class FakeFeishu {
+  constructor() {
+    this.revision = 2;
+    this.blocks = [
+      {
+        block_id: 'doc1',
+        block_type: 1,
+        children: ['p1'],
+      },
+      {
+        block_id: 'p1',
+        parent_id: 'doc1',
+        block_type: 2,
+        children: [],
+        text: { elements: [{ text_run: { content: '旧正文' } }] },
+      },
+    ];
+    this.next = 2;
+  }
+
+  async pages() {
+    return structuredClone(this.blocks);
+  }
+
+  async json(resource, _query = {}, method = 'GET', body) {
+    if (resource === 'docx/v1/documents/doc1')
+      return {
+        document: {
+          document_id: 'doc1',
+          title: '退款',
+          revision_id: this.revision,
+        },
+      };
+    if (resource === 'docx/v1/documents/blocks/convert') {
+      const content = body?.content ?? '';
+      return {
+        first_level_block_ids: ['tmp1'],
+        blocks: [
+          {
+            block_id: 'tmp1',
+            parent_id: 'doc1',
+            revision_id: 99,
+            block_type: 2,
+            children: [],
+            text: {
+              elements: [{ text_run: { content } }],
+            },
+          },
+        ],
+        block_id_to_image_urls: [],
+      };
+    }
+    if (resource.endsWith('/descendant')) {
+      const real = `p${this.next++}`;
+      const parent = resource.split('/blocks/')[1].split('/')[0];
+      const index = Number(body.index);
+      const siblings =
+        parent === 'doc1'
+          ? this.blocks.find((block) => block.block_id === 'doc1').children
+          : this.blocks.find((block) => block.block_id === parent).children;
+      siblings.splice(index, 0, real);
+      for (const raw of body.descendants) {
+        this.blocks.push({
+          ...structuredClone(raw),
+          block_id: real,
+          parent_id: parent,
+          children: [],
+        });
+      }
+      this.revision += 1;
+      return {
+        document_revision_id: this.revision,
+        block_id_relations: [{ temporary_block_id: 'tmp1', block_id: real }],
+      };
+    }
+    if (resource.includes('/children/batch_delete')) {
+      const parent = resource.split('/blocks/')[1].split('/')[0];
+      const index = Number(body.start_index);
+      const parentBlock = this.blocks.find(
+        (block) => block.block_id === parent,
+      );
+      const removed = parentBlock.children.splice(index, 1)[0];
+      this.blocks = this.blocks.filter((block) => block.block_id !== removed);
+      this.revision += 1;
+      return { document_revision_id: this.revision };
+    }
+    throw new Error(`unexpected fake request ${method} ${resource}`);
+  }
+}
+
+test('document edits replace one block without whole-document overwrite', async () => {
+  const client = new FakeFeishu();
+  const view = await applyDocumentEdits(client, 'doc1', 2, [
+    {
+      operation: 'replace_text',
+      blockId: 'p1',
+      content: '签收后 15 天',
+    },
+  ]);
+  assert.equal(view.revision, 4);
+  assert.equal(
+    view.blocks.filter((block) => block.blockId !== 'doc1').length,
+    1,
+  );
+  assert.equal(
+    view.blocks.find((block) => block.blockId !== 'doc1').text,
+    '签收后 15 天',
+  );
+});
+
+test('document edits stop on a stale revision before any write', async () => {
+  const client = new FakeFeishu();
+  await assert.rejects(
+    () =>
+      applyDocumentEdits(client, 'doc1', 1, [
+        { operation: 'delete', blockId: 'p1' },
+      ]),
+    /正文已有更新/,
+  );
+});
+
+test('bitable creates, lists, updates and deletes records', async () => {
+  let records = [];
+  const client = {
+    async json(resource, _query, method = 'GET', body) {
+      if (method === 'GET')
+        return {
+          items: records.map((item) => ({
+            record_id: item.record_id,
+            fields: item.fields,
+          })),
+          has_more: false,
+        };
+      if (method === 'POST') {
+        const item = {
+          record_id: `rec-${records.length + 1}`,
+          fields: body.fields,
+        };
+        records.push(item);
+        return { record: item };
+      }
+      if (method === 'PUT') {
+        const recordId = resource.split('/').at(-1);
+        records = records.map((item) =>
+          item.record_id === recordId
+            ? { ...item, fields: { ...item.fields, ...body.fields } }
+            : item,
+        );
+        return {
+          record: records.find((item) => item.record_id === recordId),
+        };
+      }
+      if (method === 'DELETE') {
+        const recordId = resource.split('/').at(-1);
+        records = records.filter((item) => item.record_id !== recordId);
+        return {};
+      }
+      throw new Error('unexpected method');
+    },
+  };
+  const table = new Bitable(client, 'bascn-demo');
+  const created = await table.create('tbl-demo', { name: '项目' });
+  assert.equal(created.recordId, 'rec-1');
+  assert.equal((await table.list('tbl-demo')).length, 1);
+  await table.update('tbl-demo', created.recordId, { name: '项目二' });
+  assert.equal((await table.list('tbl-demo'))[0].fields.name, '项目二');
+  await table.remove('tbl-demo', created.recordId);
+  assert.equal((await table.list('tbl-demo')).length, 0);
+});
+
+test('document sharing verifies tenant read-only permission', async () => {
+  const calls = [];
+  const client = {
+    async json(resource, query, method = 'GET', body) {
+      calls.push({ resource, query, method, body });
+      if (method === 'PATCH') return {};
+      return {
+        permission_public: {
+          external_access_entity: 'closed',
+          link_share_entity: 'tenant_readable',
+        },
+      };
+    },
+  };
+  await shareTenantReadOnly(client, 'doc1');
+  assert.equal(calls[0].resource, 'drive/v2/permissions/doc1/public');
+  assert.deepEqual(calls[0].body, {
+    external_access_entity: 'closed',
+    link_share_entity: 'tenant_readable',
+  });
+});
+
+test('workspace overview reads counts and recent sync records from Bitable', async () => {
+  const config = {
+    userAccessToken: 'token',
+    baseAppToken: 'base',
+    tables: {
+      projects: 'projects',
+      documents: 'documents',
+      docChunks: 'chunks',
+      prototypeVersions: 'prototypes',
+      illustrations: 'illustrations',
+      syncRuns: 'syncs',
+    },
+  };
+  const rows = {
+    projects: [{ projectId: 'p1', name: '云栈商城' }],
+    documents: [
+      { documentId: 'd1', projectId: 'p1', shareStatus: 'tenant_readable' },
+      { documentId: 'd2', projectId: 'p1', shareStatus: 'private' },
+    ],
+    prototypes: [{ versionId: 'v1', projectId: 'p1' }],
+    syncs: [
+      {
+        syncRunId: 's1',
+        projectId: 'p1',
+        operation: 'update_document',
+        result: 'success',
+        createdAt: '2026-12-10T10:00:00.000Z',
+      },
+      {
+        syncRunId: 's2',
+        projectId: 'p1',
+        operation: 'sync_prototype',
+        result: 'failed',
+        createdAt: '2026-12-10T11:00:00.000Z',
+      },
+    ],
+    chunks: [],
+    illustrations: [],
+  };
+  const client = {
+    async json(resource) {
+      const table = resource.split('/tables/')[1].split('/')[0];
+      return {
+        items: (rows[table] ?? []).map((fields, index) => ({
+          record_id: `r${index}`,
+          fields,
+        })),
+        has_more: false,
+      };
+    },
+  };
+  const workspace = new FeishuWorkbench(config, client);
+  const overview = await workspace.overview();
+  assert.equal(overview.projects, 1);
+  assert.equal(overview.documents, 2);
+  assert.equal(overview.sharedDocuments, 1);
+  assert.equal(overview.prototypeVersions, 1);
+  assert.equal(overview.syncErrors, 1);
+  assert.equal(overview.recent[0].operation, 'sync_prototype');
+});
+
+test('prototype sync uploads one HTML version and records a sync receipt', async () => {
+  const config = {
+    userAccessToken: 'token',
+    baseAppToken: 'base',
+    rootFolderToken: 'folder',
+    tables: {
+      projects: 'projects',
+      documents: 'documents',
+      docChunks: 'chunks',
+      prototypeVersions: 'prototypes',
+      illustrations: 'illustrations',
+      syncRuns: 'syncs',
+    },
+  };
+  const records = {
+    projects: [
+      {
+        record_id: 'project-record',
+        fields: {
+          projectId: 'p1',
+          name: '云栈商城',
+          driveFolderToken: 'folder',
+          currentPrototypeVersion: '',
+        },
+      },
+    ],
+    prototypes: [],
+    syncs: [],
+  };
+  let sequence = 0;
+  const client = {
+    async json(resource, _query, method = 'GET', body) {
+      if (resource === 'drive/v1/files/upload_all')
+        return { file_token: 'file-token' };
+      if (resource === 'drive/v1/metas/batch_query')
+        return {
+          metas: [
+            {
+              doc_token: 'file-token',
+              url: 'https://example.feishu.cn/file/file-token',
+            },
+          ],
+        };
+      const table = resource.split('/tables/')[1]?.split('/')[0];
+      if (table) {
+        if (method === 'GET')
+          return { items: records[table] ?? [], has_more: false };
+        if (method === 'POST') {
+          const item = {
+            record_id: `record-${++sequence}`,
+            fields: body.fields,
+          };
+          records[table] ??= [];
+          records[table].push(item);
+          return { record: item };
+        }
+        if (method === 'PUT') {
+          const recordId = resource.split('/').at(-1);
+          const item = records[table].find(
+            (entry) => entry.record_id === recordId,
+          );
+          Object.assign(item.fields, body.fields);
+          return { record: item };
+        }
+      }
+      throw new Error(`unexpected fake request ${method} ${resource}`);
+    },
+  };
+  const workspace = new FeishuWorkbench(config, client);
+  const result = await workspace.syncPrototype({
+    projectId: 'p1',
+    label: '退款原型',
+    html: '<html><body>退款</body></html>',
+  });
+  assert.equal(result.version.fileToken, 'file-token');
+  assert.equal(result.mode, 'link');
+  assert.equal(records.prototypes.length, 1);
+  assert.equal(records.syncs.length, 1);
+  assert.equal(records.syncs[0].fields.operation, 'sync_prototype');
+  assert.equal(
+    records.projects[0].fields.currentPrototypeVersion,
+    result.version.versionId,
+  );
+});
+
+function mcpRequest(script, lines) {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(process.execPath, [script], {
+      cwd: repoRoot,
+      env: {
+        ...process.env,
+        FEISHU_WORKBENCH_PACKAGE_ROOT: repoRoot,
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk;
+    });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code !== 0) return reject(new Error(stderr || `MCP exited ${code}`));
+      resolvePromise(
+        stdout
+          .trim()
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => JSON.parse(line)),
+      );
+    });
+    for (const line of lines) child.stdin.write(`${JSON.stringify(line)}\n`);
+    child.stdin.end();
+  });
+}
+
+test('feishu-workbench MCP exposes the documented tools', async () => {
+  const script = resolve(
+    repoRoot,
+    'plugins/feishu-workbench/scripts/feishu-workbench-mcp.mjs',
+  );
+  const responses = await mcpRequest(script, [
+    {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {},
+    },
+    {
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/list',
+      params: {},
+    },
+  ]);
+  const tools = responses.find((item) => item.id === 2)?.result?.tools ?? [];
+  assert.equal(tools.length, 11);
+  assert.ok(tools.some((tool) => tool.name === 'feishu_update_document'));
+  assert.ok(tools.some((tool) => tool.name === 'feishu_sync_prototype'));
+});

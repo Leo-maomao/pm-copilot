@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "feishu-workbench": {
+      "command": "node",
+      "args": ["./scripts/feishu-workbench-mcp.mjs"],
+      "cwd": "."
+    }
+  }
+}

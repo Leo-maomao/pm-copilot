@@ -9,6 +9,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
+    "@pm-copilot/feishu-workbench": "workspace:*",
     "@pm-copilot/workbench-domain": "workspace:*",
     "playwright": "1.63.0"
   },

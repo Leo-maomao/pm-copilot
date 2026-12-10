@@ -1,6 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
-  "references": [{ "path": "../../packages/workbench-domain" }],
+  "references": [
+    { "path": "../../packages/workbench-domain" },
+    { "path": "../../packages/feishu-workbench" }
+  ],
   "compilerOptions": {
     "composite": true,
     "module": "NodeNext",

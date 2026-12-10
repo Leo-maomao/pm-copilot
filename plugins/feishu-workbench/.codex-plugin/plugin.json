@@ -1,0 +1,25 @@
+{
+  "name": "feishu-workbench",
+  "version": "0.1.0",
+  "description": "在 Codex 中读写飞书原生工作台：项目、文档、原型和同步回执。",
+  "author": {
+    "name": "PM Copilot"
+  },
+  "license": "MIT",
+  "keywords": ["feishu", "workbench", "product-management"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Feishu Workbench",
+    "shortDescription": "让 Codex 直接维护飞书项目、文档和原型。",
+    "longDescription": "Codex 负责对话和生成，飞书负责原生文档、多维表格总览、云盘原型和分享。插件只同步结果，不把 Codex 对话写进飞书。",
+    "developerName": "PM Copilot",
+    "category": "Productivity",
+    "capabilities": ["Interactive", "Write"],
+    "defaultPrompt": [
+      "读取飞书项目上下文，继续补一版需求和原型。",
+      "把当前结果同步到飞书项目文档和总览。"
+    ],
+    "brandColor": "#3370FF"
+  }
+}

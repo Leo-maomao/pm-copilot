@@ -1,6 +1,7 @@
 # 本地需求管理器
 
 新版独立工作台可执行 `pnpm workbench` 试用，见 [AI 产品工作台](./docs/workbench.md)。以下为旧管理器说明。
+也可以直接在 Codex 对话中维护飞书原生项目、文档和原型，见 [Codex + 飞书原生工作台](./docs/feishu-workbench.md)。
 
 本地优先的产品助理仓库，包含 Codex 插件、需求管理页和私有统一需求库。需求是唯一业务对象。
 

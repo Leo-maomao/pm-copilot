@@ -41,3 +41,7 @@
 `0.2.2` 使用共享结构校验和保真 Markdown 更新。更新现有需求时仅校验实际修改的正文，兼容未编辑的旧格式正文与空区块；创建和补全继续完整校验正文。正文中的围栏示例保留原文，实际图示只能通过 `image_paths` 明确归属。状态、创建日期与更新日期继续遵循原有时间规则。
 
 `PM_COPILOT_VERIFY_PLUGIN_PATH=/absolute/installed/plugin node scripts/verify-plugin-release.mjs` 可额外验证指定的本机安装产物，包括与管理器同时保存的冲突处理。脚本不更新指定插件内容。
+
+## 飞书原生工作台插件
+
+`plugins/feishu-workbench` 是独立的 stdio MCP 插件，用于在 Codex 对话结束后把结果同步到飞书。它不替代 `plugins/pm-copilot` 的需求库工具，也不把 Codex 对话写入飞书。首次配置、工具清单和权限边界见[飞书原生工作台](./feishu-workbench.md)。

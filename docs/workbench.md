@@ -1,6 +1,6 @@
 # AI 产品工作台试用
 
-工作台以桌面浏览器运行，数据优先保存在本机。已确认的产品行为见[产品决策](./workbench-product.md)，AI 开发和验证规范见[工作台开发约束](./workbench-development-constraints.md)，UI 调研与视觉验收方法见[UI 实现与复核流程](./workbench-visual-workflow.md)，技术边界见[架构说明](./architecture.md#ai-产品工作台)。
+工作台以桌面浏览器运行，数据优先保存在本机。已确认的产品行为见[产品决策](./workbench-product.md)，AI 开发和验证规范见[工作台开发约束](./workbench-development-constraints.md)，UI 调研与视觉验收方法见[UI 实现与复核流程](./workbench-visual-workflow.md)，技术边界见[架构说明](./architecture.md#ai-产品工作台)。如果使用 Codex 对话并把结果写入飞书，见[飞书原生工作台](./feishu-workbench.md)。
 
 ## 启动
 
