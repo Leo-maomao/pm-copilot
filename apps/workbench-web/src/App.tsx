@@ -181,7 +181,10 @@ export function App() {
   const left = layout.hidden.files
     ? 0
     : Math.max(minRailWidth, Math.min(layout.left, leftMax));
-  const rightMax = Math.max(296, Math.min(1100, viewport - left - 376));
+  const rightMax = Math.max(
+    296,
+    Math.min(620, viewport - left - 376, Math.round(viewport * 0.4)),
+  );
   const right = layout.hidden.prototype
     ? 0
     : Math.max(296, Math.min(layout.right, rightMax));

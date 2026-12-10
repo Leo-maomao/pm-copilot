@@ -17,7 +17,7 @@
   --focus-ring: #89395f;
   --ui-control-focus: var(--focus-ring);
   --ui-control-border: var(--control-border);
-  --ui-control-background: var(--panel);
+  --ui-control-background: var(--glass-control);
   --ui-control-radius: 10px;
   --control-border: #997b8b;
   --control-radius: 10px;
@@ -25,12 +25,19 @@
   --control-selected-ink: #643454;
   --control-disabled-ink: #746472;
   --control-disabled: #f2e9ed;
-  --action-fill: linear-gradient(135deg, #9d4b73, #78568f);
-  --action-hover: linear-gradient(135deg, #8b3f64, #67467e);
+  --action-fill: #9a4d70;
+  --action-hover: #813957;
   --error: #a63850;
   --radius: 16px;
   --radius-sm: 10px;
   --menu-shadow: 0 18px 52px #41324826, 0 2px 9px #41324814;
+  --glass-canvas: rgb(248 240 243 / 30%);
+  --glass-chrome: rgb(255 250 247 / 72%);
+  --glass-paper: rgb(255 253 250 / 84%);
+  --glass-control: rgb(255 250 247 / 88%);
+  --glass-border: rgb(255 255 255 / 42%);
+  --glass-blur: blur(18px) saturate(0.96);
+  --glass-blur-soft: blur(12px) saturate(0.98);
 }
 
 .app--anime {
@@ -95,9 +102,9 @@
   flex: none;
   min-height: 48px;
   height: 48px;
-  background: #fffaf680;
+  background: transparent;
   border-bottom: 0;
-  backdrop-filter: blur(2px);
+  backdrop-filter: none;
 }
 
 .app--anime .app-identity {
@@ -106,18 +113,14 @@
   padding-inline: 18px;
   overflow: hidden;
   color: #fff8fd;
-  background:
-    radial-gradient(circle at 82% 0%, #d08ca8aa 0, transparent 36%),
-    linear-gradient(125deg, #211f33df 0%, #352c43da 58%, #513c51d4 100%);
-  backdrop-filter: blur(20px) saturate(0.9);
+  background: rgb(37 33 51 / 82%);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .app--anime .app-header[data-rail="true"] .app-identity {
   flex-basis: var(--left);
   border-right: 0;
-  background:
-    radial-gradient(circle at 82% 0%, #d08ca8aa 0, transparent 36%),
-    linear-gradient(125deg, #211f33df 0%, #352c43da 58%, #513c51d4 100%);
+  background: rgb(37 33 51 / 82%);
 }
 
 .app--anime .app-identity::after {
@@ -229,11 +232,8 @@
 }
 
 .app--anime .workspace {
-  background: linear-gradient(
-    180deg,
-    rgb(255 250 246 / 7%),
-    rgb(247 238 242 / 10%)
-  );
+  background: var(--glass-canvas);
+  backdrop-filter: var(--glass-blur);
 }
 
 .app--anime .workspace-center {
@@ -248,10 +248,8 @@
   overflow: hidden;
   color: #f4eaf0;
   border-right: 0;
-  background:
-    radial-gradient(circle at 100% 0%, #78506f8c 0, transparent 30%),
-    linear-gradient(180deg, #242135a8 0%, #2d283da3 46%, #3a32489e 100%);
-  backdrop-filter: none;
+  background: rgb(37 33 51 / 82%);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .app--anime .sidebar-sections {
@@ -324,15 +322,15 @@
 
 .app--anime .side-item.is-active {
   --focus-ring: #492039;
-  background: linear-gradient(135deg, #d9adc0 0%, #bd879f 55%, #a18db6 100%);
+  background: rgb(235 207 221 / 18%);
   box-shadow:
-    0 8px 20px #17111f47,
-    inset 0 1px 0 #ffffff5c;
+    inset 0 0 0 1px rgb(255 255 255 / 20%),
+    inset 0 1px 0 #ffffff38;
 }
 
 .app--anime .side-item.is-active .tree-row,
 .app--anime .side-item.is-active .tree-row svg {
-  color: #33263d;
+  color: #fff8fd;
 }
 
 .app--anime .side-item.is-active .side-item-open {
@@ -340,7 +338,7 @@
 }
 
 .app--anime .side-item.is-active .side-item-open:hover {
-  background: #ffffff30;
+  background: #ffffff20;
 }
 
 .app--anime .side-item-actions > .icon-button {
@@ -350,7 +348,7 @@
 }
 
 .app--anime .side-item.is-active .side-item-actions > .icon-button {
-  color: #4b2d45;
+  color: #f1dce5;
 }
 
 .app--anime .side-item-actions > .icon-button:hover:not(:disabled) {
@@ -407,8 +405,8 @@
   position: relative;
   z-index: 2;
   padding: 9px 10px 11px;
-  border-top: 1px solid #ffffff12;
-  background: #201c2fb8;
+  border-top: 0;
+  background: transparent;
 }
 
 .app--anime .connections-link {
@@ -438,8 +436,8 @@
   min-height: var(--wb-pane-header, 48px);
   padding-inline: var(--wb-gutter, 16px);
   border-bottom-color: transparent;
-  background: #fffaf6f5;
-  backdrop-filter: blur(2px);
+  background: var(--glass-chrome);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .app--anime .pane-title {
@@ -453,6 +451,11 @@
 .app--anime .pane-title h2 {
   font-size: 12px;
   font-weight: 680;
+}
+
+.app--anime .select-menu > .select-menu-trigger {
+  background: var(--glass-control);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .app--anime .icon-button {
@@ -506,7 +509,7 @@
 
 .app--anime .secondary-button {
   border-color: var(--control-border);
-  background: var(--panel);
+  background: var(--glass-control);
 }
 
 .app--anime .secondary-button:hover:not(:disabled) {
@@ -543,24 +546,20 @@
   position: relative;
   width: calc(100% - 32px);
   max-width: 820px;
-  margin: 20px auto 30px;
+  margin: 8px auto 30px;
   padding: clamp(28px, 5.4cqi, 48px) clamp(24px, 5.8cqi, 58px) 56px;
   overflow: hidden;
-  border: 1px solid #eadde0;
+  border: 1px solid var(--glass-border);
   border-radius: 18px;
-  background: #fffdf9a8;
-  backdrop-filter: blur(1px);
+  background: var(--glass-paper);
+  backdrop-filter: var(--glass-blur-soft);
   box-shadow:
-    0 20px 54px #4f334517,
-    0 3px 10px #4f33450d;
+    0 16px 42px #4f334514,
+    0 2px 8px #4f334508;
 }
 
 .app--anime .document-article::before {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 3px;
-  background: linear-gradient(90deg, #d687a2, #b4a1d4 52%, #a9cbe5);
-  content: "";
+  display: none;
 }
 
 .app--anime .document-article .ui-input.document-title-input {
@@ -598,7 +597,7 @@
   height: 7px;
   flex: none;
   border-radius: 50%;
-  background: linear-gradient(135deg, #d17e9f, #9e8ac6);
+  background: #c77b97;
   box-shadow: 0 0 0 4px #edd6de55;
   content: "";
 }
@@ -639,9 +638,9 @@
 
 .app--anime .doc-formatting {
   min-height: var(--wb-tool-rail, 40px);
-  border-bottom-color: var(--line);
-  background: transparent;
-  backdrop-filter: blur(2px);
+  border-bottom-color: transparent;
+  background: var(--glass-chrome);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .app--anime .chat-pane {
@@ -659,7 +658,7 @@
 
 .app--anime .chat-pane .chat-content,
 .app--anime .chat-pane .composer-wrap {
-  max-width: 780px;
+  max-width: 820px;
 }
 
 .app--anime .chat-pane .chat-content {
@@ -695,7 +694,7 @@
   padding: 10px 16px;
   border-radius: 20px 20px 7px 20px;
   color: #fff9fd;
-  background: linear-gradient(135deg, #514261 0%, #3e3453 58%, #2f2b43 100%);
+  background: #45374f;
   box-shadow:
     0 9px 24px #39243a20,
     inset 0 1px 0 #ffffff1f;
@@ -752,7 +751,7 @@
 .app--anime .chat-attachment {
   border-color: #e8d5dd;
   border-radius: 999px;
-  background: #fffaf6;
+  background: var(--glass-control);
 }
 
 .app--anime .dsh-user-bubble .chat-attachment {
@@ -803,21 +802,20 @@
 
 .app--anime .composer {
   padding: 8px 10px 7px;
-  border: 1px solid #e8d5dd;
-  border-radius: 24px;
-  background: #fffaf6bd;
-  backdrop-filter: blur(2px);
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  background: var(--glass-control);
+  backdrop-filter: var(--glass-blur-soft);
   box-shadow:
-    0 12px 38px #5230461c,
-    0 2px 8px #5230460d,
+    0 10px 28px #52304614,
     inset 0 1px 0 #ffffff;
 }
 
 .app--anime .composer:focus-within {
   border-color: #ca8ca9;
   box-shadow:
-    0 0 0 4px #dfb7c42b,
-    0 16px 42px #52304624;
+    0 0 0 3px #dfb7c42b,
+    0 12px 32px #5230461a;
 }
 
 .app--anime .composer textarea {
@@ -864,7 +862,7 @@
   border-color: #e8d6de;
   border-radius: 999px;
   color: #875d76;
-  background: #fcf1f3;
+  background: var(--glass-control);
 }
 
 .app--anime .prototype {
@@ -872,7 +870,7 @@
 }
 
 .app--anime .prototype .pane-header {
-  background: #fffaf6f5;
+  background: var(--glass-chrome);
 }
 
 .app--anime .device-tabs button {
@@ -897,19 +895,35 @@
 }
 
 .app--anime .prototype-board {
-  background: #f4ecef1a;
+  background-color: rgb(255 250 247 / 12%);
+  background-image:
+    linear-gradient(var(--glass-chrome), var(--glass-chrome)),
+    radial-gradient(
+      color-mix(in srgb, var(--quiet) 16%, transparent) 0.6px,
+      transparent 0.6px
+    );
+  background-repeat: no-repeat, repeat;
+  background-size:
+    100% 40px,
+    16px 16px;
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .app--anime .preview-controls {
-  border-color: rgb(225 211 218 / 68%);
-  background: rgb(255 250 246 / 82%);
+  border-color: transparent;
+  background: transparent;
 }
 
 .app--anime .preview-page-name {
   min-height: var(--wb-control, 30px);
   border-radius: var(--control-radius);
   color: var(--ink);
-  background: #fffaf6eb;
+  background: var(--glass-control);
+}
+
+.app--anime .preview-capture-button {
+  background: var(--glass-control);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .app--anime .preview-device-tools {
@@ -923,12 +937,12 @@
 }
 
 .app--anime .preview-device {
-  border-color: #e1d3da;
+  border-color: var(--glass-border);
   border-radius: 16px;
-  background: #fffaf6;
+  background: #fffdfa;
   box-shadow:
-    0 18px 48px #4633421d,
-    0 3px 10px #4633420f;
+    0 16px 42px #46334217,
+    0 2px 8px #4633420b;
 }
 
 .app--anime .preview-column[data-device-kind="phone"] .preview-device,
