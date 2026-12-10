@@ -38,6 +38,9 @@
   --glass-control: rgb(255 250 247 / 88%);
   --glass-border: rgb(255 255 255 / 42%);
   --glass-blur-soft: blur(5px) saturate(0.98);
+  --wb-icon-ink: var(--muted);
+  --wb-icon-hover-ink: var(--ink);
+  --wb-icon-hover-surface: var(--hover);
 }
 
 .app--anime {
@@ -149,12 +152,6 @@
 .app--anime .brand-actions .icon-button {
   width: var(--wb-action, 28px);
   height: var(--wb-action, 28px);
-  color: #d9bdc7;
-}
-
-.app--anime .brand-actions .icon-button:hover:not(:disabled) {
-  color: #fff8fd;
-  background: #ffffff12;
 }
 
 .app--anime .brand-sub {
@@ -235,6 +232,9 @@
 .app--anime :is(.left-column, .collapsed-left) {
   background: var(--glass-navigation);
   backdrop-filter: var(--glass-blur-soft);
+  --wb-icon-ink: #f1e2eb;
+  --wb-icon-hover-ink: #fff8fd;
+  --wb-icon-hover-surface: #ffffff1c;
 }
 
 .app--anime .sidebar {
@@ -270,15 +270,6 @@
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.08em;
-}
-
-.app--anime .side-heading .icon-button {
-  color: #f1e2eb;
-}
-
-.app--anime .side-heading .icon-button:hover:not(:disabled) {
-  color: #fff8fd;
-  background: var(--sidebar-hover);
 }
 
 .app--anime .side-list {
@@ -322,15 +313,6 @@
 .app--anime .side-item-actions > .icon-button {
   width: var(--wb-action, 28px);
   height: var(--wb-action, 28px);
-  color: #f1dce5;
-}
-
-.app--anime .side-item-actions > .icon-button:hover:not(:disabled) {
-  background: #ffffff1c;
-}
-
-.app--anime .side-item-actions > .side-delete:is(:hover, :focus-visible) {
-  color: #f2d8e2;
 }
 
 .app--anime .folder-count {
@@ -420,22 +402,13 @@
 }
 
 .app--anime .icon-button {
-  color: var(--muted);
+  color: var(--wb-icon-ink);
   border-radius: var(--wb-radius-control);
 }
 
 .app--anime .icon-button:hover:not(:disabled) {
-  color: var(--ink);
-  background: var(--hover);
-}
-
-.app--anime :where(.collapsed-left) .icon-button {
-  color: #e8d6df;
-}
-
-.app--anime :where(.collapsed-left) .icon-button:hover:not(:disabled) {
-  color: #fff8fd;
-  background: #ffffff1c;
+  color: var(--wb-icon-hover-ink);
+  background: var(--wb-icon-hover-surface);
 }
 
 .app--anime
@@ -502,14 +475,14 @@
 }
 
 .app--anime .collapsed-left :is(.icon-button, .collapsed-panel) {
-  color: #f1e2eb;
+  color: var(--wb-icon-ink);
   border: 0;
   background: transparent;
 }
 
 .app--anime .collapsed-left :is(.icon-button, .collapsed-panel):hover {
-  color: #fff8fd;
-  background: #ffffff21;
+  color: var(--wb-icon-hover-ink);
+  background: var(--wb-icon-hover-surface);
 }
 
 .app--anime .document-scroll {
@@ -972,17 +945,6 @@
   border-color: #e9dbe1;
   border-radius: 12px;
   background: #fbf1f3;
-}
-
-.app--anime .file-pick {
-  border-color: #ddc8d1;
-  border-radius: 12px;
-  color: #93546d;
-  background: #fbf1f3;
-}
-
-.app--anime .file-pick:hover {
-  background: #faedf0;
 }
 
 .app--anime .checkbox-line .checkbox-face {

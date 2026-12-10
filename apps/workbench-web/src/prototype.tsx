@@ -269,7 +269,6 @@ export function PrototypePane({
                 <button
                   type="button"
                   key={item.id}
-                  title={item.name}
                   aria-pressed={item.id === surface?.id}
                   onClick={() => changePlatform(item)}
                 >
@@ -544,7 +543,7 @@ function DeviceFrame({
             }}
           />
         ) : (
-          <span className="preview-page-name" title={page?.title}>
+          <span className="preview-page-name">
             <FileText size={14} />
             <span>{page?.title}</span>
           </span>
@@ -576,7 +575,6 @@ function DeviceFrame({
           className="preview-capture-action"
           label={capturing ? '正在生成截图' : '截图插入'}
           disabled={capturing || Boolean(captureDisabledReason)}
-          title={captureDisabledReason ?? '将当前画面截图插入文档'}
           onClick={onCapture}
         >
           {capturing ? (

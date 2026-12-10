@@ -331,7 +331,6 @@ export function SelectMenu({
         role="combobox"
         className="select-menu-trigger"
         aria-label={label}
-        title={selectedLabel ?? label}
         aria-expanded={open}
         aria-controls={open && options.length > 0 ? id : undefined}
         aria-describedby={open && options.length === 0 ? id : undefined}

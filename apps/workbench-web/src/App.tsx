@@ -835,7 +835,6 @@ export function App() {
                     'PUT',
                   );
                 }}
-                onImport={() => setDialog('import')}
                 onError={setNotice}
               />
             </div>
@@ -1051,28 +1050,6 @@ export function App() {
               showPanel('chat');
             }
             setNotice('项目已创建');
-          }}
-          onImport={async (payload) => {
-            if (projectId) {
-              const before = new Set(project?.documents.map((item) => item.id));
-              const result = await mutate(
-                `${apiProject(projectId)}/import`,
-                payload,
-              );
-              const added =
-                result.projects
-                  .find((item) => item.id === projectId)
-                  ?.documents.filter((item) => !before.has(item.id)) ?? [];
-              changeView({
-                folderVisibility: {
-                  ...view.folderVisibility,
-                  ...Object.fromEntries(
-                    added.map((item) => [item.category, true]),
-                  ),
-                },
-              });
-              setNotice(result.notice ?? '项目资料已导入');
-            }
           }}
           onPublish={async (payload) => {
             if (projectId && doc) {

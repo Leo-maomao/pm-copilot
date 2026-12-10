@@ -1,10 +1,21 @@
 import { Maximize2, Minimize2 } from 'lucide-react';
 import type { ComponentPropsWithRef, ReactNode, RefObject } from 'react';
-import { useLayoutEffect, useRef } from 'react';
+import { Children, isValidElement, useLayoutEffect, useRef } from 'react';
 
 type IconButtonProps = ComponentPropsWithRef<'button'> & {
   label: string;
 };
+
+function hasVisibleText(node: ReactNode): boolean {
+  return Children.toArray(node).some((child) => {
+    if (typeof child === 'string' || typeof child === 'number')
+      return String(child).trim().length > 0;
+    return (
+      isValidElement<{ children?: ReactNode }>(child) &&
+      hasVisibleText(child.props.children)
+    );
+  });
+}
 
 export function IconButton({
   label,
@@ -18,9 +29,9 @@ export function IconButton({
     <button
       type={type}
       aria-label={label}
-      data-tooltip={title ?? label}
       className={`icon-button ${className}`}
       {...props}
+      data-tooltip={hasVisibleText(children) ? undefined : (title ?? label)}
     >
       {children}
     </button>

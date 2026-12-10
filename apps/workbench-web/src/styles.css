@@ -844,42 +844,6 @@ input:not([type="file"], [type="checkbox"]),
   min-width: 155px;
   min-height: 34px;
 }
-.file-pick {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  width: 100%;
-  padding: 12px;
-  border: 1px dashed #bbb8b6;
-  border-radius: 7px;
-  color: var(--accent);
-  background: var(--canvas);
-  text-align: left;
-}
-.file-pick:hover {
-  background: var(--hover);
-}
-.file-pick small {
-  display: block;
-  margin-top: 3px;
-  font-weight: 400;
-  color: var(--muted);
-}
-.import-file-list {
-  display: grid;
-  gap: 5px;
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.import-file-list li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-wrap: anywhere;
-  color: var(--muted);
-  font-weight: 400;
-}
 .publication-comments {
   display: grid;
   gap: 6px;

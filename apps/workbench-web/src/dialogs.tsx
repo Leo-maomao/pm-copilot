@@ -11,7 +11,6 @@ import {
   Circle,
   CloudUpload,
   FileText,
-  FileUp,
   GitBranch,
   HardDrive,
   Link,
@@ -36,16 +35,10 @@ export type DialogMode =
   | 'delete-project'
   | 'delete-document'
   | 'delete-conversation'
-  | 'import'
   | 'publish'
   | 'comments'
   | 'settings'
   | 'sync';
-
-export interface ImportPayload {
-  urls?: string[];
-  files?: { name: string; data: string }[];
-}
 
 interface DialogProps {
   mode: DialogMode;
@@ -61,7 +54,6 @@ interface DialogProps {
     links?: string[] | undefined;
   }) => Promise<void>;
   onDelete: () => Promise<void>;
-  onImport: (payload: ImportPayload) => Promise<void>;
   onPublish: (payload: {
     revision: string;
     change: string;
@@ -79,7 +71,6 @@ const labels: Record<DialogMode, string> = {
   'delete-project': '删除项目',
   'delete-document': '删除文档',
   'delete-conversation': '删除会话',
-  import: '导入项目资料',
   publish: '发布到飞书',
   comments: '飞书评论',
   settings: '连接设置',
@@ -97,7 +88,6 @@ export function WorkspaceDialog({
   onClose,
   onProject,
   onDelete,
-  onImport,
   onPublish,
   onSync,
   onOpenSync,
@@ -107,11 +97,8 @@ export function WorkspaceDialog({
   const pending = useRef(false);
   const [error, setError] = useState('');
   const label = labels[mode];
-  const filePicker = useRef<HTMLInputElement>(null);
   const projectNameField = useRef<HTMLInputElement>(null);
   const deleteCancelButton = useRef<HTMLButtonElement>(null);
-  const [localFiles, setLocalFiles] = useState<File[]>([]);
-  const [links, setLinks] = useState('');
   const projectForm = mode === 'project' || mode === 'edit-project';
   const deleteForm =
     mode === 'delete-project' ||
@@ -229,83 +216,6 @@ export function WorkspaceDialog({
         />
       </form>
     );
-  } else if (mode === 'import') {
-    content = (
-      <form
-        className="modal-body form-stack"
-        onSubmit={(event) =>
-          form(event, async () => {
-            const urls = links.trim().split(/\s+/).filter(Boolean);
-            if (
-              localFiles.length > 6 ||
-              localFiles.some((file) => file.size > 1_000_000)
-            ) {
-              throw new Error('单次最多导入 6 份文件，每份不超过 1 MB。');
-            }
-            if (urls.length === 0 && localFiles.length === 0)
-              throw new Error('请选择文件或粘贴飞书链接。');
-            const files = await Promise.all(localFiles.map(encodeFile));
-            await onImport({
-              ...(urls.length ? { urls } : {}),
-              ...(files.length ? { files } : {}),
-            });
-          })
-        }
-      >
-        <div className="form-field">
-          <Input
-            ref={filePicker}
-            type="file"
-            hidden
-            multiple
-            accept=".md,.markdown,.txt,.png,.jpeg,.jpg,.webp,.gif"
-            onChange={(event) =>
-              setLocalFiles(Array.from(event.target.files ?? []))
-            }
-          />
-          <button
-            className="file-pick"
-            type="button"
-            onClick={() => filePicker.current?.click()}
-          >
-            <FileUp size={17} />
-            <span>
-              <strong>选择本地文件</strong>
-              <small>Markdown、文本或图片 · 最多 6 份，每份 1 MB</small>
-            </span>
-          </button>
-          {localFiles.length > 0 && (
-            <ul className="import-file-list" aria-label="已选择的文件">
-              {localFiles.map((file) => (
-                <li key={`${file.name}-${file.size}-${file.lastModified}`}>
-                  <FileText size={14} />
-                  {file.name}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <label htmlFor="import-links">
-          飞书文档链接 <span>{connections.feishu ? '每行一个' : '未连接'}</span>
-          <Textarea
-            id="import-links"
-            name="urls"
-            rows={3}
-            placeholder="https://…feishu.cn/docx/…"
-            disabled={!connections.feishu}
-            value={links}
-            onChange={(event) => setLinks(event.target.value)}
-          />
-        </label>
-        <FormEnd
-          working={working}
-          error={error}
-          label="导入资料"
-          disabled={!localFiles.length && !links.trim()}
-          onClose={onClose}
-        />
-      </form>
-    );
   } else if (mode === 'publish' && project && doc) {
     content = (
       <Publication
@@ -406,18 +316,6 @@ export function WorkspaceDialog({
       {content}
     </Modal>
   );
-}
-
-function encodeFile(file: File): Promise<{ name: string; data: string }> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () =>
-      typeof reader.result === 'string'
-        ? resolve({ name: file.name, data: reader.result })
-        : reject(new Error(`无法读取 ${file.name}`));
-    reader.onerror = () => reject(new Error(`无法读取 ${file.name}`));
-    reader.readAsDataURL(file);
-  });
 }
 
 function field(data: FormData, name: string) {

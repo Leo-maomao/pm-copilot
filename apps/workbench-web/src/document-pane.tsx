@@ -234,14 +234,8 @@ export function DocumentPane({
           {current ? (
             <ol>
               <li className="doc-breadcrumb-root">资料</li>
-              <li className="doc-breadcrumb-category" title={current.category}>
-                {current.category}
-              </li>
-              <li
-                className="doc-breadcrumb-title"
-                aria-current="page"
-                title={current.title || '未命名文档'}
-              >
+              <li className="doc-breadcrumb-category">{current.category}</li>
+              <li className="doc-breadcrumb-title" aria-current="page">
                 {current.title || '未命名文档'}
               </li>
             </ol>
@@ -255,7 +249,6 @@ export function DocumentPane({
               <div
                 className="doc-save-state"
                 data-error={Boolean(draft && error)}
-                title={draft && error ? error : saveLabel}
               >
                 {operation === 'save' ? (
                   <LoaderCircle
@@ -283,7 +276,6 @@ export function DocumentPane({
                 type="button"
                 className={`${feishuConnected ? 'primary-button' : 'secondary-button'} doc-publish-button`}
                 aria-label={publicationLabel}
-                data-tooltip={publicationLabel}
                 disabled={Boolean(operation || draft)}
                 onClick={onPublish}
               >

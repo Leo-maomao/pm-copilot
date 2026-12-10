@@ -12,7 +12,6 @@ import {
   CircleDot,
   FileText,
   Folder,
-  FolderInput,
   Link,
   MessageSquare,
   Pencil,
@@ -21,7 +20,6 @@ import {
 } from 'lucide-react';
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import { IconButton } from './controls';
-import { SelectMenu } from './select-menu';
 import type { ProjectView } from './state';
 import { showError } from './state';
 import './sidebar.css';
@@ -48,7 +46,6 @@ interface SidebarProps {
   onNewConversation: () => void;
   onDeleteConversation: (id: string) => void;
   onRenameConversation: (id: string, title: string) => Promise<void>;
-  onImport: () => void;
   onError: (message: string) => void;
 }
 
@@ -93,7 +90,6 @@ export function Sidebar({
   onNewConversation,
   onDeleteConversation,
   onRenameConversation,
-  onImport,
   onError,
 }: SidebarProps) {
   const [dropCategory, setDropCategory] = useState<string>();
@@ -148,18 +144,9 @@ export function Sidebar({
             <SidebarSection
               title="项目资料"
               actions={
-                <>
-                  <IconButton
-                    className="side-import"
-                    label="导入项目资料"
-                    onClick={onImport}
-                  >
-                    导入
-                  </IconButton>
-                  <IconButton label="新建文档" onClick={onNewDocument}>
-                    <Plus size={16} />
-                  </IconButton>
-                </>
+                <IconButton label="新建文档" onClick={onNewDocument}>
+                  <Plus size={16} />
+                </IconButton>
               }
             >
               {categories.map((category) => {
@@ -222,9 +209,7 @@ export function Sidebar({
                               onRename={(next) =>
                                 onRenameDocument(doc.id, next)
                               }
-                              onMove={(next) => onMoveDocument(doc.id, next)}
                               onDelete={() => onDeleteDocument(doc.id)}
-                              onError={onError}
                             />
                           );
                         })}
@@ -352,18 +337,14 @@ function DocumentRow({
   active,
   onSelect,
   onRename,
-  onMove,
   onDelete,
-  onError,
 }: {
   doc: Doc;
   title: string;
   active: boolean;
   onSelect: () => void;
   onRename: (title: string) => Promise<void>;
-  onMove: (category: Doc['category']) => Promise<void>;
   onDelete: () => void;
-  onError: (message: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(displayTitle);
@@ -466,21 +447,6 @@ function DocumentRow({
         <span>{displayTitle}</span>
       </button>
       <div className="side-item-actions">
-        <SelectMenu
-          className="side-move-menu"
-          label={`移动文档：${displayTitle}`}
-          value={doc.category}
-          options={categories.map((category) => ({
-            value: category,
-            label: category,
-          }))}
-          icon={<FolderInput size={13} aria-hidden="true" />}
-          onChange={(category) => {
-            void onMove(category as Doc['category']).catch((reason) =>
-              onError(showError(reason)),
-            );
-          }}
-        />
         <IconButton
           label={`重命名文档：${displayTitle}`}
           title="编辑"

@@ -275,13 +275,12 @@ export function ChatPane({
       <header className="pane-header chat-header">
         <div className="pane-title">
           <MessageSquare size={15} aria-hidden="true" />
-          <h2 title={chat?.title}>{chat?.title ?? 'AI 会话'}</h2>
+          <h2>{chat?.title ?? 'AI 会话'}</h2>
           {attachedDoc && (
             <button
               className="chat-context-link"
               type="button"
               aria-label={`打开关联文档：${attachedDoc.title}`}
-              data-tooltip={`会话默认参考：${attachedDoc.title}`}
               onClick={() => onJump(attachedDoc.id)}
             >
               <FileText size={12} aria-hidden="true" />
@@ -388,26 +387,28 @@ export function ChatPane({
                 <button
                   type="button"
                   className="reference-chip"
-                  data-tooltip="移除文档引用"
                   aria-label={`移除文档引用：${referenced.title}`}
                   onClick={() => onInput({ documentId: undefined })}
                 >
                   <FileText size={12} />
                   <span>{referenced.title}</span>
-                  <X size={12} />
+                  <span data-tooltip="移除">
+                    <X size={12} aria-hidden="true" />
+                  </span>
                 </button>
               )}
               {input.prototypeRef && (
                 <button
                   type="button"
                   className="reference-chip"
-                  data-tooltip="移除原型引用"
                   aria-label={`移除原型引用：${input.prototypeRef}`}
                   onClick={() => onInput({ prototypeRef: undefined })}
                 >
                   <BoxSelect size={12} />
                   <span>{input.prototypeRef}</span>
-                  <X size={12} />
+                  <span data-tooltip="移除">
+                    <X size={12} aria-hidden="true" />
+                  </span>
                 </button>
               )}
               {input.image && (
@@ -415,7 +416,6 @@ export function ChatPane({
                   <button
                     type="button"
                     className="screenshot-preview"
-                    data-tooltip="查看截图大图"
                     aria-label="查看截图大图"
                     aria-haspopup="dialog"
                     onClick={() => setPreviewImage(input.image ?? null)}
