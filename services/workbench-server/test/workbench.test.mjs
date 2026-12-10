@@ -142,6 +142,12 @@ test('project links are optional, validated and persist across reloads', async (
   );
 });
 
+test('removed project document import endpoint is not available', async (t) => {
+  const { write } = await launch(t);
+  const response = await write('/api/projects/shop/import', { urls: [] });
+  assert.equal(response.status, 404);
+});
+
 test('project editing preserves its identity, documents, and legacy repository', async (t) => {
   const { write, project, root } = await launch(t);
   const previous = await project();
