@@ -5,12 +5,10 @@ import {
   ArrowUp,
   BoxSelect,
   ChevronDown,
-  ChevronUp,
   FileText,
   Maximize2,
   MessageSquare,
   Minimize2,
-  Sparkles,
   Square,
   SquarePen,
   X,
@@ -107,9 +105,7 @@ export function ChatPane({
     lastMessage: string | undefined;
   }>({ chatId: undefined, lastMessage: undefined });
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const glanceRef = useRef<HTMLButtonElement>(null);
-  const priorFocus = useRef<HTMLElement | null>(null);
-  const wasHistoryOpen = useRef(historyOpen);
+  const historyToggle = useRef<HTMLButtonElement>(null);
   const caretAfterMention = useRef<number | null>(null);
   const composing = useRef(false);
   const dismissedAt = useRef<number | null>(null);
@@ -124,25 +120,13 @@ export function ChatPane({
   const referenced = documents.find((doc) => doc.id === input.documentId);
   const attachedDoc = documents.find((doc) => doc.id === chat?.documentId);
   const chatId = chat?.id;
-  const latest = chat?.messages.at(-1);
-  const latestSummary = latest
-    ? latest.text
-        .replace(/[`*_>#[\]]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 180)
-    : '';
-  const glanceLabel = busy
+  const historyStatus = busy
     ? '正在处理'
     : chat?.status === 'waiting'
       ? '等待你确认'
       : chat?.status === 'failed'
         ? '上轮未完成'
-        : latest?.role === 'assistant'
-          ? '最新回复'
-          : chat?.messages.length
-            ? '会话'
-            : '开始对话';
+        : '';
   const visibleMention = active && !busy ? mention : null;
   const mentionOptions = visibleMention
     ? documents
@@ -161,11 +145,6 @@ export function ChatPane({
     inputRef.current?.focus();
     inputRef.current?.setSelectionRange(caret, caret);
   });
-  useLayoutEffect(() => {
-    if (wasHistoryOpen.current && !historyOpen)
-      requestAnimationFrame(() => glanceRef.current?.focus());
-    wasHistoryOpen.current = historyOpen;
-  }, [historyOpen]);
   useLayoutEffect(() => {
     if (lastFocusRequest.current === focusRequest) return;
     lastFocusRequest.current = focusRequest;
@@ -271,25 +250,13 @@ export function ChatPane({
   const closeHistory = useCallback(() => {
     setFullscreen(false);
     onHistoryClose();
+    historyToggle.current?.focus({ preventScroll: true });
   }, [onHistoryClose]);
 
   useEffect(() => {
-    if (!historyOpen) {
-      const previous = priorFocus.current;
-      if (document.activeElement === document.body) {
-        const target =
-          previous?.isConnected && previous !== document.body
-            ? previous
-            : glanceRef.current;
-        target?.focus();
-      }
-      priorFocus.current = null;
-      return;
-    }
-    if (document.activeElement instanceof HTMLElement)
-      priorFocus.current = document.activeElement;
+    if (!historyOpen) return;
     function closeOnEscape(event: globalThis.KeyboardEvent) {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
       event.preventDefault();
       closeHistory();
     }
@@ -297,17 +264,13 @@ export function ChatPane({
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [closeHistory, historyOpen]);
 
+  if (!active) return null;
+
   return (
     <section
       className={`chat-pane pane${historyOpen ? ' is-open' : ''}${fullscreen ? ' is-fullscreen' : ''}`}
       id="panel-chat"
       aria-label="AI 会话"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && historyOpen) {
-          event.preventDefault();
-          closeHistory();
-        }
-      }}
     >
       <header className="pane-header chat-header">
         <div className="pane-title">
@@ -406,203 +369,185 @@ export function ChatPane({
           )}
         </div>
       </div>
-      <button
-        ref={glanceRef}
-        type="button"
-        className="chat-glance"
-        aria-expanded={historyOpen}
-        aria-controls="chat-history"
-        onClick={() => {
-          if (historyOpen) closeHistory();
-          else onHistoryOpen();
+      <form
+        className="composer-wrap"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (canSend) onSend();
         }}
       >
-        <span className="chat-glance-label">
-          {busy ? (
-            <span className="running-dot" aria-hidden="true" />
-          ) : (
-            <Sparkles size={13} aria-hidden="true" />
-          )}
-          {glanceLabel}
-        </span>
-        <span className="chat-glance-copy">
-          {chat?.status === 'waiting'
-            ? 'AI 在等你回答，打开会话继续'
-            : chat?.status === 'failed'
-              ? '上轮改动未应用，草稿和原文均已保留'
-              : latestSummary || '向 AI 描述目标，或用 @ 引用项目资料'}
-        </span>
-        {historyOpen ? (
-          <ChevronDown size={14} aria-hidden="true" />
-        ) : (
-          <ChevronUp size={14} aria-hidden="true" />
+        {error && (
+          <p className="inline-error" role="alert">
+            {error}
+          </p>
         )}
-      </button>
-      {active && (
-        <form
-          className="composer-wrap"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (canSend) onSend();
-          }}
-        >
-          {error && (
-            <p className="inline-error" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="composer">
-            {(referenced || input.prototypeRef || input.image) && (
-              <div className="reference-row">
-                {referenced && (
-                  <button
-                    type="button"
-                    className="reference-chip"
-                    data-tooltip="移除文档引用"
-                    aria-label={`移除文档引用：${referenced.title}`}
-                    onClick={() => onInput({ documentId: undefined })}
-                  >
-                    <FileText size={12} />
-                    <span>{referenced.title}</span>
-                    <X size={12} />
-                  </button>
-                )}
-                {input.prototypeRef && (
-                  <button
-                    type="button"
-                    className="reference-chip"
-                    data-tooltip="移除原型引用"
-                    aria-label={`移除原型引用：${input.prototypeRef}`}
-                    onClick={() => onInput({ prototypeRef: undefined })}
-                  >
-                    <BoxSelect size={12} />
-                    <span>{input.prototypeRef}</span>
-                    <X size={12} />
-                  </button>
-                )}
-                {input.image && (
-                  <div className="reference-chip screenshot-chip">
-                    <button
-                      type="button"
-                      className="screenshot-preview"
-                      data-tooltip="查看截图大图"
-                      aria-label="查看截图大图"
-                      aria-haspopup="dialog"
-                      onClick={() => setPreviewImage(input.image ?? null)}
-                    >
-                      <img src={input.image} alt="截图缩略图" />
-                      <span>截图</span>
-                    </button>
-                    <IconButton
-                      label="移除截图"
-                      onClick={() => onInput({ image: undefined })}
-                    >
-                      <X size={12} />
-                    </IconButton>
-                  </div>
-                )}
-              </div>
-            )}
-            <Textarea
-              aria-label="会话消息"
-              aria-autocomplete={busy ? undefined : 'list'}
-              aria-controls={activeOption >= 0 ? mentionId : undefined}
-              aria-activedescendant={
-                activeOption >= 0 ? `${mentionId}-${activeOption}` : undefined
-              }
-              name="message"
-              autoComplete="off"
-              ref={inputRef}
-              value={input.text}
-              rows={2}
-              spellCheck={false}
-              onChange={(event) => {
-                onInput({ text: event.currentTarget.value });
-                if (!composing.current) updateMention(event.currentTarget);
-              }}
-              placeholder={busy ? '补充说明…' : '输入消息，@ 引用文档…'}
-              onCompositionStart={() => {
-                composing.current = true;
-                setMention(null);
-              }}
-              onCompositionEnd={(event) => {
-                composing.current = false;
-                updateMention(event.currentTarget);
-              }}
-              onBlur={() => {
-                composing.current = false;
-                dismissMention();
-              }}
-              onSelect={(event) => {
-                if (!visibleMention || composing.current) return;
-                const { selectionStart, selectionEnd } = event.currentTarget;
-                if (
-                  selectionStart !== selectionEnd ||
-                  selectionEnd !== visibleMention.end
-                )
-                  setMention(null);
-              }}
-              onPaste={(event) => {
-                const image = Array.from(event.clipboardData.files).find(
-                  (file) => file.type.startsWith('image/'),
-                );
-                if (!image || busy) return;
-                event.preventDefault();
-                selectImage(image);
-              }}
-              onKeyDown={composerKeyDown}
-            />
-            {visibleMention && (
-              <OptionPopup
-                id={mentionId}
-                anchor={inputRef}
-                label="引用文档候选"
-                options={mentionOptions}
-                active={activeOption}
-                placement="above"
-                maxWidth={320}
-                optionIcon={<FileText size={14} aria-hidden="true" />}
-                emptyMessage={
-                  documents.length ? '没有匹配的文档' : '当前项目还没有文档'
-                }
-                onHighlight={setHighlightedOption}
-                onChoose={chooseMention}
-                onDismiss={dismissMention}
-              />
-            )}
-            <div className="composer-toolbar">
-              <div className="composer-end">
-                <SelectMenu
-                  label="选择模型"
-                  className="model-label"
-                  value={selectedModel}
-                  options={models.map((model) => ({
-                    value: model,
-                    label: model,
-                  }))}
-                  onChange={(model) => onInput({ model })}
-                  disabled={busy || sending}
-                  placement="above"
-                  placeholder={status === 'demo' ? '模拟回复' : '未连接模型'}
-                  emptyMessage={
-                    status === 'demo'
-                      ? '当前使用模拟回复，暂无可用模型'
-                      : '暂无可用模型，请先配置 SeaWork 模型连接'
-                  }
-                />
-                <IconButton
-                  label={busy ? '发送补充说明' : '发送消息'}
-                  type="submit"
-                  className="send-button"
-                  disabled={!canSend}
+        <div className="composer">
+          {(referenced || input.prototypeRef || input.image) && (
+            <div className="reference-row">
+              {referenced && (
+                <button
+                  type="button"
+                  className="reference-chip"
+                  data-tooltip="移除文档引用"
+                  aria-label={`移除文档引用：${referenced.title}`}
+                  onClick={() => onInput({ documentId: undefined })}
                 >
-                  <ArrowUp size={17} />
-                </IconButton>
-              </div>
+                  <FileText size={12} />
+                  <span>{referenced.title}</span>
+                  <X size={12} />
+                </button>
+              )}
+              {input.prototypeRef && (
+                <button
+                  type="button"
+                  className="reference-chip"
+                  data-tooltip="移除原型引用"
+                  aria-label={`移除原型引用：${input.prototypeRef}`}
+                  onClick={() => onInput({ prototypeRef: undefined })}
+                >
+                  <BoxSelect size={12} />
+                  <span>{input.prototypeRef}</span>
+                  <X size={12} />
+                </button>
+              )}
+              {input.image && (
+                <div className="reference-chip screenshot-chip">
+                  <button
+                    type="button"
+                    className="screenshot-preview"
+                    data-tooltip="查看截图大图"
+                    aria-label="查看截图大图"
+                    aria-haspopup="dialog"
+                    onClick={() => setPreviewImage(input.image ?? null)}
+                  >
+                    <img src={input.image} alt="截图缩略图" />
+                    <span>截图</span>
+                  </button>
+                  <IconButton
+                    label="移除截图"
+                    onClick={() => onInput({ image: undefined })}
+                  >
+                    <X size={12} />
+                  </IconButton>
+                </div>
+              )}
+            </div>
+          )}
+          <Textarea
+            aria-label="会话消息"
+            aria-autocomplete={busy ? undefined : 'list'}
+            aria-controls={activeOption >= 0 ? mentionId : undefined}
+            aria-activedescendant={
+              activeOption >= 0 ? `${mentionId}-${activeOption}` : undefined
+            }
+            name="message"
+            autoComplete="off"
+            ref={inputRef}
+            value={input.text}
+            rows={2}
+            spellCheck={false}
+            onChange={(event) => {
+              onInput({ text: event.currentTarget.value });
+              if (!composing.current) updateMention(event.currentTarget);
+            }}
+            placeholder={busy ? '补充说明…' : '输入消息，@ 引用文档…'}
+            onCompositionStart={() => {
+              composing.current = true;
+              setMention(null);
+            }}
+            onCompositionEnd={(event) => {
+              composing.current = false;
+              updateMention(event.currentTarget);
+            }}
+            onBlur={() => {
+              composing.current = false;
+              dismissMention();
+            }}
+            onSelect={(event) => {
+              if (!visibleMention || composing.current) return;
+              const { selectionStart, selectionEnd } = event.currentTarget;
+              if (
+                selectionStart !== selectionEnd ||
+                selectionEnd !== visibleMention.end
+              )
+                setMention(null);
+            }}
+            onPaste={(event) => {
+              const image = Array.from(event.clipboardData.files).find((file) =>
+                file.type.startsWith('image/'),
+              );
+              if (!image || busy) return;
+              event.preventDefault();
+              selectImage(image);
+            }}
+            onKeyDown={composerKeyDown}
+          />
+          {visibleMention && (
+            <OptionPopup
+              id={mentionId}
+              anchor={inputRef}
+              label="引用文档候选"
+              options={mentionOptions}
+              active={activeOption}
+              placement="above"
+              maxWidth={320}
+              optionIcon={<FileText size={14} aria-hidden="true" />}
+              emptyMessage={
+                documents.length ? '没有匹配的文档' : '当前项目还没有文档'
+              }
+              onHighlight={setHighlightedOption}
+              onChoose={chooseMention}
+              onDismiss={dismissMention}
+            />
+          )}
+          <div className="composer-toolbar">
+            <button
+              ref={historyToggle}
+              type="button"
+              className="chat-history-toggle"
+              aria-expanded={historyOpen}
+              aria-controls="chat-history"
+              onClick={historyOpen ? closeHistory : onHistoryOpen}
+            >
+              <MessageSquare size={14} aria-hidden="true" />
+              会话记录
+            </button>
+            {!historyOpen && historyStatus && (
+              <span className="chat-history-status" role="status">
+                {historyStatus}
+              </span>
+            )}
+            <div className="composer-end">
+              <SelectMenu
+                label="选择模型"
+                className="model-label"
+                value={selectedModel}
+                options={models.map((model) => ({
+                  value: model,
+                  label: model,
+                }))}
+                onChange={(model) => onInput({ model })}
+                disabled={busy || sending}
+                placement="above"
+                placeholder={status === 'demo' ? '模拟回复' : '未连接模型'}
+                emptyMessage={
+                  status === 'demo'
+                    ? '当前使用模拟回复，暂无可用模型'
+                    : '暂无可用模型，请先配置 SeaWork 模型连接'
+                }
+              />
+              <IconButton
+                label={busy ? '发送补充说明' : '发送消息'}
+                type="submit"
+                className="send-button"
+                disabled={!canSend}
+              >
+                <ArrowUp size={17} />
+              </IconButton>
             </div>
           </div>
-        </form>
-      )}
+        </div>
+      </form>
       {previewImage && (
         <Modal
           label="截图预览"

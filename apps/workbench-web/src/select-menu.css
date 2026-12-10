@@ -12,7 +12,7 @@
   padding: 0 9px;
   border: 1px solid var(--control-border);
   border-radius: var(--control-radius);
-  background: var(--panel);
+  background: var(--glass-control, var(--panel));
   color: var(--ink);
   font: inherit;
   font-size: 12px;

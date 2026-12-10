@@ -187,6 +187,7 @@ export function OptionPopup({
 interface SelectMenuProps {
   label: string;
   value: string;
+  valueLabel?: string;
   options: readonly SelectOption[];
   onChange: (value: string) => void;
   className?: string;
@@ -200,6 +201,7 @@ interface SelectMenuProps {
 export function SelectMenu({
   label,
   value,
+  valueLabel,
   options,
   onChange,
   className = '',
@@ -238,7 +240,13 @@ export function SelectMenu({
   function keyDown(event: KeyboardEvent<HTMLButtonElement>) {
     if (disabled) return;
     if (!options.length) {
-      if (event.key === 'Escape' || event.key === 'Tab') setExpanded(false);
+      if (event.key === 'Escape' && open) {
+        event.preventDefault();
+        event.stopPropagation();
+        setExpanded(false);
+        return;
+      }
+      if (event.key === 'Tab') setExpanded(false);
       if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
         event.preventDefault();
         setExpanded((previous) => !previous);
@@ -348,7 +356,7 @@ export function SelectMenu({
           </span>
         )}
         <span className="select-menu-value">
-          {selectedLabel ?? placeholder ?? label}
+          {valueLabel ?? selectedLabel ?? placeholder ?? label}
         </span>
         <ChevronDown
           className="select-menu-chevron"

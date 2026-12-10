@@ -281,7 +281,7 @@ export function DocumentPane({
               )}
               <button
                 type="button"
-                className="primary-button doc-publish-button"
+                className={`${feishuConnected ? 'primary-button' : 'secondary-button'} doc-publish-button`}
                 aria-label={publicationLabel}
                 data-tooltip={publicationLabel}
                 disabled={Boolean(operation || draft)}
@@ -292,9 +292,14 @@ export function DocumentPane({
               </button>
             </div>
           )}
-          <PanelFullscreenButton active={focused} onToggle={onFocus} />
+          <PanelFullscreenButton
+            active={focused}
+            panel="文档"
+            onToggle={onFocus}
+          />
           <IconButton
             label="折叠文档栏"
+            data-panel-collapse
             aria-controls="panel-document"
             aria-expanded="true"
             onClick={onCollapse}

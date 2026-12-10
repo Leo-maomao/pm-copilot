@@ -1,13 +1,11 @@
 import type { Project } from '@pm-copilot/workbench-domain';
 import {
-  AppWindow,
   Camera,
   Expand,
   FileText,
   LoaderCircle,
   Monitor,
   PanelRightClose,
-  ScanLine,
   Smartphone,
   Tablet,
 } from 'lucide-react';
@@ -260,7 +258,6 @@ export function PrototypePane({
     >
       <header className="pane-header prototype-header">
         <div className="pane-title">
-          <AppWindow size={16} />
           <h2>交互原型</h2>
         </div>
         {surfaces.length > 1 && (
@@ -284,11 +281,18 @@ export function PrototypePane({
           </fieldset>
         )}
         <div className="icon-row">
-          <PanelFullscreenButton active={focused} onToggle={onFocus} />
+          <PanelFullscreenButton
+            active={focused}
+            panel="原型"
+            onToggle={onFocus}
+          />
           <IconButton
             label="折叠原型栏"
             onClick={onCollapse}
             disabled={!onCollapse}
+            data-panel-collapse
+            aria-controls="panel-prototype"
+            aria-expanded="true"
           >
             <PanelRightClose size={16} />
           </IconButton>
@@ -526,76 +530,75 @@ function DeviceFrame({
   return (
     <div className="preview-column" data-device-kind={kind}>
       <div className="preview-controls">
-        <div className="preview-page-controls">
-          {surface.pages.length > 1 ? (
-            <SelectMenu
-              label="原型页面"
-              value={page?.id ?? ''}
-              options={surface.pages.map((item) => ({
-                value: item.id,
-                label: item.title,
-              }))}
-              onChange={(id) => {
-                if (id !== page?.id) onFrameNavigate(id);
-              }}
-              icon={<FileText size={14} />}
+        {surface.pages.length > 1 ? (
+          <SelectMenu
+            className="preview-page-choice"
+            label="原型页面"
+            value={page?.id ?? ''}
+            options={surface.pages.map((item) => ({
+              value: item.id,
+              label: item.title,
+            }))}
+            onChange={(id) => {
+              if (id !== page?.id) onFrameNavigate(id);
+            }}
+          />
+        ) : (
+          <span className="preview-page-name" title={page?.title}>
+            <FileText size={14} />
+            <span>{page?.title}</span>
+          </span>
+        )}
+        {page && page.states.length > 1 && (
+          <SelectMenu
+            className="preview-state-choice"
+            label="演示状态"
+            value={state ?? page.states[0] ?? ''}
+            options={page.states.map((value, index) => ({
+              value,
+              label: index === 0 ? '默认状态' : value,
+            }))}
+            onChange={(next) => onFrameNavigate(page.id, next)}
+          />
+        )}
+        <SelectMenu
+          className="preview-resolution-choice"
+          label="设备分辨率"
+          value={viewport.id}
+          valueLabel={resolutionLabel(viewport)}
+          options={options.map((preset) => ({
+            value: preset.id,
+            label: `${resolutionLabel(preset)} · ${preset.label}`,
+          }))}
+          onChange={resize}
+        />
+        <IconButton
+          className="preview-capture-action"
+          label={capturing ? '正在生成截图' : '截图插入'}
+          disabled={capturing || Boolean(captureDisabledReason)}
+          title={captureDisabledReason ?? '将当前画面截图插入文档'}
+          onClick={onCapture}
+        >
+          {capturing ? (
+            <LoaderCircle
+              className="preview-spinner"
+              size={14}
+              aria-hidden="true"
             />
           ) : (
-            <span className="preview-page-name" title={page?.title}>
-              <FileText size={14} />
-              <span>{page?.title}</span>
-            </span>
+            <Camera size={14} aria-hidden="true" />
           )}
-          {page && page.states.length > 1 && (
-            <SelectMenu
-              label="演示状态"
-              value={state ?? page.states[0] ?? ''}
-              options={page.states.map((value, index) => ({
-                value,
-                label: index === 0 ? '默认状态' : value,
-              }))}
-              onChange={(next) => onFrameNavigate(page.id, next)}
-            />
-          )}
-        </div>
-        <div className="preview-device-bar">
-          <SelectMenu
-            label="设备分辨率"
-            value={viewport.id}
-            options={options.map((preset) => ({
-              value: preset.id,
-              label: `${resolutionLabel(preset)} · ${preset.label}`,
-            }))}
-            onChange={resize}
-            icon={<ScanLine size={13} />}
-          />
-          <div className="preview-device-tools">
-            <button
-              type="button"
-              className="preview-capture-button"
-              aria-label={capturing ? '正在生成截图' : '截图插入'}
-              disabled={capturing || Boolean(captureDisabledReason)}
-              title={captureDisabledReason ?? '截图插入当前原型画面'}
-              onClick={onCapture}
-            >
-              {capturing ? (
-                <LoaderCircle className="preview-spinner" size={14} />
-              ) : (
-                <Camera size={14} />
-              )}
-              <span>{capturing ? '生成中…' : '截图插入'}</span>
-            </button>
-          </div>
-        </div>
-        {captureMessage && (
-          <p
-            className={`preview-capture-state${captureMessage === '已插入文档' ? ' is-success' : ''}`}
-            role="status"
-          >
-            {captureMessage}
-          </p>
-        )}
+          <span>截图</span>
+        </IconButton>
       </div>
+      {captureMessage && (
+        <p
+          className={`preview-capture-state${captureMessage === '已插入文档' ? ' is-success' : ''}`}
+          role="status"
+        >
+          {captureMessage}
+        </p>
+      )}
       <div className="preview-slot" ref={slot}>
         {scale > 0 && (
           <div className="preview-device">

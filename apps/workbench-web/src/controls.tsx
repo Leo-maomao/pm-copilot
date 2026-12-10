@@ -29,13 +29,18 @@ export function IconButton({
 
 export function PanelFullscreenButton({
   active,
+  panel,
   onToggle,
 }: {
   active: boolean;
+  panel: string;
   onToggle: () => void;
 }) {
   return (
-    <IconButton label={active ? '退出全屏' : '全屏'} onClick={onToggle}>
+    <IconButton
+      label={active ? `退出${panel}全屏` : `全屏${panel}`}
+      onClick={onToggle}
+    >
       {active ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
     </IconButton>
   );

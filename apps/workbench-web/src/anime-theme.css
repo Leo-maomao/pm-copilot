@@ -31,13 +31,13 @@
   --radius: 16px;
   --radius-sm: 10px;
   --menu-shadow: 0 18px 52px #41324826, 0 2px 9px #41324814;
-  --glass-canvas: rgb(248 240 243 / 30%);
-  --glass-chrome: rgb(255 250 247 / 72%);
-  --glass-paper: rgb(255 253 250 / 84%);
+  --glass-canvas: rgb(248 240 243 / 20%);
+  --glass-chrome: rgb(255 250 247 / 68%);
+  --glass-navigation: rgb(37 33 51 / 69%);
+  --glass-paper: rgb(255 253 250 / 73%);
   --glass-control: rgb(255 250 247 / 88%);
   --glass-border: rgb(255 255 255 / 42%);
-  --glass-blur: blur(18px) saturate(0.96);
-  --glass-blur-soft: blur(12px) saturate(0.98);
+  --glass-blur-soft: blur(5px) saturate(0.98);
 }
 
 .app--anime {
@@ -78,7 +78,7 @@
 
 @media (max-aspect-ratio: 20 / 9) {
   .app--anime::after {
-    mask-image: linear-gradient(transparent, #000 1%, #000 99%, transparent);
+    mask-image: linear-gradient(transparent, #000 5%, #000 95%, transparent);
   }
 }
 
@@ -110,28 +110,15 @@
 .app--anime .app-identity {
   position: relative;
   gap: 10px;
-  padding-inline: 18px;
+  padding-inline: var(--wb-gutter);
   overflow: hidden;
   color: #fff8fd;
-  background: rgb(37 33 51 / 82%);
-  backdrop-filter: var(--glass-blur-soft);
 }
 
 .app--anime .app-header[data-rail="true"] .app-identity {
   flex-basis: var(--left);
   border-right: 0;
-  background: rgb(37 33 51 / 82%);
-}
-
-.app--anime .app-identity::after {
-  position: absolute;
-  inset: auto -24px -34px auto;
-  width: 110px;
-  height: 110px;
-  border-radius: 50%;
-  background: #f2c8d722;
-  content: "";
-  pointer-events: none;
+  background: transparent;
 }
 
 .app--anime .brand-copy {
@@ -232,13 +219,22 @@
 }
 
 .app--anime .workspace {
-  background: var(--glass-canvas);
-  backdrop-filter: var(--glass-blur);
+  background:
+    linear-gradient(
+      var(--glass-chrome) var(--wb-pane-header),
+      transparent calc(var(--wb-pane-header) + var(--wb-tool-rail) + 24px)
+    ),
+    var(--glass-canvas);
 }
 
 .app--anime .workspace-center {
   position: relative;
   padding-bottom: 0;
+}
+
+.app--anime :is(.left-column, .collapsed-left) {
+  background: var(--glass-navigation);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .app--anime .sidebar {
@@ -248,8 +244,7 @@
   overflow: hidden;
   color: #f4eaf0;
   border-right: 0;
-  background: rgb(37 33 51 / 82%);
-  backdrop-filter: var(--glass-blur-soft);
+  background: transparent;
 }
 
 .app--anime .sidebar-sections {
@@ -321,7 +316,6 @@
 }
 
 .app--anime .side-item.is-active {
-  --focus-ring: #492039;
   background: rgb(235 207 221 / 18%);
   box-shadow:
     inset 0 0 0 1px rgb(255 255 255 / 20%),
@@ -436,8 +430,7 @@
   min-height: var(--wb-pane-header, 48px);
   padding-inline: var(--wb-gutter, 16px);
   border-bottom-color: transparent;
-  background: var(--glass-chrome);
-  backdrop-filter: var(--glass-blur-soft);
+  background: transparent;
 }
 
 .app--anime .pane-title {
@@ -453,14 +446,9 @@
   font-weight: 680;
 }
 
-.app--anime .select-menu > .select-menu-trigger {
-  background: var(--glass-control);
-  backdrop-filter: var(--glass-blur-soft);
-}
-
 .app--anime .icon-button {
   color: var(--muted);
-  border-radius: 9px;
+  border-radius: var(--wb-radius-control);
 }
 
 .app--anime .icon-button:hover:not(:disabled) {
@@ -481,7 +469,7 @@
   .icon-button:is(
     .is-active,
     [aria-pressed="true"],
-    [aria-expanded="true"]
+    [aria-expanded="true"]:not([data-panel-collapse])
   ):not(:disabled) {
   color: var(--control-selected-ink);
   background: var(--selected);
@@ -536,10 +524,25 @@
   background: var(--hover);
 }
 
+.app--anime .collapsed-left {
+  --focus-ring: #ffeaf4;
+}
+
+.app--anime .collapsed-left :is(.icon-button, .collapsed-panel) {
+  color: #f1e2eb;
+  border: 0;
+  background: transparent;
+}
+
+.app--anime .collapsed-left :is(.icon-button, .collapsed-panel):hover {
+  color: #fff8fd;
+  background: #ffffff21;
+}
+
 .app--anime .document-scroll {
   padding-bottom: 146px;
   background: transparent;
-  scrollbar-color: #d2acbb transparent;
+  scrollbar-color: color-mix(in srgb, var(--quiet) 46%, transparent) transparent;
 }
 
 .app--anime .document-article {
@@ -639,13 +642,10 @@
 .app--anime .doc-formatting {
   min-height: var(--wb-tool-rail, 40px);
   border-bottom-color: transparent;
-  background: var(--glass-chrome);
-  backdrop-filter: var(--glass-blur-soft);
+  background: transparent;
 }
 
 .app--anime .chat-pane {
-  --chat-inset: clamp(18px, 3.8vw, 48px);
-  --chat-surface: rgb(255 250 246 / 68%);
   flex: none;
   min-height: 0;
   background: transparent;
@@ -869,10 +869,6 @@
   background: transparent;
 }
 
-.app--anime .prototype .pane-header {
-  background: var(--glass-chrome);
-}
-
 .app--anime .device-tabs button {
   border-radius: var(--wb-radius-control, 10px);
   color: var(--muted);
@@ -886,7 +882,6 @@
 .app--anime .device-tabs button[aria-pressed="true"] {
   color: var(--control-selected-ink);
   background: var(--selected);
-  box-shadow: inset 0 0 0 1px var(--control-hover-border);
   font-weight: 650;
 }
 
@@ -895,45 +890,7 @@
 }
 
 .app--anime .prototype-board {
-  background-color: rgb(255 250 247 / 12%);
-  background-image:
-    linear-gradient(var(--glass-chrome), var(--glass-chrome)),
-    radial-gradient(
-      color-mix(in srgb, var(--quiet) 16%, transparent) 0.6px,
-      transparent 0.6px
-    );
-  background-repeat: no-repeat, repeat;
-  background-size:
-    100% 40px,
-    16px 16px;
-  backdrop-filter: var(--glass-blur-soft);
-}
-
-.app--anime .preview-controls {
-  border-color: transparent;
   background: transparent;
-}
-
-.app--anime .preview-page-name {
-  min-height: var(--wb-control, 30px);
-  border-radius: var(--control-radius);
-  color: var(--ink);
-  background: var(--glass-control);
-}
-
-.app--anime .preview-capture-button {
-  background: var(--glass-control);
-  backdrop-filter: var(--glass-blur-soft);
-}
-
-.app--anime .preview-device-tools {
-  padding: 0;
-  border-radius: var(--control-radius);
-  background: transparent;
-}
-
-.app--anime .preview-device-tools :is(button, a, summary):focus-visible {
-  outline-offset: -2px;
 }
 
 .app--anime .preview-device {
@@ -1097,10 +1054,6 @@
 
   .app--anime .app-header[data-rail="true"] .app-identity {
     flex-basis: auto;
-    border-right: 0;
-    background:
-      radial-gradient(circle at 82% 0%, #d08ca8 0, transparent 36%),
-      linear-gradient(125deg, #211f33 0%, #352c43 58%, #513c51 100%);
   }
 
   .app--anime .header-stage {

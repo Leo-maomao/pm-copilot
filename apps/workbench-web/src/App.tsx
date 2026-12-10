@@ -14,7 +14,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
-  Settings2,
+  Settings,
   X,
 } from 'lucide-react';
 import {
@@ -753,7 +753,7 @@ export function App() {
                 label="连接设置"
                 onClick={() => setDialog('settings')}
               >
-                <Settings2 size={15} />
+                <Settings size={15} />
               </IconButton>
               <button
                 className="collapsed-panel collapsed-panel--vertical"
@@ -782,7 +782,7 @@ export function App() {
                       label="连接设置"
                       onClick={() => setDialog('settings')}
                     >
-                      <Settings2 size={15} />
+                      <Settings size={15} />
                     </IconButton>
                     <IconButton
                       ref={filesToggle}

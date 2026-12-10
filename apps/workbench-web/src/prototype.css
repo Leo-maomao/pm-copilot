@@ -17,7 +17,7 @@
 
 .prototype-device-tabs {
   flex: 1 1 auto;
-  justify-content: center;
+  justify-content: safe center;
   padding: 0;
   scrollbar-width: none;
 }
@@ -28,6 +28,7 @@
 
 .device-tabs button {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   gap: 5px;
@@ -92,42 +93,20 @@
 .preview-controls {
   position: relative;
   z-index: 1;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px 8px;
-  min-height: var(--wb-tool-rail, 40px);
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
-}
-
-.preview-page-controls,
-.preview-device-bar {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
-  padding: 0;
+  height: var(--wb-tool-rail);
 }
 
-.preview-page-controls {
-  overflow: hidden;
-}
-
-.preview-page-controls .select-menu:first-child,
-.preview-device-bar .select-menu,
+.preview-page-choice,
 .preview-page-name {
-  flex: 1;
+  flex: 1 1 110px;
 }
 
-.preview-page-controls .select-menu + .select-menu {
-  flex: 0 1 45%;
+.preview-state-choice {
+  flex: 1 1 90px;
 }
 
 .preview-page-name {
@@ -136,7 +115,6 @@
   min-width: 0;
   gap: 7px;
   padding-inline: 7px;
-  min-height: var(--wb-control, 30px);
   color: var(--muted);
   font-size: 12px;
 }
@@ -152,41 +130,28 @@
   white-space: nowrap;
 }
 
-.preview-device-bar {
-  flex: 0 1 auto;
-  justify-content: flex-end;
-}
-
-.preview-device-bar .select-menu-trigger {
-  max-width: 168px;
+.preview-resolution-choice {
+  flex: 0 0 auto;
   font-variant-numeric: tabular-nums;
 }
 
-.preview-device-tools {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex: none;
+.preview-capture-action > span {
+  display: none;
 }
 
-.preview-capture-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--control-border);
-  border-radius: 999px;
-  color: var(--control-selected-ink);
-  background: var(--panel);
-  font-size: 11px;
-  font-weight: 650;
-  white-space: nowrap;
-}
+@container (min-width: 390px) {
+  .preview-controls .preview-capture-action {
+    display: inline-flex;
+    justify-content: center;
+    gap: 5px;
+    width: auto;
+    padding-inline: 7px;
+    font-size: 11px;
+  }
 
-.preview-capture-button:hover:not(:disabled) {
-  border-color: var(--control-hover-border);
-  background: var(--hover);
+  .preview-capture-action > span {
+    display: inline;
+  }
 }
 
 .preview-spinner {
@@ -194,15 +159,22 @@
 }
 
 .preview-capture-state {
-  grid-column: 1 / -1;
-  min-height: 22px;
-  padding: 1px 4px;
+  position: absolute;
+  z-index: 2;
+  inset: auto 0 0;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 6px 10px;
+  border-radius: var(--wb-radius-control);
   color: var(--error);
+  background: var(--panel);
   font-size: 11px;
+  box-shadow: var(--menu-shadow);
 }
 
 .preview-capture-state.is-success {
-  color: #53765e;
+  color: var(--ink);
 }
 
 @keyframes preview-spin {
@@ -211,39 +183,20 @@
   }
 }
 
-@container (max-width: 540px) {
-  .preview-capture-button span {
-    display: none;
-  }
-
-  .preview-capture-button {
-    width: var(--wb-action, 28px);
-    padding: 0;
-    justify-content: center;
-  }
-
-  .preview-device-bar .select-menu-trigger {
-    max-width: 148px;
+@container (max-width: 380px) {
+  .preview-controls .select-menu-trigger {
+    gap: 4px;
+    padding-inline: 6px;
   }
 }
 
-@container (max-width: 380px) {
-  .preview-controls {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
+@container (max-width: 340px) {
+  .prototype-device-tabs button {
+    padding-inline: 6px;
   }
 
-  .preview-device-bar {
-    justify-content: space-between;
-  }
-
-  .preview-device-bar .select-menu,
-  .preview-page-controls .select-menu + .select-menu {
-    flex: 1 1 0;
-  }
-
-  .preview-page-controls {
-    width: 100%;
+  .prototype-device-tabs button svg {
+    display: none;
   }
 }
 

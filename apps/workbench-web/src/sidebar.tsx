@@ -148,8 +148,12 @@ export function Sidebar({
               title="项目资料"
               actions={
                 <>
-                  <IconButton label="导入项目资料" onClick={onImport}>
-                    <FolderInput size={15} aria-hidden="true" />
+                  <IconButton
+                    className="side-import"
+                    label="导入项目资料"
+                    onClick={onImport}
+                  >
+                    导入
                   </IconButton>
                   <IconButton label="新建文档" onClick={onNewDocument}>
                     <Plus size={16} />

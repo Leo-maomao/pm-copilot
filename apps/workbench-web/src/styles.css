@@ -362,14 +362,19 @@ button,
   width: 40px;
   min-height: 0;
   color: #f4eaf0;
-  background: rgb(37 33 51 / 82%);
-  backdrop-filter: var(--glass-blur-soft);
+  background: var(--sidebar);
 }
 .collapsed-left-settings {
   margin: 10px auto 0;
 }
 .collapsed-left > .collapsed-panel--vertical {
-  flex: 1 1 auto;
+  flex: none;
+  align-self: center;
+  width: var(--wb-action);
+  min-height: var(--wb-action);
+  margin-top: 6px;
+  padding: 0;
+  align-items: center;
   border: 0;
   color: #f1e2eb;
   background: transparent;
