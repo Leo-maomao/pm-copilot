@@ -1,4 +1,4 @@
-.app--momo {
+.app--anime {
   --ink: #332b3f;
   --muted: #756b7d;
   --quiet: #7e6f83;
@@ -23,50 +23,56 @@
   --radius-sm: 10px;
   --menu-shadow: 0 18px 52px #41324826, 0 2px 9px #41324814;
   color: var(--ink);
-  background:
-    radial-gradient(circle at 12% -8%, #fde5eb 0, transparent 30%),
-    linear-gradient(180deg, #fffaf6, #fdf6f7);
+  background-color: #f5e9ef;
+  background-image:
+    linear-gradient(115deg, #fffaf640 0%, #f7eef22e 46%, #eeedfa36 100%),
+    url("./assets/workbench-wallpaper.jpg");
+  background-position: center;
+  background-size: cover;
+  background-attachment: fixed;
 }
 
-.app--momo button,
-.app--momo input,
-.app--momo textarea,
-.app--momo select {
+.app--anime button,
+.app--anime input,
+.app--anime textarea,
+.app--anime select {
   letter-spacing: 0;
 }
 
-.app--momo :is(button, a, input, textarea, [role="separator"]):focus-visible {
+.app--anime :is(button, a, input, textarea, [role="separator"]):focus-visible {
   outline-color: var(--focus-ring);
 }
 
-.app--momo .app-header {
+.app--anime .app-header {
   flex: none;
   min-height: 56px;
   height: 56px;
-  background: var(--panel);
+  background: #fffaf694;
   border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(20px) saturate(1.05);
 }
 
-.app--momo .app-identity {
+.app--anime .app-identity {
   position: relative;
   gap: 10px;
   padding-inline: 18px;
   overflow: hidden;
   color: #fff8fd;
   background:
-    radial-gradient(circle at 82% 0%, #d08ca8 0, transparent 36%),
-    linear-gradient(125deg, #211f33 0%, #352c43 58%, #513c51 100%);
+    radial-gradient(circle at 82% 0%, #d08ca8aa 0, transparent 36%),
+    linear-gradient(125deg, #211f33df 0%, #352c43da 58%, #513c51d4 100%);
+  backdrop-filter: blur(20px) saturate(0.9);
 }
 
-.app--momo .app-header[data-rail="true"] .app-identity {
+.app--anime .app-header[data-rail="true"] .app-identity {
   flex-basis: calc(var(--left) + 1px);
   border-right: 1px solid #50445a;
   background:
-    radial-gradient(circle at 82% 0%, #d08ca8 0, transparent 36%),
-    linear-gradient(125deg, #211f33 0%, #352c43 58%, #513c51 100%);
+    radial-gradient(circle at 82% 0%, #d08ca8aa 0, transparent 36%),
+    linear-gradient(125deg, #211f33df 0%, #352c43da 58%, #513c51d4 100%);
 }
 
-.app--momo .app-identity::after {
+.app--anime .app-identity::after {
   position: absolute;
   inset: auto -24px -34px auto;
   width: 110px;
@@ -77,27 +83,7 @@
   pointer-events: none;
 }
 
-.app--momo .brand-mark {
-  position: relative;
-  z-index: 1;
-  width: 36px;
-  height: 36px;
-  overflow: hidden;
-  border-radius: 50%;
-  color: inherit;
-  background: #403149;
-  box-shadow:
-    0 0 0 2px #ffffff24,
-    0 8px 20px #160a17a8;
-}
-
-.app--momo .brand-mark > svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.app--momo .brand-copy {
+.app--anime .brand-copy {
   position: relative;
   z-index: 1;
   display: flex;
@@ -106,14 +92,14 @@
   gap: 1px;
 }
 
-.app--momo .brand-text {
+.app--anime .brand-text {
   font-size: 15px;
   font-weight: 720;
   line-height: 1.2;
   letter-spacing: 0.01em;
 }
 
-.app--momo .brand-sub {
+.app--anime .brand-sub {
   color: #d9bcc8;
   font-size: 9px;
   font-weight: 650;
@@ -121,14 +107,15 @@
   letter-spacing: 0.11em;
 }
 
-.app--momo .header-stage {
+.app--anime .header-stage {
   gap: 16px;
   padding-inline: 20px;
   border-bottom: 0;
-  background: #fffaf6d9;
+  background: #fffaf694;
+  backdrop-filter: blur(14px) saturate(1.04);
 }
 
-.app--momo .header-project {
+.app--anime .header-project {
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -136,21 +123,21 @@
   margin-right: auto;
 }
 
-.app--momo .header-project > span {
+.app--anime .header-project > span {
   color: var(--quiet);
   font-size: 9px;
   font-weight: 600;
   letter-spacing: 0.08em;
 }
 
-.app--momo .active-project {
+.app--anime .active-project {
   margin: 0;
   color: var(--ink);
   font-size: 14px;
   font-weight: 680;
 }
 
-.app--momo .header-state {
+.app--anime .header-state {
   display: inline-flex;
   min-height: 28px;
   align-items: center;
@@ -165,7 +152,7 @@
   white-space: nowrap;
 }
 
-.app--momo .header-state i {
+.app--anime .header-state i {
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -173,71 +160,61 @@
   box-shadow: 0 0 0 3px #e8cbcc55;
 }
 
-.app--momo .workspace {
-  background: #f7eef2;
+.app--anime .workspace {
+  background: transparent;
 }
 
-.app--momo .sidebar {
+.app--anime .sidebar {
   position: relative;
   overflow: hidden;
   color: #f4eaf0;
   border-right: 1px solid #50445a;
   background:
-    radial-gradient(circle at 100% 0%, #78506f 0, transparent 30%),
-    linear-gradient(180deg, #242135 0%, #2d283d 46%, #3a3248 100%);
+    radial-gradient(circle at 100% 0%, #78506f8c 0, transparent 30%),
+    linear-gradient(180deg, #242135b3 0%, #2d283dae 46%, #3a3248a8 100%);
+  backdrop-filter: blur(18px) saturate(0.9);
 }
 
-.app--momo .sidebar-watermark {
-  position: absolute;
-  right: -86px;
-  bottom: -28px;
-  width: 310px;
-  height: auto;
-  opacity: 0.12;
-  pointer-events: none;
-  filter: saturate(0.92);
-}
-
-.app--momo .sidebar-sections {
+.app--anime .sidebar-sections {
   position: relative;
   z-index: 1;
   padding: 13px 10px 11px;
   scrollbar-color: #80677b transparent;
 }
 
-.app--momo .side-section + .side-section {
+.app--anime .side-section + .side-section {
   margin-block-start: 12px;
   padding-top: 7px;
   border-top: 1px solid #ffffff14;
 }
 
-.app--momo .side-heading {
+.app--anime .side-heading {
   min-height: 30px;
   padding-left: 10px;
 }
 
-.app--momo .side-heading h2 {
+.app--anime .side-heading h2 {
   color: #cbb4be;
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.08em;
 }
 
-.app--momo .side-heading .icon-button {
+.app--anime .side-heading .icon-button {
   color: #d0b1bd;
 }
 
-.app--momo .side-heading .icon-button:hover:not(:disabled) {
+.app--anime .side-heading .icon-button:hover:not(:disabled) {
   color: #fff8fd;
   background: #ffffff12;
 }
 
-.app--momo .side-list {
+.app--anime .side-list {
   padding-block: 3px 2px;
 }
 
-.app--momo .tree-row,
-.app--momo .connections-link {
+.app--anime .tree-row,
+.app--anime .connections-link {
   min-height: 34px;
   gap: 9px;
   padding-inline: 10px;
@@ -246,65 +223,65 @@
   font-size: 12.5px;
 }
 
-.app--momo .tree-row svg {
+.app--anime .tree-row svg {
   color: #d2aeb9;
 }
 
-.app--momo .tree-row:not(.side-item-open):hover,
-.app--momo .side-item:hover {
+.app--anime .tree-row:not(.side-item-open):hover,
+.app--anime .side-item:hover {
   background: #ffffff0b;
 }
 
-.app--momo .side-item {
+.app--anime .side-item {
   border-radius: 12px;
 }
 
-.app--momo .side-item + .side-item {
+.app--anime .side-item + .side-item {
   margin-top: 3px;
 }
 
-.app--momo .side-item.is-active {
+.app--anime .side-item.is-active {
   background: linear-gradient(135deg, #d9adc0 0%, #bd879f 55%, #a18db6 100%);
   box-shadow:
     0 8px 20px #17111f47,
     inset 0 1px 0 #ffffff5c;
 }
 
-.app--momo .side-item.is-active .tree-row,
-.app--momo .side-item.is-active .tree-row svg {
+.app--anime .side-item.is-active .tree-row,
+.app--anime .side-item.is-active .tree-row svg {
   color: #33263d;
 }
 
-.app--momo .side-item.is-active .side-item-open {
+.app--anime .side-item.is-active .side-item-open {
   font-weight: 720;
 }
 
-.app--momo .side-item-actions > .icon-button {
+.app--anime .side-item-actions > .icon-button {
   width: 25px;
   height: 25px;
   color: #d1b2be;
 }
 
-.app--momo .side-item.is-active .side-item-actions > .icon-button {
+.app--anime .side-item.is-active .side-item-actions > .icon-button {
   color: #4b2d45;
 }
 
-.app--momo .side-item-actions > .icon-button:hover:not(:disabled) {
+.app--anime .side-item-actions > .icon-button:hover:not(:disabled) {
   background: #ffffff1c;
 }
 
-.app--momo
+.app--anime
   .side-item.is-active
   .side-item-actions
   > .icon-button:hover:not(:disabled) {
   background: #ffffff4a;
 }
 
-.app--momo .side-item-actions > .side-delete:is(:hover, :focus-visible) {
+.app--anime .side-item-actions > .side-delete:is(:hover, :focus-visible) {
   color: #f2d8e2;
 }
 
-.app--momo .folder-count {
+.app--anime .folder-count {
   min-width: 18px;
   padding: 1px 6px;
   border-radius: 999px;
@@ -313,33 +290,33 @@
   font-size: 9px;
 }
 
-.app--momo .folder-content {
+.app--anime .folder-content {
   margin: 2px 0 3px 15px;
   padding-left: 6px;
   border-left-color: #ffffff19;
 }
 
-.app--momo .side-share,
-.app--momo .side-link,
-.app--momo .side-empty {
+.app--anime .side-share,
+.app--anime .side-link,
+.app--anime .side-empty {
   color: #c9b1bb;
 }
 
-.app--momo .side-share {
+.app--anime .side-share {
   color: #dbadbd;
 }
 
-.app--momo .side-chat-edit input {
+.app--anime .side-chat-edit input {
   color: #fff8fd;
   border-color: #645569;
   background: #ffffff0d;
 }
 
-.app--momo .side-chat-edit-actions {
+.app--anime .side-chat-edit-actions {
   color: #d7bdc5;
 }
 
-.app--momo .side-footer {
+.app--anime .side-footer {
   position: relative;
   z-index: 2;
   padding: 9px 10px 11px;
@@ -347,104 +324,68 @@
   background: #201c2fb8;
 }
 
-.app--momo .side-profile {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-bottom: 5px;
-  padding: 7px 8px;
-  border: 1px solid #ffffff10;
-  border-radius: 14px;
-  background: #ffffff08;
-}
-
-.app--momo .side-profile-mark {
-  display: grid;
-  width: 44px;
-  height: 44px;
-  flex: none;
-  place-items: center;
-  overflow: hidden;
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 2px #ffffff17,
-    0 5px 14px #1207155c;
-}
-
-.app--momo .side-profile-copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.app--momo .side-profile-copy strong {
-  color: #fff9fd;
-  font-size: 12px;
-  font-weight: 680;
-}
-
-.app--momo .side-profile-copy span {
-  color: #c2acb8;
-  font-size: 9px;
-}
-
-.app--momo .connections-link {
+.app--anime .connections-link {
   min-height: 32px;
   color: #d2b9c1;
 }
 
-.app--momo .connections-link:hover {
+.app--anime .connections-link:hover {
   background: #ffffff0b;
 }
 
-.app--momo .divider {
+.app--anime .divider {
   background: #e7d9df;
 }
 
-.app--momo .divider:hover,
-.app--momo .divider:focus-visible,
-.app--momo .divider:active {
+.app--anime .divider:hover,
+.app--anime .divider:focus-visible,
+.app--anime .divider:active {
   background: var(--signal);
 }
 
-.app--momo .pane {
-  background: var(--panel);
+.app--anime .pane {
+  background: transparent;
 }
 
-.app--momo .pane-header {
+.app--anime .document-pane {
+  background: #fffaf647;
+  backdrop-filter: blur(10px) saturate(1.02);
+}
+
+.app--anime .pane-header {
   min-height: 44px;
   padding-inline: 16px;
   border-bottom-color: var(--line);
-  background: #fffaf6eb;
+  background: #fffaf6c7;
+  backdrop-filter: blur(10px);
 }
 
-.app--momo .pane-title {
+.app--anime .pane-title {
   color: var(--muted);
 }
 
-.app--momo .pane-title > svg {
+.app--anime .pane-title > svg {
   color: var(--accent);
 }
 
-.app--momo .pane-title h2 {
+.app--anime .pane-title h2 {
   font-size: 12px;
   font-weight: 680;
 }
 
-.app--momo .icon-button {
+.app--anime .icon-button {
   color: #887386;
   border-radius: 9px;
 }
 
-.app--momo .icon-button:hover:not(:disabled),
-.app--momo .icon-button.is-active {
+.app--anime .icon-button:hover:not(:disabled),
+.app--anime .icon-button.is-active {
   color: var(--ink);
   background: #f6e9ed;
 }
 
-.app--momo .primary-button,
-.app--momo .secondary-button {
+.app--anime .primary-button,
+.app--anime .secondary-button {
   min-height: 32px;
   padding-inline: 12px;
   border-radius: 999px;
@@ -452,35 +393,36 @@
   font-weight: 620;
 }
 
-.app--momo .primary-button {
+.app--anime .primary-button {
   border-color: transparent;
   background: linear-gradient(135deg, #c87697, #9971b3);
   box-shadow: 0 6px 16px #8c3b5f26;
 }
 
-.app--momo .primary-button:hover:not(:disabled) {
+.app--anime .primary-button:hover:not(:disabled) {
   background: linear-gradient(135deg, #b86486, #8762a6);
 }
 
-.app--momo .secondary-button {
+.app--anime .secondary-button {
   border-color: #ecd4e2;
   background: #fffaf6;
 }
 
-.app--momo .secondary-button:hover:not(:disabled) {
+.app--anime .secondary-button:hover:not(:disabled) {
   border-color: #ddc3ce;
   background: #fcf1f3;
 }
 
-.app--momo .document-scroll {
+.app--anime .document-scroll {
   background:
-    radial-gradient(circle at 12% 0%, #f8e7ea 0, transparent 30%),
-    radial-gradient(circle at 92% 18%, #e8eafb 0, transparent 28%),
-    linear-gradient(180deg, #f8eff1, #f5ebef);
+    radial-gradient(circle at 12% 0%, #f8e7ea66 0, transparent 30%),
+    radial-gradient(circle at 92% 18%, #e8eafb66 0, transparent 28%),
+    linear-gradient(180deg, #f8eff152, #f5ebef75);
   scrollbar-color: #d2acbb transparent;
+  backdrop-filter: blur(5px);
 }
 
-.app--momo .document-article {
+.app--anime .document-article {
   position: relative;
   width: calc(100% - 32px);
   max-width: 820px;
@@ -489,13 +431,14 @@
   overflow: hidden;
   border: 1px solid #eadde0;
   border-radius: 18px;
-  background: #fffdf9;
+  background: #fffdf9d6;
+  backdrop-filter: blur(10px);
   box-shadow:
     0 20px 54px #4f334517,
     0 3px 10px #4f33450d;
 }
 
-.app--momo .document-article::before {
+.app--anime .document-article::before {
   position: absolute;
   inset: 0 0 auto;
   height: 3px;
@@ -503,7 +446,7 @@
   content: "";
 }
 
-.app--momo .document-article .ui-input.document-title-input {
+.app--anime .document-article .ui-input.document-title-input {
   color: #34293e;
   font-size: clamp(25px, 4.8cqi, 34px);
   font-weight: 760;
@@ -511,18 +454,18 @@
   line-height: 1.2;
 }
 
-.app--momo .doc-body {
+.app--anime .doc-body {
   margin-top: clamp(24px, 3.8cqi, 32px);
 }
 
-.app--momo .doc-body .markdown,
-.app--momo .doc-rich-body {
+.app--anime .doc-body .markdown,
+.app--anime .doc-rich-body {
   color: #45394b;
   font-size: 14.5px;
   line-height: 1.82;
 }
 
-.app--momo .doc-body .markdown h2 {
+.app--anime .doc-body .markdown h2 {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -533,7 +476,7 @@
   line-height: 1.4;
 }
 
-.app--momo .doc-body .markdown h2::before {
+.app--anime .doc-body .markdown h2::before {
   width: 7px;
   height: 7px;
   flex: none;
@@ -543,115 +486,95 @@
   content: "";
 }
 
-.app--momo .doc-body .markdown h3 {
+.app--anime .doc-body .markdown h3 {
   margin-top: 1.3em;
   color: #54394f;
   font-size: 15.5px;
   font-weight: 700;
 }
 
-.app--momo .doc-body .markdown :is(td, th) {
+.app--anime .doc-body .markdown :is(td, th) {
   border-color: #e9dde1;
   padding: 8px 10px;
 }
 
-.app--momo .doc-body .markdown th {
+.app--anime .doc-body .markdown th {
   color: #513649;
   background: #fdf0f3;
   font-weight: 680;
 }
 
-.app--momo .doc-body .markdown blockquote {
+.app--anime .doc-body .markdown blockquote {
   border-left-color: #c9829e;
   border-radius: 0 10px 10px 0;
   color: #6d5368;
   background: #fcf1f3;
 }
 
-.app--momo .doc-body .markdown code {
+.app--anime .doc-body .markdown code {
   color: #8b4a67;
   background: #fdf0f2;
 }
 
-.app--momo .doc-source-actions :is(a, button) {
+.app--anime .doc-source-actions :is(a, button) {
   color: #8a7488;
 }
 
-.app--momo .doc-formatting {
+.app--anime .doc-formatting {
   border-bottom-color: var(--line);
-  background: #fffaf6;
+  background: #fffaf6cc;
+  backdrop-filter: blur(10px);
 }
 
-.app--momo .doc-formatting .icon-button {
+.app--anime .doc-formatting .icon-button {
   color: #8a7488;
 }
 
-.app--momo .doc-formatting .icon-button:hover:not(:disabled),
-.app--momo .doc-formatting .icon-button[aria-pressed="true"] {
+.app--anime .doc-formatting .icon-button:hover:not(:disabled),
+.app--anime .doc-formatting .icon-button[aria-pressed="true"] {
   color: var(--accent-strong);
   background: #f6e8ed;
 }
 
-.app--momo .chat-pane {
+.app--anime .chat-pane {
   --chat-inset: clamp(18px, 3.8vw, 48px);
   --chat-surface: #f4e4e9;
   background:
-    radial-gradient(circle at 86% 4%, #fae9ec 0, transparent 33%),
-    linear-gradient(180deg, #fffaf6, #fbf1f3);
+    radial-gradient(circle at 86% 4%, #fae9ec99 0, transparent 33%),
+    linear-gradient(180deg, #fffaf68f, #fbf1f38a);
+  backdrop-filter: blur(14px) saturate(1.02);
 }
 
-.app--momo .chat-pane .chat-content,
-.app--momo .chat-pane .composer-wrap {
+.app--anime .chat-pane .chat-content,
+.app--anime .chat-pane .composer-wrap {
   max-width: 780px;
 }
 
-.app--momo .chat-pane .chat-content {
+.app--anime .chat-pane .chat-content {
   gap: 20px;
   padding-block: 20px 12px;
 }
 
-.app--momo .chat-scroll {
+.app--anime .chat-scroll {
   scrollbar-color: #d1afbc transparent;
 }
 
-.app--momo .chat-message {
+.app--anime .chat-message {
   margin: 0;
 }
 
-.app--momo .chat-message--assistant {
+.app--anime .chat-message--assistant {
   align-self: stretch;
 }
 
-.app--momo .chat-assistant-row {
-  display: flex;
-  max-width: 100%;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.app--momo .chat-assistant-mark {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  flex: none;
-  place-items: center;
-  overflow: hidden;
-  margin-top: 1px;
-  border-radius: 50%;
-  background: #f2e0e6;
-  box-shadow:
-    0 0 0 2px #ffffffb8,
-    0 4px 12px #5a304a1f;
-}
-
-.app--momo .chat-message--user {
+.app--anime .chat-message--user {
   align-self: flex-end;
   max-width: min(84%, 620px);
   padding: 0;
   background: transparent;
 }
 
-.app--momo .dsh-user-bubble {
+.app--anime .dsh-user-bubble {
   max-width: 100%;
   padding: 10px 16px;
   border-radius: 20px 20px 7px 20px;
@@ -665,75 +588,75 @@
   overflow-wrap: anywhere;
 }
 
-.app--momo .dsh-user-bubble .chat-message-body,
-.app--momo .dsh-user-bubble .markdown {
+.app--anime .dsh-user-bubble .chat-message-body,
+.app--anime .dsh-user-bubble .markdown {
   color: #fff9fd;
   font-size: 14px;
   line-height: 1.72;
 }
 
-.app--momo .dsh-user-bubble :is(a, code) {
+.app--anime .dsh-user-bubble :is(a, code) {
   color: #f0d3df;
 }
 
-.app--momo .dsh-user-bubble code {
+.app--anime .dsh-user-bubble code {
   background: #ffffff17;
 }
 
-.app--momo .dsh-user-bubble blockquote {
+.app--anime .dsh-user-bubble blockquote {
   color: #e9d4de;
   background: #ffffff10;
 }
 
-.app--momo .chat-message-body {
+.app--anime .chat-message-body {
   color: var(--ink);
   font-size: 14px;
 }
 
-.app--momo .chat-message-body .markdown {
+.app--anime .chat-message-body .markdown {
   font-size: 14px;
   line-height: 1.76;
 }
 
-.app--momo .chat-message-body .markdown :is(h2, h3, h4, h5, h6) {
+.app--anime .chat-message-body .markdown :is(h2, h3, h4, h5, h6) {
   color: #4c3448;
 }
 
-.app--momo .chat-message-body .markdown blockquote {
+.app--anime .chat-message-body .markdown blockquote {
   border-left-color: #c68ba3;
   border-radius: 0 8px 8px 0;
   background: #fdf0f3;
 }
 
-.app--momo .chat-message-body .markdown code {
+.app--anime .chat-message-body .markdown code {
   color: #8b4a67;
   background: #fdf0f2;
 }
 
-.app--momo .chat-attachment {
+.app--anime .chat-attachment {
   border-color: #e8d5dd;
   border-radius: 999px;
   background: #fffaf6;
 }
 
-.app--momo .dsh-user-bubble .chat-attachment {
+.app--anime .dsh-user-bubble .chat-attachment {
   color: #f6edf1;
   border-color: #ffffff24;
   background: #ffffff12;
 }
 
-.app--momo .inline-task {
+.app--anime .inline-task {
   border: 1px solid #ead6de;
   border-radius: 999px;
   background: #fcf1f3;
 }
 
-.app--momo .inline-task--waiting {
+.app--anime .inline-task--waiting {
   color: #705638;
   background: #fff8ea;
 }
 
-.app--momo .chat-welcome {
+.app--anime .chat-welcome {
   display: grid;
   max-width: 340px;
   justify-items: center;
@@ -747,53 +670,41 @@
   background: #fffaf6db;
 }
 
-.app--momo .chat-welcome-mark {
-  display: grid;
-  width: 64px;
-  height: 64px;
-  place-items: center;
-  margin-bottom: 2px;
-  overflow: hidden;
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 5px #f8e0e6,
-    0 12px 26px #5430441f;
-}
-
-.app--momo .chat-welcome strong {
+.app--anime .chat-welcome strong {
   color: #4b3547;
   font-size: 15px;
   font-weight: 700;
 }
 
-.app--momo .chat-welcome > span:last-child {
+.app--anime .chat-welcome > span:last-child {
   font-size: 12px;
   line-height: 1.6;
 }
 
-.app--momo .composer-wrap {
+.app--anime .composer-wrap {
   padding-block: 8px 12px;
 }
 
-.app--momo .composer {
+.app--anime .composer {
   padding: 8px 10px 7px;
   border: 1px solid #e8d5dd;
   border-radius: 24px;
-  background: #fffaf6;
+  background: #fffaf6d9;
+  backdrop-filter: blur(18px);
   box-shadow:
     0 12px 38px #5230461c,
     0 2px 8px #5230460d,
     inset 0 1px 0 #ffffff;
 }
 
-.app--momo .composer:focus-within {
+.app--anime .composer:focus-within {
   border-color: #ca8ca9;
   box-shadow:
     0 0 0 4px #dfb7c42b,
     0 16px 42px #52304624;
 }
 
-.app--momo .composer textarea {
+.app--anime .composer textarea {
   min-height: 48px;
   padding: 8px 10px 4px;
   color: #3e3144;
@@ -801,22 +712,22 @@
   line-height: 24px;
 }
 
-.app--momo .composer textarea::placeholder {
+.app--anime .composer textarea::placeholder {
   color: #9e899d;
 }
 
-.app--momo .composer-toolbar {
+.app--anime .composer-toolbar {
   min-height: 36px;
 }
 
-.app--momo .model-label > .select-menu-trigger {
+.app--anime .model-label > .select-menu-trigger {
   min-height: 28px;
   border-radius: 999px;
   color: #887183;
   background: #fbf0f2;
 }
 
-.app--momo .composer-toolbar .send-button {
+.app--anime .composer-toolbar .send-button {
   width: 34px;
   height: 34px;
   border-radius: 50%;
@@ -825,54 +736,55 @@
   box-shadow: 0 6px 16px #8c3c602e;
 }
 
-.app--momo .composer-toolbar .send-button:not(:disabled):hover {
+.app--anime .composer-toolbar .send-button:not(:disabled):hover {
   background: linear-gradient(135deg, #b86386, #8665a4);
 }
 
-.app--momo .composer-toolbar .send-button:disabled {
+.app--anime .composer-toolbar .send-button:disabled {
   color: #b19ba7;
   background: #f1e5e9;
   box-shadow: none;
 }
 
-.app--momo .reference-chip {
+.app--anime .reference-chip {
   border-color: #e8d6de;
   border-radius: 999px;
   color: #875d76;
   background: #fcf1f3;
 }
 
-.app--momo .prototype {
-  background: #f6eef1;
+.app--anime .prototype {
+  background: #f6eef176;
+  backdrop-filter: blur(14px) saturate(0.98);
 }
 
-.app--momo .prototype .pane-header {
-  background: #fffaf6;
+.app--anime .prototype .pane-header {
+  background: #fffaf6cc;
 }
 
-.app--momo .prototype-toolbar {
+.app--anime .prototype-toolbar {
   border-bottom-color: #ebe0e2;
   background: #fffaf6bf;
 }
 
-.app--momo .device-tabs button {
+.app--anime .device-tabs button {
   border-radius: 9px;
   color: #8b7588;
 }
 
-.app--momo .device-tabs button:hover {
+.app--anime .device-tabs button:hover {
   color: #4b3547;
   background: #f5e8eb;
 }
 
-.app--momo .device-tabs button[aria-pressed="true"] {
+.app--anime .device-tabs button[aria-pressed="true"] {
   color: #7c4d67;
   background: #f8e6ec;
   box-shadow: inset 0 0 0 1px #e4cbd5;
 }
 
-.app--momo .prototype-board {
-  background-color: #f4ecef;
+.app--anime .prototype-board {
+  background-color: #f4ecef6b;
   background-image:
     radial-gradient(circle at 18% 16%, #f7dfe5 0, transparent 24%),
     radial-gradient(circle at 84% 76%, #e2e4f6 0, transparent 27%),
@@ -883,12 +795,12 @@
     18px 18px;
 }
 
-.app--momo .preview-page-name,
-.app--momo .preview-page-controls {
+.app--anime .preview-page-name,
+.app--anime .preview-page-controls {
   color: #82717e;
 }
 
-.app--momo .preview-device {
+.app--anime .preview-device {
   border-color: #e1d3da;
   border-radius: 16px;
   background: #fffaf6;
@@ -897,30 +809,30 @@
     0 3px 10px #4633420f;
 }
 
-.app--momo .preview-column[data-device-kind="phone"] .preview-device,
-.app--momo .preview-column[data-device-kind="tablet"] .preview-device {
+.app--anime .preview-column[data-device-kind="phone"] .preview-device,
+.app--anime .preview-column[data-device-kind="tablet"] .preview-device {
   background: #322b3b;
   box-shadow:
     0 0 0 1px #332c3b33,
     0 18px 42px #3f2b3926;
 }
 
-.app--momo .prototype-empty {
+.app--anime .prototype-empty {
   color: #887582;
 }
 
-.app--momo .empty-mark {
+.app--anime .empty-mark {
   color: #a57087;
   background: #f8e7ea;
 }
 
-.app--momo .network-banner {
+.app--anime .network-banner {
   color: #8c3d55;
   border-bottom-color: #e6d4db;
   background: #fdf2f3;
 }
 
-.app--momo .toast {
+.app--anime .toast {
   border-color: #e6d5dc;
   border-radius: 14px;
   background: #fffdf9;
@@ -929,105 +841,105 @@
     0 2px 8px #43303a12;
 }
 
-.app--momo .modal {
+.app--anime .modal {
   border-color: #e8d8df;
   border-radius: 20px;
   background: #fffdf9;
   box-shadow: 0 24px 70px #34273a54;
 }
 
-.app--momo .modal::backdrop {
+.app--anime .modal::backdrop {
   background: #25213166;
   backdrop-filter: blur(6px);
 }
 
-.app--momo .modal-header {
+.app--anime .modal-header {
   border-bottom-color: #eadce2;
   background: #fffdf9;
 }
 
-.app--momo .modal-header h2 {
+.app--anime .modal-header h2 {
   color: #493546;
   font-size: 16px;
   font-weight: 720;
 }
 
-.app--momo .form-stack label:not(.checkbox-line) {
+.app--anime .form-stack label:not(.checkbox-line) {
   color: #543c51;
 }
 
-.app--momo .form-stack input:not([type="checkbox"], [hidden]),
-.app--momo .form-stack textarea,
-.app--momo .form-stack select {
+.app--anime .form-stack input:not([type="checkbox"], [hidden]),
+.app--anime .form-stack textarea,
+.app--anime .form-stack select {
   border-color: #ecd4e2;
   border-radius: 10px;
   background: #fffaf6;
 }
 
-.app--momo .form-stack input:focus,
-.app--momo .form-stack textarea:focus,
-.app--momo .form-stack select:focus {
+.app--anime .form-stack input:focus,
+.app--anime .form-stack textarea:focus,
+.app--anime .form-stack select:focus {
   border-color: var(--focus-ring);
   box-shadow: 0 0 0 3px #dbbcc72e;
 }
 
-.app--momo .connection-row {
+.app--anime .connection-row {
   border-bottom-color: #f5e9ec;
 }
 
-.app--momo .connection-row > svg {
+.app--anime .connection-row > svg {
   color: #a98090;
 }
 
-.app--momo .connection-state--on {
+.app--anime .connection-state--on {
   color: #96516c;
 }
 
-.app--momo .callout,
-.app--momo .publication-preview {
+.app--anime .callout,
+.app--anime .publication-preview {
   border-color: #e9dbe1;
   border-radius: 12px;
   background: #fbf1f3;
 }
 
-.app--momo .file-pick {
+.app--anime .file-pick {
   border-color: #ddc8d1;
   border-radius: 12px;
   color: #93546d;
   background: #fbf1f3;
 }
 
-.app--momo .file-pick:hover {
+.app--anime .file-pick:hover {
   background: #faedf0;
 }
 
-.app--momo .checkbox-line .checkbox-face {
+.app--anime .checkbox-line .checkbox-face {
   border-color: #d5bdc6;
   border-radius: 6px;
 }
 
-.app--momo .checkbox-line input:checked + .checkbox-face {
+.app--anime .checkbox-line input:checked + .checkbox-face {
   border-color: var(--accent);
   background: var(--accent);
 }
 
-.app--momo .mobile-tabs {
+.app--anime .mobile-tabs {
   border-bottom-color: #e8dce1;
   background: #fffaf6;
 }
 
-.app--momo .mobile-tabs button[aria-current="page"] {
+.app--anime .mobile-tabs button[aria-current="page"] {
   border-color: var(--accent);
   background: #fff1f5;
 }
 
-.app--momo .app-loading {
+.app--anime .app-loading {
   color: #7d6d7a;
   background:
     radial-gradient(circle at 50% 38%, #fae9ec 0, transparent 26%), #fffaf6;
 }
 
-.app--momo .app-loading .brand-mark {
+.app--anime .app-loading .brand-mark {
   width: 44px;
   height: 44px;
   border-radius: 50%;
@@ -1036,12 +948,12 @@
 }
 
 @media (max-width: 760px) {
-  .app--momo .app-header {
+  .app--anime .app-header {
     height: 54px;
     min-height: 54px;
   }
 
-  .app--momo .app-header[data-rail="true"] .app-identity {
+  .app--anime .app-header[data-rail="true"] .app-identity {
     flex-basis: auto;
     border-right: 0;
     background:
@@ -1049,15 +961,15 @@
       linear-gradient(125deg, #211f33 0%, #352c43 58%, #513c51 100%);
   }
 
-  .app--momo .header-stage {
+  .app--anime .header-stage {
     border: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app--momo *,
-  .app--momo *::before,
-  .app--momo *::after {
+  .app--anime *,
+  .app--anime *::before,
+  .app--anime *::after {
     scroll-behavior: auto;
     transition: none;
     animation: none;

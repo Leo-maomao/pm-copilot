@@ -22,7 +22,6 @@ import {
 import { IconButton, Modal, PanelFullscreenButton } from './controls';
 import { UserMessageBubble } from './dsh/UserMessageBubble';
 import { Markdown } from './markdown';
-import { MomoMark } from './momo-mark';
 import { OptionPopup, SelectMenu } from './select-menu';
 import './chat-pane.css';
 
@@ -275,9 +274,6 @@ export function ChatPane({
         <div className="chat-content">
           {!chat?.messages.length && (
             <div className="chat-welcome">
-              <span className="chat-welcome-mark">
-                <MomoMark size={58} />
-              </span>
               <strong>从今天的想法开始</strong>
               <span>描述目标，或用 @ 引用一份项目资料。</span>
             </div>
@@ -311,12 +307,7 @@ export function ChatPane({
                     {body}
                   </UserMessageBubble>
                 ) : (
-                  <div className="chat-assistant-row">
-                    <span className="chat-assistant-mark">
-                      <MomoMark size={22} />
-                    </span>
-                    {body}
-                  </div>
+                  body
                 )}
               </article>
             );

@@ -31,6 +31,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## 桃桃主题
+## 双主角壁纸主题
 
-“桃桃”角色、渐变、星形装饰和界面配色由本项目创作，不使用第三方角色图片、Live2D、皮肤包或壁纸原图。桌面壁纸只用于提取奶油暖白、雾粉、藕紫、暮蓝和深梅色的配色方向。
+用户提供了 `壁纸2.webp` 作为本机皮肤素材，工作台生成了 `src/assets/workbench-wallpaper.jpg`，作为正式工作台整页半透明背景。不包含 Live2D、外部皮肤包或其他角色图片。壁纸素材的使用范围和权利归属由用户确认；该本地实现不把素材用于发布或再分发。

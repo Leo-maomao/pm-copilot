@@ -1,6 +1,6 @@
 # 工作台 UI 方向演示与后续选型
 
-- 状态　历史记录，已被 [ADR 0040](./0040-workbench-dsh-momo-theme.md) 取代
+- 状态　历史记录，已被 [ADR 0040](./0040-workbench-anime-wallpaper-theme.md) 取代
 - 日期　2026-12-09
 
 ## 历史背景

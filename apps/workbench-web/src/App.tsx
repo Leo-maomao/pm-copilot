@@ -26,7 +26,6 @@ import {
   DocumentPane,
   type Jump,
 } from './document-pane';
-import { MomoMark } from './momo-mark';
 import { PrototypePane } from './prototype';
 import { Sidebar } from './sidebar';
 import {
@@ -571,19 +570,16 @@ export function App() {
   const centerVisible = visible('document') || visible('chat');
   const centerPresent = centerVisible || (!mobile && !focus);
   return (
-    <div className="app app--momo" style={columnStyle}>
+    <div className="app app--anime" style={columnStyle}>
       <header
         className="app-header"
         data-rail={Boolean(workspace) && visible('files')}
       >
         {(!workspace || visible('files') || mobile) && (
           <div className="app-identity">
-            <span className="brand-mark">
-              <MomoMark size={34} />
-            </span>
             <span className="brand-copy">
-              <span className="brand-text">桃桃工作台</span>
-              <span className="brand-sub">PM Copilot</span>
+              <span className="brand-text">PM Copilot</span>
+              <span className="brand-sub">产品工作台</span>
             </span>
           </div>
         )}
