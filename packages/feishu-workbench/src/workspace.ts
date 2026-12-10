@@ -29,108 +29,125 @@ import type {
   ProjectRecord,
   PrototypeVersionRecord,
   SyncRunRecord,
+  TableKey,
   WorkspaceOverview,
 } from './types.js';
+import { fieldLabels } from './types.js';
 import { buildWorkbenchHtml } from './workbench-html.js';
 
 const now = () => new Date().toISOString();
+/** 面向界面的时间：多维表格里直接展示给产品和同事看，用本地可读格式。 */
+const stamp = (date = new Date()) => {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
 const id = () => randomUUID();
+
+/** 逻辑字段键 → 该数据表里实际使用的字段名（中文优先，兼容英文旧字段）。 */
+type FieldName = (key: string) => string;
 
 function fields(record: FeishuRecord): Record<string, unknown> {
   return record.fields;
 }
 
-function project(record: FeishuRecord): ProjectRecord {
+function project(record: FeishuRecord, f: FieldName): ProjectRecord {
   const value = fields(record);
+  const text = (key: string) => bitableText(value[f(key)]);
   return {
     recordId: record.recordId,
-    projectId: bitableText(value.projectId),
-    name: bitableText(value.name),
-    description: bitableText(value.description),
-    status: bitableText(value.status),
-    owner: bitableText(value.owner),
-    driveFolderToken: bitableText(value.driveFolderToken),
-    currentPrototypeVersion: bitableText(value.currentPrototypeVersion),
-    lastSyncedAt: bitableText(value.lastSyncedAt),
+    projectId: text('projectId'),
+    name: text('name'),
+    description: text('description'),
+    status: text('status'),
+    owner: text('owner'),
+    driveFolderToken: text('driveFolderToken'),
+    currentPrototypeVersion: text('currentPrototypeVersion'),
+    lastSyncedAt: text('lastSyncedAt'),
   };
 }
 
-function document(record: FeishuRecord): DocumentRecord {
+function document(record: FeishuRecord, f: FieldName): DocumentRecord {
   const value = fields(record);
+  const text = (key: string) => bitableText(value[f(key)]);
+  const shared = text('shareStatus');
   const shareStatus =
-    bitableText(value.shareStatus) === 'tenant_readable'
+    shared === 'tenant_readable' || shared === '组织内可读'
       ? 'tenant_readable'
       : 'private';
   return {
     recordId: record.recordId,
-    documentId: bitableText(value.documentId),
-    projectId: bitableText(value.projectId),
-    title: bitableText(value.title),
-    category: bitableText(value.category) || '需求文档',
-    status: bitableText(value.status) || '规划中',
+    documentId: text('documentId'),
+    projectId: text('projectId'),
+    title: text('title'),
+    category: text('category') || '需求文档',
+    status: text('status') || '规划中',
     shareStatus,
-    revision: bitableNumber(value.revision),
-    url: bitableText(value.url),
-    lastSyncedAt: bitableText(value.lastSyncedAt),
-    prototypeVersion: bitableText(value.prototypeVersion),
-    prototypeLinkBlockId: bitableText(value.prototypeLinkBlockId),
+    revision: bitableNumber(value[f('revision')]),
+    url: text('url'),
+    lastSyncedAt: text('lastSyncedAt'),
+    prototypeVersion: text('prototypeVersion'),
+    prototypeLinkBlockId: text('prototypeLinkBlockId'),
   };
 }
 
-function chunk(record: FeishuRecord): DocChunkRecord {
+function chunk(record: FeishuRecord, f: FieldName): DocChunkRecord {
   const value = fields(record);
+  const text = (key: string) => bitableText(value[f(key)]);
   return {
     recordId: record.recordId,
-    documentId: bitableText(value.documentId),
-    projectId: bitableText(value.projectId),
-    blockId: bitableText(value.blockId),
-    headingPath: bitableText(value.headingPath),
-    text: bitableText(value.text),
-    ordinal: bitableNumber(value.ordinal),
+    documentId: text('documentId'),
+    projectId: text('projectId'),
+    blockId: text('blockId'),
+    headingPath: text('headingPath'),
+    text: text('text'),
+    ordinal: bitableNumber(value[f('ordinal')]),
   };
 }
 
-function prototype(record: FeishuRecord): PrototypeVersionRecord {
+function prototype(record: FeishuRecord, f: FieldName): PrototypeVersionRecord {
   const value = fields(record);
+  const text = (key: string) => bitableText(value[f(key)]);
   return {
     recordId: record.recordId,
-    versionId: bitableText(value.versionId),
-    projectId: bitableText(value.projectId),
-    label: bitableText(value.label),
-    fileToken: bitableText(value.fileToken),
-    fileUrl: bitableText(value.fileUrl),
-    createdAt: bitableText(value.createdAt),
-    basedOnVersionId: bitableText(value.basedOnVersionId),
+    versionId: text('versionId'),
+    projectId: text('projectId'),
+    label: text('label'),
+    fileToken: text('fileToken'),
+    fileUrl: text('fileUrl'),
+    createdAt: text('createdAt'),
+    basedOnVersionId: text('basedOnVersionId'),
   };
 }
 
-function illustration(record: FeishuRecord): IllustrationRecord {
+function illustration(record: FeishuRecord, f: FieldName): IllustrationRecord {
   const value = fields(record);
-  const status = bitableText(value.status);
+  const text = (key: string) => bitableText(value[f(key)]);
+  const status = text('status');
   return {
     recordId: record.recordId,
-    illustrationId: bitableText(value.illustrationId),
-    documentId: bitableText(value.documentId),
-    blockId: bitableText(value.blockId),
-    fileToken: bitableText(value.fileToken),
-    prototypeVersion: bitableText(value.prototypeVersion),
+    illustrationId: text('illustrationId'),
+    documentId: text('documentId'),
+    blockId: text('blockId'),
+    fileToken: text('fileToken'),
+    prototypeVersion: text('prototypeVersion'),
     status: status === 'inserted' || status === 'orphaned' ? status : 'failed',
-    createdAt: bitableText(value.createdAt),
+    createdAt: text('createdAt'),
   };
 }
 
-function syncRun(record: FeishuRecord): SyncRunRecord {
+function syncRun(record: FeishuRecord, f: FieldName): SyncRunRecord {
   const value = fields(record);
+  const text = (key: string) => bitableText(value[f(key)]);
   return {
     recordId: record.recordId,
-    syncRunId: bitableText(value.syncRunId),
-    projectId: bitableText(value.projectId),
-    operation: bitableText(value.operation),
-    result: bitableText(value.result) === 'success' ? 'success' : 'failed',
-    documentId: bitableText(value.documentId),
-    prototypeVersion: bitableText(value.prototypeVersion),
-    error: bitableText(value.error),
-    createdAt: bitableText(value.createdAt),
+    syncRunId: text('syncRunId'),
+    projectId: text('projectId'),
+    operation: text('operation'),
+    result: text('result') === 'success' ? 'success' : 'failed',
+    documentId: text('documentId'),
+    prototypeVersion: text('prototypeVersion'),
+    error: text('error'),
+    createdAt: text('createdAt'),
   };
 }
 
@@ -151,6 +168,7 @@ function imageMime(bytes: Buffer, name: string): string {
 export class FeishuWorkbench {
   private readonly client: Feishu;
   private readonly db: Bitable;
+  private readonly fieldNames = new Map<string, Promise<FieldName>>();
 
   constructor(
     private readonly config: FeishuWorkbenchConfig,
@@ -168,20 +186,58 @@ export class FeishuWorkbench {
     return this.db.list(tableId);
   }
 
+  /**
+   * 解析数据表的字段名：界面已统一改为中文，读旧数据时仍识别英文键。
+   * 结果按数据表缓存，避免每次读写都请求字段定义。
+   */
+  private fieldName(table: TableKey): Promise<FieldName> {
+    const tableId = this.tables[table];
+    const cached = this.fieldNames.get(table);
+    if (cached) return cached;
+    const resolving = (async () => {
+      let names: string[] = [];
+      try {
+        names = (await this.db.listFields(tableId)).map((item) => item.name);
+      } catch {
+        names = [];
+      }
+      const available = new Set(names);
+      const labels = fieldLabels[table];
+      return (key: string) => {
+        const label = labels[key];
+        return label && available.has(label) ? label : key;
+      };
+    })();
+    this.fieldNames.set(table, resolving);
+    return resolving;
+  }
+
   async listProjects(): Promise<ProjectRecord[]> {
-    return (await this.records(this.tables.projects)).map(project);
+    const f = await this.fieldName('projects');
+    return (await this.records(this.tables.projects)).map((item) =>
+      project(item, f),
+    );
   }
 
   async listDocuments(): Promise<DocumentRecord[]> {
-    return (await this.records(this.tables.documents)).map(document);
+    const f = await this.fieldName('documents');
+    return (await this.records(this.tables.documents)).map((item) =>
+      document(item, f),
+    );
   }
 
   async listPrototypeVersions(): Promise<PrototypeVersionRecord[]> {
-    return (await this.records(this.tables.prototypeVersions)).map(prototype);
+    const f = await this.fieldName('prototypeVersions');
+    return (await this.records(this.tables.prototypeVersions)).map((item) =>
+      prototype(item, f),
+    );
   }
 
   async listSyncRuns(): Promise<SyncRunRecord[]> {
-    return (await this.records(this.tables.syncRuns)).map(syncRun);
+    const f = await this.fieldName('syncRuns');
+    return (await this.records(this.tables.syncRuns)).map((item) =>
+      syncRun(item, f),
+    );
   }
 
   async getProject(projectId: string): Promise<ProjectRecord> {
@@ -223,17 +279,18 @@ export class FeishuWorkbench {
       this.config.rootFolderToken,
     );
     const projectId = id();
+    const f = await this.fieldName('projects');
     const record = await this.db.create(this.tables.projects, {
-      projectId,
-      name,
-      description: input.description?.trim() ?? '',
-      status: input.status?.trim() || '进行中',
-      owner: await this.userOwner(),
-      driveFolderToken: folder,
-      currentPrototypeVersion: '',
-      lastSyncedAt: now(),
+      [f('projectId')]: projectId,
+      [f('name')]: name,
+      [f('description')]: input.description?.trim() ?? '',
+      [f('status')]: input.status?.trim() || '进行中',
+      [f('owner')]: await this.userOwner(),
+      [f('driveFolderToken')]: folder,
+      [f('currentPrototypeVersion')]: '',
+      [f('lastSyncedAt')]: stamp(),
     });
-    return project(record);
+    return project(record, f);
   }
 
   private async ensureProjectFolder(
@@ -245,8 +302,9 @@ export class FeishuWorkbench {
       projectRecord.name,
       this.config.rootFolderToken,
     );
+    const f = await this.fieldName('projects');
     await this.db.update(this.tables.projects, projectRecord.recordId, {
-      driveFolderToken: folder,
+      [f('driveFolderToken')]: folder,
     });
     return folder;
   }
@@ -274,20 +332,21 @@ export class FeishuWorkbench {
         `飞书文档已创建，但正文未完整写入：${error instanceof Error ? error.message : '未知错误'}；文档：${created.url}`,
       );
     }
+    const f = await this.fieldName('documents');
     const record = await this.db.create(this.tables.documents, {
-      documentId: created.documentId,
-      projectId: projectRecord.projectId,
-      title,
-      category: input.category?.trim() || '需求文档',
-      status: input.status?.trim() || '规划中',
-      shareStatus: 'private',
-      revision: String(view.revision),
-      url: created.url,
-      lastSyncedAt: now(),
-      prototypeVersion: projectRecord.currentPrototypeVersion,
-      prototypeLinkBlockId: '',
+      [f('documentId')]: created.documentId,
+      [f('projectId')]: projectRecord.projectId,
+      [f('title')]: title,
+      [f('category')]: input.category?.trim() || '需求文档',
+      [f('status')]: input.status?.trim() || '规划中',
+      [f('shareStatus')]: '仅自己可见',
+      [f('revision')]: String(view.revision),
+      [f('url')]: created.url,
+      [f('lastSyncedAt')]: stamp(),
+      [f('prototypeVersion')]: projectRecord.currentPrototypeVersion,
+      [f('prototypeLinkBlockId')]: '',
     });
-    const binding = document(record);
+    const binding = document(record, f);
     await this.refreshChunks(projectRecord.projectId, binding, view);
     await this.recordSync({
       projectId: projectRecord.projectId,
@@ -315,9 +374,10 @@ export class FeishuWorkbench {
         input.expectedRevision,
         input.edits,
       );
+      const f = await this.fieldName('documents');
       await this.db.update(this.tables.documents, binding.recordId, {
-        revision: String(view.revision),
-        lastSyncedAt: now(),
+        [f('revision')]: String(view.revision),
+        [f('lastSyncedAt')]: stamp(),
       });
       await this.refreshChunks(binding.projectId, binding, view);
       await this.recordSync({
@@ -344,7 +404,10 @@ export class FeishuWorkbench {
     binding: DocumentRecord,
     view: DocumentView,
   ): Promise<void> {
-    const existing = (await this.records(this.tables.docChunks)).map(chunk);
+    const f = await this.fieldName('docChunks');
+    const existing = (await this.records(this.tables.docChunks)).map((item) =>
+      chunk(item, f),
+    );
     for (const item of existing)
       if (item.documentId === binding.documentId)
         await this.db.remove(this.tables.docChunks, item.recordId);
@@ -352,12 +415,12 @@ export class FeishuWorkbench {
     for (const block of view.blocks) {
       if (!block.text.trim()) continue;
       await this.db.create(this.tables.docChunks, {
-        documentId: binding.documentId,
-        projectId,
-        blockId: block.blockId,
-        headingPath: block.headingPath,
-        text: block.text.slice(0, 20_000),
-        ordinal: String(ordinal++),
+        [f('documentId')]: binding.documentId,
+        [f('projectId')]: projectId,
+        [f('blockId')]: block.blockId,
+        [f('headingPath')]: block.headingPath,
+        [f('text')]: block.text.slice(0, 20_000),
+        [f('ordinal')]: String(ordinal++),
       });
     }
   }
@@ -420,16 +483,20 @@ export class FeishuWorkbench {
       folderToken: folder,
     });
     const createdAt = now();
+    const [pf, df] = await Promise.all([
+      this.fieldName('prototypeVersions'),
+      this.fieldName('documents'),
+    ]);
     const record = await this.db.create(this.tables.prototypeVersions, {
-      versionId,
-      projectId: projectRecord.projectId,
-      label: input.label.trim() || '原型版本',
-      fileToken: uploaded.token,
-      fileUrl: uploaded.url,
-      createdAt,
-      basedOnVersionId: input.basedOnVersionId ?? '',
+      [pf('versionId')]: versionId,
+      [pf('projectId')]: projectRecord.projectId,
+      [pf('label')]: input.label.trim() || '原型版本',
+      [pf('fileToken')]: uploaded.token,
+      [pf('fileUrl')]: uploaded.url,
+      [pf('createdAt')]: createdAt,
+      [pf('basedOnVersionId')]: input.basedOnVersionId ?? '',
     });
-    const version = prototype(record);
+    const version = prototype(record, pf);
     let view: DocumentView | undefined;
     try {
       if (input.documentId) {
@@ -446,10 +513,10 @@ export class FeishuWorkbench {
             );
             view = replaced.view;
             await this.db.update(this.tables.documents, binding.recordId, {
-              prototypeVersion: versionId,
-              prototypeLinkBlockId: replaced.blockId,
-              revision: String(view.revision),
-              lastSyncedAt: createdAt,
+              [df('prototypeVersion')]: versionId,
+              [df('prototypeLinkBlockId')]: replaced.blockId,
+              [df('revision')]: String(view.revision),
+              [df('lastSyncedAt')]: stamp(new Date(createdAt)),
             });
           } catch (error) {
             if (
@@ -469,10 +536,10 @@ export class FeishuWorkbench {
           );
           view = appended.view;
           await this.db.update(this.tables.documents, binding.recordId, {
-            prototypeVersion: versionId,
-            prototypeLinkBlockId: appended.blockId,
-            revision: String(view.revision),
-            lastSyncedAt: createdAt,
+            [df('prototypeVersion')]: versionId,
+            [df('prototypeLinkBlockId')]: appended.blockId,
+            [df('revision')]: String(view.revision),
+            [df('lastSyncedAt')]: stamp(new Date(createdAt)),
           });
         }
         await this.refreshChunks(
@@ -481,9 +548,10 @@ export class FeishuWorkbench {
           view,
         );
       }
+      const prf = await this.fieldName('projects');
       await this.db.update(this.tables.projects, projectRecord.recordId, {
-        currentPrototypeVersion: versionId,
-        lastSyncedAt: createdAt,
+        [prf('currentPrototypeVersion')]: versionId,
+        [prf('lastSyncedAt')]: stamp(new Date(createdAt)),
       });
       await this.recordSync({
         projectId: projectRecord.projectId,
@@ -538,18 +606,22 @@ export class FeishuWorkbench {
           ...(input.caption ? { caption: input.caption } : {}),
         },
       );
+      const [ifld, dfld] = await Promise.all([
+        this.fieldName('illustrations'),
+        this.fieldName('documents'),
+      ]);
       const record = await this.db.create(this.tables.illustrations, {
-        illustrationId: id(),
-        documentId: binding.documentId,
-        blockId: result.imageBlockId,
-        fileToken: result.fileToken,
-        prototypeVersion: binding.prototypeVersion,
-        status: 'inserted',
-        createdAt: now(),
+        [ifld('illustrationId')]: id(),
+        [ifld('documentId')]: binding.documentId,
+        [ifld('blockId')]: result.imageBlockId,
+        [ifld('fileToken')]: result.fileToken,
+        [ifld('prototypeVersion')]: binding.prototypeVersion,
+        [ifld('status')]: 'inserted',
+        [ifld('createdAt')]: now(),
       });
       await this.db.update(this.tables.documents, binding.recordId, {
-        revision: String(result.view.revision),
-        lastSyncedAt: now(),
+        [dfld('revision')]: String(result.view.revision),
+        [dfld('lastSyncedAt')]: stamp(),
       });
       await this.refreshChunks(
         binding.projectId,
@@ -565,7 +637,7 @@ export class FeishuWorkbench {
       });
       return {
         view: result.view,
-        illustration: illustration(record),
+        illustration: illustration(record, ifld),
         imageBlockId: result.imageBlockId,
       };
     } catch (error) {
@@ -584,10 +656,11 @@ export class FeishuWorkbench {
     const binding = await this.getDocument(documentId);
     try {
       await shareTenantReadOnly(this.client, binding.documentId);
-      const lastSyncedAt = now();
+      const lastSyncedAt = stamp();
+      const f = await this.fieldName('documents');
       await this.db.update(this.tables.documents, binding.recordId, {
-        shareStatus: 'tenant_readable',
-        lastSyncedAt,
+        [f('shareStatus')]: '组织内可读',
+        [f('lastSyncedAt')]: lastSyncedAt,
       });
       await this.recordSync({
         projectId: binding.projectId,
@@ -630,8 +703,9 @@ export class FeishuWorkbench {
   > {
     const query = input.query.trim().toLowerCase();
     if (!query) throw new Error('检索词不能为空');
+    const cf = await this.fieldName('docChunks');
     const chunks = (await this.records(this.tables.docChunks))
-      .map(chunk)
+      .map((item) => chunk(item, cf))
       .filter((item) => !input.projectId || item.projectId === input.projectId);
     const projects = new Map(
       (await this.listProjects()).map((item) => [item.projectId, item]),
@@ -800,15 +874,16 @@ export class FeishuWorkbench {
     prototypeVersion?: string;
     error?: string;
   }): Promise<void> {
+    const f = await this.fieldName('syncRuns');
     await this.db.create(this.tables.syncRuns, {
-      syncRunId: id(),
-      projectId: input.projectId ?? '',
-      operation: input.operation,
-      result: input.result,
-      documentId: input.documentId ?? '',
-      prototypeVersion: input.prototypeVersion ?? '',
-      error: input.error?.slice(0, 2000) ?? '',
-      createdAt: now(),
+      [f('syncRunId')]: id(),
+      [f('projectId')]: input.projectId ?? '',
+      [f('operation')]: input.operation,
+      [f('result')]: input.result,
+      [f('documentId')]: input.documentId ?? '',
+      [f('prototypeVersion')]: input.prototypeVersion ?? '',
+      [f('error')]: input.error?.slice(0, 2000) ?? '',
+      [f('createdAt')]: now(),
     });
   }
 }

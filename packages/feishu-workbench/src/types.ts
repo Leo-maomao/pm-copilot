@@ -9,10 +9,86 @@ export const projectFields = [
   'lastSyncedAt',
 ] as const;
 
+/**
+ * 数据表字段的界面显示名（按数据表区分）。
+ * 多维表格的字段名会被产品和同事直接看到，因此统一使用中文；
+ * 代码内部仍用英文字段键，通过 `fieldName()` 解析成实际字段名。
+ */
+export const fieldLabels: Record<TableKey, Record<string, string>> = {
+  projects: {
+    projectId: '项目标识',
+    name: '项目名称',
+    description: '项目描述',
+    status: '状态',
+    owner: '负责人',
+    driveFolderToken: '云盘目录',
+    currentPrototypeVersion: '当前原型版本',
+    lastSyncedAt: '最近同步',
+  },
+  documents: {
+    documentId: '文档标识',
+    projectId: '所属项目',
+    title: '标题',
+    category: '分类',
+    status: '状态',
+    shareStatus: '分享状态',
+    revision: '修订号',
+    url: '文档链接',
+    lastSyncedAt: '最近同步',
+    prototypeVersion: '原型版本',
+    prototypeLinkBlockId: '原型块标识',
+  },
+  docChunks: {
+    documentId: '文档标识',
+    projectId: '所属项目',
+    blockId: '段落标识',
+    headingPath: '标题路径',
+    text: '段落内容',
+    ordinal: '序号',
+  },
+  prototypeVersions: {
+    versionId: '版本标识',
+    projectId: '所属项目',
+    label: '版本说明',
+    fileToken: '文件标识',
+    fileUrl: '文件链接',
+    createdAt: '创建时间',
+    basedOnVersionId: '基于版本',
+  },
+  illustrations: {
+    illustrationId: '配图标识',
+    documentId: '文档标识',
+    blockId: '段落标识',
+    fileToken: '文件标识',
+    prototypeVersion: '原型版本',
+    status: '状态',
+    createdAt: '创建时间',
+  },
+  syncRuns: {
+    syncRunId: '同步标识',
+    projectId: '所属项目',
+    operation: '操作',
+    result: '结果',
+    documentId: '文档标识',
+    prototypeVersion: '原型版本',
+    error: '错误信息',
+    createdAt: '创建时间',
+  },
+};
+
+export const tableLabels: Record<TableKey, string> = {
+  projects: '项目',
+  documents: '需求文档',
+  docChunks: '段落索引',
+  prototypeVersions: '原型版本',
+  illustrations: '配图',
+  syncRuns: '同步记录',
+};
+
 export const documentFields = [
+  'title',
   'documentId',
   'projectId',
-  'title',
   'category',
   'status',
   'shareStatus',

@@ -127,6 +127,23 @@ export class Bitable {
       return tableId ? [{ tableId, name }] : [];
     });
   }
+
+  /** 读取字段定义，用于把逻辑字段键解析为实际的界面字段名。 */
+  async listFields(
+    tableId: string,
+  ): Promise<{ fieldId: string; name: string }[]> {
+    const data = await this.client.json(
+      `bitable/v1/apps/${this.appToken}/tables/${tableId}/fields`,
+      { page_size: 100 },
+    );
+    return array(data.items).flatMap((raw) => {
+      const item = object(raw);
+      const fieldId =
+        typeof item.field_id === 'string' ? item.field_id : '';
+      const name = typeof item.field_name === 'string' ? item.field_name : '';
+      return name ? [{ fieldId, name }] : [];
+    });
+  }
 }
 
 export function tableConfigFor(

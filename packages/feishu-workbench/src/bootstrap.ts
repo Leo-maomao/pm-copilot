@@ -2,14 +2,16 @@ import { Bitable } from './bitable.js';
 import { saveConfig } from './config.js';
 import { createFolder } from './drive.js';
 import { Feishu } from './legacy/feishu.js';
-import type { FeishuWorkbenchConfig } from './types.js';
+import type { FeishuWorkbenchConfig, TableKey } from './types.js';
 import {
   chunkFields,
   documentFields,
+  fieldLabels,
   illustrationFields,
   projectFields,
   prototypeFields,
   syncRunFields,
+  tableLabels,
 } from './types.js';
 
 function object(value: unknown): Record<string, unknown> {
@@ -44,15 +46,19 @@ export async function bootstrapWorkspace(input: {
   const existing = new Map(
     (await db.listTables()).map((table) => [table.name, table.tableId]),
   );
-  const table = async (name: string, fields: string[]) =>
-    existing.get(name) ?? (await db.createTable(name, fields));
+  const table = async (key: TableKey, fields: readonly string[]) =>
+    existing.get(tableLabels[key]) ??
+    (await db.createTable(
+      tableLabels[key],
+      fields.map((field) => fieldLabels[key][field] ?? field),
+    ));
   const tables = {
-    projects: await table('Projects', [...projectFields]),
-    documents: await table('Documents', [...documentFields]),
-    docChunks: await table('DocChunks', [...chunkFields]),
-    prototypeVersions: await table('PrototypeVersions', [...prototypeFields]),
-    illustrations: await table('Illustrations', [...illustrationFields]),
-    syncRuns: await table('SyncRuns', [...syncRunFields]),
+    projects: await table('projects', projectFields),
+    documents: await table('documents', documentFields),
+    docChunks: await table('docChunks', chunkFields),
+    prototypeVersions: await table('prototypeVersions', prototypeFields),
+    illustrations: await table('illustrations', illustrationFields),
+    syncRuns: await table('syncRuns', syncRunFields),
   };
   let rootFolderToken = input.rootFolderToken?.trim();
   if (!rootFolderToken) {

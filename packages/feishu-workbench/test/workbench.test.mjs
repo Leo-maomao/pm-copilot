@@ -404,6 +404,75 @@ test('workspace overview reads counts and recent sync records from Bitable', asy
   assert.equal(overview.recent[0].operation, 'sync_prototype');
 });
 
+test('workspace reads records whose Bitable fields are renamed to Chinese', async () => {
+  const config = {
+    userAccessToken: 'token',
+    baseAppToken: 'base',
+    tables: {
+      projects: 'projects',
+      documents: 'documents',
+      docChunks: 'chunks',
+      prototypeVersions: 'prototypes',
+      illustrations: 'illustrations',
+      syncRuns: 'syncs',
+    },
+  };
+  const chineseFields = {
+    documents: [
+      ['文档标识', 'fld1'],
+      ['所属项目', 'fld2'],
+      ['标题', 'fld3'],
+      ['状态', 'fld4'],
+      ['分享状态', 'fld5'],
+      ['修订号', 'fld6'],
+      ['文档链接', 'fld7'],
+    ],
+    projects: [['项目标识', 'fld11'], ['项目名称', 'fld12']],
+  };
+  const client = {
+    async json(resource) {
+      const table = resource.split('/tables/')[1].split('/')[0];
+      if (resource.endsWith('/fields')) {
+        return {
+          items: (chineseFields[table] ?? []).map(([field_name, field_id]) => ({
+            field_name,
+            field_id,
+          })),
+        };
+      }
+      const rows = {
+        documents: [
+          {
+            文档标识: 'd1',
+            所属项目: 'p1',
+            标题: '订单退款',
+            状态: '规划中',
+            分享状态: 'tenant_readable',
+            修订号: '3',
+            文档链接: 'https://example.feishu.cn/docx/d1',
+          },
+        ],
+        projects: [{ 项目标识: 'p1', 项目名称: '云栈商城' }],
+      };
+      return {
+        items: (rows[table] ?? []).map((fields, index) => ({
+          record_id: `r${index}`,
+          fields,
+        })),
+        has_more: false,
+      };
+    },
+  };
+  const workspace = new FeishuWorkbench(config, client);
+  const documents = await workspace.listDocuments();
+  assert.equal(documents[0].title, '订单退款');
+  assert.equal(documents[0].projectId, 'p1');
+  assert.equal(documents[0].revision, 3);
+  assert.equal(documents[0].shareStatus, 'tenant_readable');
+  const projects = await workspace.listProjects();
+  assert.equal(projects[0].name, '云栈商城');
+});
+
 test('prototype sync uploads one HTML version and records a sync receipt', async () => {
   const config = {
     userAccessToken: 'token',
