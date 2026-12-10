@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { Bitable, bitableNumber, bitableText } from './bitable.js';
 import {
+  appendHtml,
   appendMarkdown,
   applyDocumentEdits,
   insertImageAfter,
   loadDocumentView,
+  replaceHtmlBlock,
 } from './docx.js';
 import {
   createDocument,
@@ -400,7 +402,7 @@ export class FeishuWorkbench {
   }): Promise<{
     version: PrototypeVersionRecord;
     view?: DocumentView;
-    mode: 'link';
+    mode: 'html';
   }> {
     const projectRecord = await this.getProject(input.projectId);
     if (!input.html.trim()) throw new Error('原型 HTML 不能为空');
@@ -431,45 +433,41 @@ export class FeishuWorkbench {
         const binding = await this.getDocument(input.documentId);
         if (binding.projectId !== projectRecord.projectId)
           throw new Error('文档不属于当前项目');
-        const markdown = `[原型：${version.label}](${uploaded.url})`;
         if (binding.prototypeLinkBlockId) {
           try {
-            view = await applyDocumentEdits(
+            const replaced = await replaceHtmlBlock(
               this.client,
               binding.documentId,
-              binding.revision,
-              [
-                {
-                  operation: 'replace_text',
-                  blockId: binding.prototypeLinkBlockId,
-                  content: markdown,
-                },
-              ],
+              binding.prototypeLinkBlockId,
+              input.html,
             );
+            view = replaced.view;
+            await this.db.update(this.tables.documents, binding.recordId, {
+              prototypeVersion: versionId,
+              prototypeLinkBlockId: replaced.blockId,
+              revision: String(view.revision),
+              lastSyncedAt: createdAt,
+            });
           } catch (error) {
             if (
               !(error instanceof Error) ||
-              !/目标段落不存在|目标段落包含子内容/.test(error.message)
+              !/目标段落不存在|不是文档小组件块|目标段落包含子内容/.test(
+                error.message,
+              )
             )
               throw error;
           }
         }
         if (!view) {
-          const appended = await appendMarkdown(
+          const appended = await appendHtml(
             this.client,
             binding.documentId,
-            markdown,
+            input.html,
           );
           view = appended.view;
           await this.db.update(this.tables.documents, binding.recordId, {
             prototypeVersion: versionId,
-            prototypeLinkBlockId: appended.ids[0] ?? '',
-            revision: String(view.revision),
-            lastSyncedAt: createdAt,
-          });
-        } else {
-          await this.db.update(this.tables.documents, binding.recordId, {
-            prototypeVersion: versionId,
+            prototypeLinkBlockId: appended.blockId,
             revision: String(view.revision),
             lastSyncedAt: createdAt,
           });
@@ -494,7 +492,7 @@ export class FeishuWorkbench {
       return {
         version,
         ...(view ? { view } : {}),
-        mode: 'link',
+        mode: 'html',
       };
     } catch (error) {
       await this.recordSync({
@@ -583,18 +581,22 @@ export class FeishuWorkbench {
     const binding = await this.getDocument(documentId);
     try {
       await shareTenantReadOnly(this.client, binding.documentId);
-      const updated = await this.db.update(
-        this.tables.documents,
-        binding.recordId,
-        { shareStatus: 'tenant_readable', lastSyncedAt: now() },
-      );
+      const lastSyncedAt = now();
+      await this.db.update(this.tables.documents, binding.recordId, {
+        shareStatus: 'tenant_readable',
+        lastSyncedAt,
+      });
       await this.recordSync({
         projectId: binding.projectId,
         operation: 'share_document',
         result: 'success',
         documentId: binding.documentId,
       });
-      return document(updated);
+      return {
+        ...binding,
+        shareStatus: 'tenant_readable',
+        lastSyncedAt,
+      };
     } catch (error) {
       await this.recordSync({
         projectId: binding.projectId,

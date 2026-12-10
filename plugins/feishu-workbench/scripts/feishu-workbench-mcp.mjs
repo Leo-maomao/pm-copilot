@@ -118,7 +118,7 @@ const tools = [
   {
     name: 'feishu_sync_prototype',
     description:
-      '上传单文件 HTML 原型到项目云盘，登记版本；传入 document_id 时在飞书文档末尾维护原型链接块。',
+      '上传单文件 HTML 原型到项目云盘，登记版本；传入 document_id 时在飞书文档中创建或替换可交互 HTML 小组件块。',
     inputSchema: {
       type: 'object',
       required: ['project_id', 'label', 'html'],
@@ -182,6 +182,7 @@ const tools = [
       type: 'object',
       additionalProperties: false,
       properties: {
+        base_app_token: { type: 'string' },
         base_name: { type: 'string' },
         root_folder_token: { type: 'string' },
       },
@@ -276,6 +277,9 @@ async function callTool(name, args) {
       );
     const config = await module.bootstrapWorkspace({
       userAccessToken: token,
+      ...(typeof args.base_app_token === 'string'
+        ? { baseAppToken: args.base_app_token }
+        : {}),
       ...(typeof args.base_name === 'string'
         ? { baseName: args.base_name }
         : {}),

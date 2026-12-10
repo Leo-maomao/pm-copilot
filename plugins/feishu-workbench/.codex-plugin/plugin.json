@@ -1,6 +1,6 @@
 {
   "name": "feishu-workbench",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "在 Codex 中读写飞书原生工作台：项目、文档、原型和同步回执。",
   "author": {
     "name": "PM Copilot"

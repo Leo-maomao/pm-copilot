@@ -103,14 +103,29 @@ export class Bitable {
       {},
       'POST',
       {
-        name,
-        default_view_name: '全部',
-        fields: fields.map((field_name) => ({ field_name, type: 1 })),
+        table: {
+          name,
+          default_view_name: '全部',
+          fields: fields.map((field_name) => ({ field_name, type: 1 })),
+        },
       },
     );
     const id = typeof data.table_id === 'string' ? data.table_id : '';
     if (!id) throw new Error(`创建多维表格数据表失败：${name}`);
     return id;
+  }
+
+  async listTables(): Promise<{ tableId: string; name: string }[]> {
+    const data = await this.client.json(
+      `bitable/v1/apps/${this.appToken}/tables`,
+      { page_size: 100 },
+    );
+    return array(data.items).flatMap((raw) => {
+      const item = object(raw);
+      const tableId = typeof item.table_id === 'string' ? item.table_id : '';
+      const name = typeof item.name === 'string' ? item.name : '';
+      return tableId ? [{ tableId, name }] : [];
+    });
   }
 }
 

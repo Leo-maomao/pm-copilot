@@ -7,18 +7,22 @@ export {
   saveConfig,
 } from './config.js';
 export {
+  appendHtml,
   appendMarkdown,
   applyDocumentEdits,
   documentView,
+  insertHtmlAfter,
   insertImageAfter,
   insertMarkdownAfter,
   loadDocumentView,
+  replaceHtmlBlock,
 } from './docx.js';
 export {
   createDocument,
   createFolder,
   documentUrl,
   fileUrl,
+  rootFolderToken,
   shareTenantReadOnly,
   uploadDocxImage,
   uploadFile,

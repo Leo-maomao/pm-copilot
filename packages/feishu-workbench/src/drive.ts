@@ -38,11 +38,17 @@ export async function createFolder(
   name: string,
   parentToken?: string,
 ): Promise<string> {
+  const parent = parentToken?.trim() || (await rootFolderToken(client));
   const data = await client.json('drive/v1/files/create_folder', {}, 'POST', {
     name: name.slice(0, 100),
-    ...(parentToken ? { folder_token: parentToken } : {}),
+    folder_token: parent,
   });
   return id(data.token, '云盘文件夹 token');
+}
+
+export async function rootFolderToken(client: Feishu): Promise<string> {
+  const data = await client.json('drive/explorer/v2/root_folder/meta');
+  return id(data.token, '云盘根目录 token');
 }
 
 export async function uploadFile(

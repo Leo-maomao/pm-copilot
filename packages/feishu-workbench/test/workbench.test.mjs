@@ -11,6 +11,7 @@ import {
   bitableText,
   documentView,
   FeishuWorkbench,
+  insertHtmlAfter,
   loadConfig,
   saveConfig,
   shareTenantReadOnly,
@@ -141,15 +142,21 @@ class FakeFeishu {
       };
     }
     if (resource.endsWith('/descendant')) {
-      const real = `p${this.next++}`;
       const parent = resource.split('/blocks/')[1].split('/')[0];
       const index = Number(body.index);
+      const relations = new Map();
+      const realIds = body.children_id.map((temporary) => {
+        const real = `p${this.next++}`;
+        relations.set(temporary, real);
+        return real;
+      });
       const siblings =
         parent === 'doc1'
           ? this.blocks.find((block) => block.block_id === 'doc1').children
           : this.blocks.find((block) => block.block_id === parent).children;
-      siblings.splice(index, 0, real);
+      siblings.splice(index, 0, ...realIds);
       for (const raw of body.descendants) {
+        const real = relations.get(raw.block_id) ?? `p${this.next++}`;
         this.blocks.push({
           ...structuredClone(raw),
           block_id: real,
@@ -160,7 +167,10 @@ class FakeFeishu {
       this.revision += 1;
       return {
         document_revision_id: this.revision,
-        block_id_relations: [{ temporary_block_id: 'tmp1', block_id: real }],
+        block_id_relations: [...relations].map(([temporary, block_id]) => ({
+          temporary_block_id: temporary,
+          block_id,
+        })),
       };
     }
     if (resource.includes('/children/batch_delete')) {
@@ -207,6 +217,23 @@ test('document edits stop on a stale revision before any write', async () => {
       ]),
     /正文已有更新/,
   );
+});
+
+test('HTML prototype is inserted as an add_ons document block', async () => {
+  const client = new FakeFeishu();
+  const result = await insertHtmlAfter(
+    client,
+    'doc1',
+    'p1',
+    '<!doctype html><html><body>refund prototype</body></html>',
+  );
+  const block = result.view.blocks.find(
+    (item) => item.blockId === result.blockId,
+  );
+  assert.equal(block?.type, 'add_ons');
+  const raw = client.blocks.find((item) => item.block_id === result.blockId);
+  assert.equal(raw?.block_type, 40);
+  assert.match(raw?.add_ons?.record ?? '', /refund prototype/);
 });
 
 test('bitable creates, lists, updates and deletes records', async () => {
@@ -416,7 +443,7 @@ test('prototype sync uploads one HTML version and records a sync receipt', async
     html: '<html><body>退款</body></html>',
   });
   assert.equal(result.version.fileToken, 'file-token');
-  assert.equal(result.mode, 'link');
+  assert.equal(result.mode, 'html');
   assert.equal(records.prototypes.length, 1);
   assert.equal(records.syncs.length, 1);
   assert.equal(records.syncs[0].fields.operation, 'sync_prototype');

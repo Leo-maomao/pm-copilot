@@ -66,6 +66,7 @@ function blockKind(block: Fields): {
   if (block.quote) return { type: 'quote' };
   if (block.code) return { type: 'code' };
   if (block.todo) return { type: 'todo' };
+  if (block.add_ons) return { type: 'add_ons' };
   if (block.image) return { type: 'image' };
   if (block.table) return { type: 'table' };
   if (block.divider) return { type: 'divider' };
@@ -402,4 +403,117 @@ export async function insertImageAfter(
     imageBlockId,
     fileToken,
   };
+}
+
+const htmlBlockTypeId = 'blk_6358a421bca0001c190a9805';
+
+function htmlBlock(html: string): { blockId: string; block: Fields } {
+  const blockId = `tmp${randomUUID().replaceAll('-', '')}`;
+  return {
+    blockId,
+    block: {
+      block_id: blockId,
+      block_type: 40,
+      children: [],
+      add_ons: {
+        component_id: '',
+        component_type_id: htmlBlockTypeId,
+        record: JSON.stringify({ html }),
+      },
+    },
+  };
+}
+
+export async function insertHtmlAfter(
+  client: Feishu,
+  documentId: string,
+  afterBlockId: string,
+  html: string,
+): Promise<{ view: DocumentView; blockId: string }> {
+  if (!html.trim()) throw new Error('HTML 块内容不能为空');
+  if (Buffer.byteLength(html) > 5 * 1024 * 1024)
+    throw new Error('HTML 块超过 5 MB');
+  const view = await loadDocumentView(client, documentId);
+  const anchor = resolve(view, afterBlockId);
+  const prepared = htmlBlock(html);
+  const inserted = await insertConverted(
+    client,
+    documentId,
+    anchor.parentId,
+    anchor.indexInParent + 1,
+    view.revision,
+    {
+      roots: [prepared.blockId],
+      blocks: [prepared.block],
+      imageRoots: new Map(),
+    },
+  );
+  const viewAfter = await loadDocumentView(client, documentId);
+  if (viewAfter.revision !== inserted.revision)
+    throw new Error('飞书正文在插入 HTML 块后未达到预期修订');
+  return { view: viewAfter, blockId: inserted.ids[0] ?? '' };
+}
+
+export async function appendHtml(
+  client: Feishu,
+  documentId: string,
+  html: string,
+): Promise<{ view: DocumentView; blockId: string }> {
+  if (!html.trim()) throw new Error('HTML 块内容不能为空');
+  if (Buffer.byteLength(html) > 5 * 1024 * 1024)
+    throw new Error('HTML 块超过 5 MB');
+  const view = await loadDocumentView(client, documentId);
+  const prepared = htmlBlock(html);
+  const inserted = await insertConverted(
+    client,
+    documentId,
+    documentId,
+    view.topLevel.length,
+    view.revision,
+    {
+      roots: [prepared.blockId],
+      blocks: [prepared.block],
+      imageRoots: new Map(),
+    },
+  );
+  const viewAfter = await loadDocumentView(client, documentId);
+  if (viewAfter.revision !== inserted.revision)
+    throw new Error('飞书正文在追加 HTML 块后未达到预期修订');
+  return { view: viewAfter, blockId: inserted.ids[0] ?? '' };
+}
+
+export async function replaceHtmlBlock(
+  client: Feishu,
+  documentId: string,
+  blockId: string,
+  html: string,
+): Promise<{ view: DocumentView; blockId: string }> {
+  const current = await loadDocumentView(client, documentId);
+  const target = resolve(current, blockId);
+  if (target.type !== 'add_ons')
+    throw new Error('目标段落不是文档小组件块，不能替换为原型');
+  const prepared = htmlBlock(html);
+  const inserted = await insertConverted(
+    client,
+    documentId,
+    target.parentId,
+    target.indexInParent + 1,
+    current.revision,
+    {
+      roots: [prepared.blockId],
+      blocks: [prepared.block],
+      imageRoots: new Map(),
+    },
+  );
+  const next = await deleteChild(
+    client,
+    documentId,
+    target.parentId,
+    target.indexInParent,
+    inserted.revision,
+  );
+  const viewAfter = await loadDocumentView(client, documentId);
+  if (viewAfter.revision !== next)
+    throw new Error('飞书正文在替换 HTML 块后未达到预期修订');
+  return { view: viewAfter, blockId: inserted.ids[0] ?? '' };
 }
