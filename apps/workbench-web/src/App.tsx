@@ -751,6 +751,7 @@ export function App() {
               <IconButton
                 className="collapsed-left-settings"
                 label="连接设置"
+                title="设置"
                 onClick={() => setDialog('settings')}
               >
                 <Settings size={15} />
@@ -760,7 +761,7 @@ export function App() {
                 type="button"
                 aria-controls="panel-files"
                 aria-label="展开项目"
-                title="展开项目"
+                title="展开"
                 ref={(node) => {
                   layoutControls.current.files = node;
                 }}
@@ -780,6 +781,7 @@ export function App() {
                   <div className="brand-actions">
                     <IconButton
                       label="连接设置"
+                      title="设置"
                       onClick={() => setDialog('settings')}
                     >
                       <Settings size={15} />
@@ -787,6 +789,7 @@ export function App() {
                     <IconButton
                       ref={filesToggle}
                       label="收起项目栏"
+                      title="收起"
                       onClick={() => collapse('files', true)}
                       disabled={!canCollapsePanel(layout, 'files')}
                     >
@@ -858,7 +861,7 @@ export function App() {
                 className="collapsed-panel"
                 type="button"
                 aria-controls="panel-document"
-                title="展开文档"
+                title="展开"
                 ref={(node) => {
                   layoutControls.current.document = node;
                 }}
@@ -985,7 +988,7 @@ export function App() {
               className="collapsed-panel collapsed-panel--vertical"
               type="button"
               aria-controls="panel-prototype"
-              title="展开原型"
+              title="展开"
               ref={(node) => {
                 layoutControls.current.prototype = node;
               }}

@@ -93,6 +93,7 @@ export function Sidebar({
   onError,
 }: SidebarProps) {
   const [dropCategory, setDropCategory] = useState<string>();
+  const [draggingDocumentId, setDraggingDocumentId] = useState<string>();
   const shareUrl = projectShareUrl(project?.index?.url);
   const links = [
     ...new Set([
@@ -162,17 +163,22 @@ export function Sidebar({
                     key={category}
                     className={`file-folder${dropCategory === category ? ' is-drop-target' : ''}`}
                     onDragOver={(event) => {
-                      if (event.dataTransfer.types.includes('text/plain'))
-                        event.preventDefault();
+                      if (!event.dataTransfer.types.includes('text/plain'))
+                        return;
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = 'move';
+                      setDropCategory(category);
                     }}
-                    onDragEnter={() => setDropCategory(category)}
                     onDragLeave={(event) => {
+                      const rect = event.currentTarget.getBoundingClientRect();
                       if (
-                        !event.currentTarget.contains(
-                          event.relatedTarget as Node | null,
-                        )
-                      )
+                        event.clientX <= rect.left ||
+                        event.clientX >= rect.right ||
+                        event.clientY <= rect.top ||
+                        event.clientY >= rect.bottom
+                      ) {
                         setDropCategory(undefined);
+                      }
                     }}
                     onDrop={(event) => {
                       event.preventDefault();
@@ -210,6 +216,12 @@ export function Sidebar({
                                 onRenameDocument(doc.id, next)
                               }
                               onDelete={() => onDeleteDocument(doc.id)}
+                              dragging={draggingDocumentId === doc.id}
+                              onDragStart={() => setDraggingDocumentId(doc.id)}
+                              onDragEnd={() => {
+                                setDraggingDocumentId(undefined);
+                                setDropCategory(undefined);
+                              }}
                             />
                           );
                         })}
@@ -338,6 +350,9 @@ function DocumentRow({
   onSelect,
   onRename,
   onDelete,
+  dragging,
+  onDragStart,
+  onDragEnd,
 }: {
   doc: Doc;
   title: string;
@@ -345,6 +360,9 @@ function DocumentRow({
   onSelect: () => void;
   onRename: (title: string) => Promise<void>;
   onDelete: () => void;
+  dragging: boolean;
+  onDragStart: () => void;
+  onDragEnd: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(displayTitle);
@@ -429,12 +447,14 @@ function DocumentRow({
     );
   return (
     <fieldset
-      className={`side-item${active ? ' is-active' : ''}`}
+      className={`side-item${active ? ' is-active' : ''}${dragging ? ' is-dragging' : ''}`}
       draggable
       onDragStart={(event) => {
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', doc.id);
+        onDragStart();
       }}
+      onDragEnd={onDragEnd}
     >
       <button
         type="button"

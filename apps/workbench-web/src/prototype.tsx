@@ -287,6 +287,7 @@ export function PrototypePane({
           />
           <IconButton
             label="折叠原型栏"
+            title="收起"
             onClick={onCollapse}
             disabled={!onCollapse}
             data-panel-collapse

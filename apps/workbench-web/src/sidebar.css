@@ -133,9 +133,18 @@
   border-radius: var(--radius-sm);
 }
 
-.file-folder.is-drop-target {
-  background: #ffffff16;
-  border-radius: var(--radius-sm);
+.sidebar .file-folder.is-drop-target > .tree-folder.tree-row {
+  color: #fff;
+  background: #ffffff2e;
+  box-shadow: inset 0 0 0 1px #ffffff73;
+}
+
+.sidebar .file-folder.is-drop-target > .tree-folder.tree-row svg {
+  color: #fff;
+}
+
+.sidebar .file-folder .side-item.is-dragging {
+  opacity: 0.45;
 }
 
 /* Keep the controls in the tab order while hiding them at rest. */

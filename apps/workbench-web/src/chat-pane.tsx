@@ -300,7 +300,7 @@ export function ChatPane({
           >
             {fullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
           </IconButton>
-          <IconButton label="关闭会话记录" onClick={closeHistory}>
+          <IconButton label="关闭会话记录" title="收起" onClick={closeHistory}>
             <ChevronDown size={16} />
           </IconButton>
         </div>

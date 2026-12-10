@@ -291,6 +291,7 @@ export function DocumentPane({
           />
           <IconButton
             label="折叠文档栏"
+            title="收起"
             data-panel-collapse
             aria-controls="panel-document"
             aria-expanded="true"

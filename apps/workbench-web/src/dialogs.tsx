@@ -190,21 +190,16 @@ export function WorkspaceDialog({
         }}
       >
         <p className="delete-summary">
-          确定删除「
+          删除「
           {deletingProject
             ? project?.name
             : deletingConversation
               ? conversation?.title
               : doc?.title}
           」？
-        </p>
-        <p className="muted">
           {deletingProject
-            ? '工作台里的项目资料、会话和原型都会删除，无法撤销。'
-            : deletingConversation
-              ? '会话消息会从本机删除，无法撤销。已完成的文档和原型改动会保留。'
-              : '文档及未保存的修改将从工作台删除，无法撤销。已有会话会保留。'}
-          此操作不会删除飞书或业务仓库中的原文件。
+            ? '项目资料、会话和原型会一并删除，且无法撤销。'
+            : '此操作无法撤销。'}
         </p>
         <FormEnd
           working={working}
