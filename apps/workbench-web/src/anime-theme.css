@@ -300,7 +300,7 @@
 }
 
 .app--anime .tree-row:not(.side-item-open):hover,
-.app--anime .side-item:not(.is-active):hover,
+.app--anime .side-item:is(:hover, .is-active),
 .app--anime .connections-link:hover {
   color: #fff;
   background: var(--sidebar-hover);
@@ -315,45 +315,18 @@
   margin-top: 3px;
 }
 
-.app--anime .side-item.is-active {
-  background: rgb(235 207 221 / 18%);
-  box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 20%),
-    inset 0 1px 0 #ffffff38;
-}
-
-.app--anime .side-item.is-active .tree-row,
-.app--anime .side-item.is-active .tree-row svg {
-  color: #fff8fd;
-}
-
-.app--anime .side-item.is-active .side-item-open {
-  font-weight: 720;
-}
-
-.app--anime .side-item.is-active .side-item-open:hover {
-  background: #ffffff20;
+.app--anime .side-item .side-item-open {
+  font-weight: 400;
 }
 
 .app--anime .side-item-actions > .icon-button {
   width: var(--wb-action, 28px);
   height: var(--wb-action, 28px);
-  color: #d1b2be;
-}
-
-.app--anime .side-item.is-active .side-item-actions > .icon-button {
   color: #f1dce5;
 }
 
 .app--anime .side-item-actions > .icon-button:hover:not(:disabled) {
   background: #ffffff1c;
-}
-
-.app--anime
-  .side-item.is-active
-  .side-item-actions
-  > .icon-button:hover:not(:disabled) {
-  background: #ffffff4a;
 }
 
 .app--anime .side-item-actions > .side-delete:is(:hover, :focus-visible) {

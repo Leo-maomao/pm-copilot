@@ -14,7 +14,7 @@
 - Code, variables, API identifiers, and commit types use English. Repository documentation uses Chinese unless a file has an established language.
 - Never commit secrets, private project data, generated artifacts, local configuration, or dependency directories.
 - New dependencies, persisted formats, browser permissions, network listeners, and cross-package interfaces require a decision record in `docs/decisions/`.
-- Add tests in proportion to risk. Before handing off a change, run `pnpm check`, `pnpm test`, and `pnpm build`, or state why one cannot run.
+- Add and run the smallest relevant tests in proportion to the changed behavior and risk. Use targeted lint, type checks, builds, and interactive checks for the affected package. Reserve full-workspace checks for changes whose impact spans the workspace, and report the actual verification scope.
 
 ## AI 产品工作台
 

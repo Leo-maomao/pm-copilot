@@ -129,6 +129,7 @@ export function Sidebar({
                 <>
                   <IconButton
                     label={`编辑项目：${item.name}`}
+                    title="编辑"
                     onClick={() => onEditProject(item.id)}
                   >
                     <Pencil size={13} aria-hidden="true" />
@@ -251,7 +252,6 @@ export function Sidebar({
                   href={url}
                   target="_blank"
                   rel="noreferrer"
-                  title={url}
                 >
                   <Link size={14} aria-hidden="true" />
                   <span>{url}</span>
@@ -334,7 +334,6 @@ function SidebarRow({
         type="button"
         className="tree-row side-item-open"
         aria-current={active ? 'true' : undefined}
-        title={name}
         onClick={onSelect}
         ref={selectRef}
       >
@@ -460,7 +459,6 @@ function DocumentRow({
         type="button"
         className="tree-row side-item-open"
         aria-current={active ? 'true' : undefined}
-        title={displayTitle}
         onClick={onSelect}
         ref={openButton}
       >
@@ -485,6 +483,7 @@ function DocumentRow({
         />
         <IconButton
           label={`重命名文档：${displayTitle}`}
+          title="编辑"
           onClick={() => {
             setTitle(displayTitle);
             setError('');
@@ -507,7 +506,12 @@ function DeleteAction({
   onClick: () => void;
 }) {
   return (
-    <IconButton className="side-delete" label={label} onClick={onClick}>
+    <IconButton
+      className="side-delete"
+      label={label}
+      title="删除"
+      onClick={onClick}
+    >
       <Trash2 size={13} aria-hidden="true" />
     </IconButton>
   );
@@ -646,6 +650,7 @@ function ConversationRow({
         <>
           <IconButton
             label={`重命名会话：${chat.title}`}
+            title="编辑"
             onClick={() => {
               setTitle(chat.title);
               setError('');
