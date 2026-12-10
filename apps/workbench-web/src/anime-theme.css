@@ -25,10 +25,13 @@
   color: var(--ink);
   background-color: #f5e9ef;
   background-image:
-    linear-gradient(115deg, #fffaf640 0%, #f7eef22e 46%, #eeedfa36 100%),
+    linear-gradient(115deg, #fffaf620 0%, #f7eef218 46%, #eeedfa20 100%),
     url("./assets/workbench-wallpaper.jpg");
   background-position: center;
-  background-size: cover;
+  background-size:
+    100% 100%,
+    contain;
+  background-repeat: no-repeat;
   background-attachment: fixed;
 }
 
@@ -47,9 +50,9 @@
   flex: none;
   min-height: 56px;
   height: 56px;
-  background: #fffaf694;
+  background: #fffaf680;
   border-bottom: 1px solid var(--line);
-  backdrop-filter: blur(20px) saturate(1.05);
+  backdrop-filter: blur(2px);
 }
 
 .app--anime .app-identity {
@@ -111,8 +114,7 @@
   gap: 16px;
   padding-inline: 20px;
   border-bottom: 0;
-  background: #fffaf694;
-  backdrop-filter: blur(14px) saturate(1.04);
+  background: #fffaf640;
 }
 
 .app--anime .header-project {
@@ -171,8 +173,8 @@
   border-right: 1px solid #50445a;
   background:
     radial-gradient(circle at 100% 0%, #78506f8c 0, transparent 30%),
-    linear-gradient(180deg, #242135b3 0%, #2d283dae 46%, #3a3248a8 100%);
-  backdrop-filter: blur(18px) saturate(0.9);
+    linear-gradient(180deg, #242135a8 0%, #2d283da3 46%, #3a32489e 100%);
+  backdrop-filter: none;
 }
 
 .app--anime .sidebar-sections {
@@ -348,16 +350,15 @@
 }
 
 .app--anime .document-pane {
-  background: #fffaf647;
-  backdrop-filter: blur(10px) saturate(1.02);
+  background: #fffaf61a;
 }
 
 .app--anime .pane-header {
   min-height: 44px;
   padding-inline: 16px;
   border-bottom-color: var(--line);
-  background: #fffaf6c7;
-  backdrop-filter: blur(10px);
+  background: #fffaf6a8;
+  backdrop-filter: blur(2px);
 }
 
 .app--anime .pane-title {
@@ -414,12 +415,8 @@
 }
 
 .app--anime .document-scroll {
-  background:
-    radial-gradient(circle at 12% 0%, #f8e7ea66 0, transparent 30%),
-    radial-gradient(circle at 92% 18%, #e8eafb66 0, transparent 28%),
-    linear-gradient(180deg, #f8eff152, #f5ebef75);
+  background: #fffaf610;
   scrollbar-color: #d2acbb transparent;
-  backdrop-filter: blur(5px);
 }
 
 .app--anime .document-article {
@@ -431,8 +428,8 @@
   overflow: hidden;
   border: 1px solid #eadde0;
   border-radius: 18px;
-  background: #fffdf9d6;
-  backdrop-filter: blur(10px);
+  background: #fffdf9a8;
+  backdrop-filter: blur(1px);
   box-shadow:
     0 20px 54px #4f334517,
     0 3px 10px #4f33450d;
@@ -522,8 +519,8 @@
 
 .app--anime .doc-formatting {
   border-bottom-color: var(--line);
-  background: #fffaf6cc;
-  backdrop-filter: blur(10px);
+  background: #fffaf6a8;
+  backdrop-filter: blur(2px);
 }
 
 .app--anime .doc-formatting .icon-button {
@@ -539,10 +536,7 @@
 .app--anime .chat-pane {
   --chat-inset: clamp(18px, 3.8vw, 48px);
   --chat-surface: #f4e4e9;
-  background:
-    radial-gradient(circle at 86% 4%, #fae9ec99 0, transparent 33%),
-    linear-gradient(180deg, #fffaf68f, #fbf1f38a);
-  backdrop-filter: blur(14px) saturate(1.02);
+  background: #fffaf626;
 }
 
 .app--anime .chat-pane .chat-content,
@@ -565,6 +559,10 @@
 
 .app--anime .chat-message--assistant {
   align-self: stretch;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #fffaf6bd;
+  backdrop-filter: blur(2px);
 }
 
 .app--anime .chat-message--user {
@@ -689,8 +687,8 @@
   padding: 8px 10px 7px;
   border: 1px solid #e8d5dd;
   border-radius: 24px;
-  background: #fffaf6d9;
-  backdrop-filter: blur(18px);
+  background: #fffaf6bd;
+  backdrop-filter: blur(2px);
   box-shadow:
     0 12px 38px #5230461c,
     0 2px 8px #5230460d,
@@ -754,17 +752,16 @@
 }
 
 .app--anime .prototype {
-  background: #f6eef176;
-  backdrop-filter: blur(14px) saturate(0.98);
+  background: #f6eef126;
 }
 
 .app--anime .prototype .pane-header {
-  background: #fffaf6cc;
+  background: #fffaf6a8;
 }
 
 .app--anime .prototype-toolbar {
   border-bottom-color: #ebe0e2;
-  background: #fffaf6bf;
+  background: #fffaf6a8;
 }
 
 .app--anime .device-tabs button {
@@ -784,15 +781,7 @@
 }
 
 .app--anime .prototype-board {
-  background-color: #f4ecef6b;
-  background-image:
-    radial-gradient(circle at 18% 16%, #f7dfe5 0, transparent 24%),
-    radial-gradient(circle at 84% 76%, #e2e4f6 0, transparent 27%),
-    radial-gradient(#c0a3b0 0.65px, transparent 0.65px);
-  background-size:
-    auto,
-    auto,
-    18px 18px;
+  background: #f4ecef1a;
 }
 
 .app--anime .preview-page-name,
