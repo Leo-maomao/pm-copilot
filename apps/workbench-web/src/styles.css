@@ -362,7 +362,9 @@ button,
   width: 40px;
   min-height: 0;
   color: #f4eaf0;
-  background: #292436;
+  background:
+    radial-gradient(circle at 100% 0%, #78506f8c 0, transparent 30%),
+    linear-gradient(180deg, #242135 0%, #2d283d 46%, #3a3248 100%);
 }
 .collapsed-left-settings {
   margin: 10px auto 0;
