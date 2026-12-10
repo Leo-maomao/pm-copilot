@@ -21,25 +21,14 @@
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: linear-gradient(
-    180deg,
-    var(--wb-overlay-top, #fffaf600),
-    rgb(255 253 250 / 58%) 26%,
-    var(--wb-overlay-bottom, rgb(255 253 250 / 86%)) 100%
-  );
-  backdrop-filter: var(--glass-blur-soft);
+  background: transparent;
   content: "";
-  mask-image: linear-gradient(180deg, transparent, #000 24%);
   pointer-events: none;
 }
 
 .chat-pane.is-open::before {
-  background: linear-gradient(
-    180deg,
-    var(--glass-paper),
-    var(--wb-overlay-bottom)
-  );
-  mask-image: none;
+  background: var(--glass-overlay);
+  backdrop-filter: blur(16px) saturate(0.96);
 }
 
 .chat-pane.is-open {

@@ -31,13 +31,13 @@
   --radius: 16px;
   --radius-sm: 10px;
   --menu-shadow: 0 18px 52px #41324826, 0 2px 9px #41324814;
-  --glass-canvas: rgb(248 240 243 / 20%);
-  --glass-chrome: rgb(255 250 247 / 68%);
-  --glass-navigation: rgb(37 33 51 / 69%);
-  --glass-paper: rgb(255 253 250 / 73%);
-  --glass-control: rgb(255 250 247 / 88%);
+  --glass-alpha: 52%;
+  --glass-layer: rgb(255 250 247 / var(--glass-alpha));
+  --glass-control: transparent;
+  --glass-tool: rgb(255 250 247 / 88%);
+  --glass-overlay: rgb(255 250 247 / 72%);
   --glass-border: rgb(255 255 255 / 42%);
-  --glass-blur-soft: blur(5px) saturate(0.98);
+  --glass-blur-soft: blur(3px) saturate(1.02);
   --wb-icon-ink: var(--muted);
   --wb-icon-hover-ink: var(--ink);
   --wb-icon-hover-surface: var(--hover);
@@ -115,7 +115,7 @@
   gap: 10px;
   padding-inline: var(--wb-gutter);
   overflow: hidden;
-  color: #fff8fd;
+  color: var(--ink);
 }
 
 .app--anime .app-header[data-rail="true"] .app-identity {
@@ -166,7 +166,7 @@
   gap: 16px;
   padding-inline: 20px;
   border-bottom: 0;
-  background: #fffaf640;
+  background: transparent;
   justify-content: flex-end;
 }
 
@@ -216,12 +216,8 @@
 }
 
 .app--anime .workspace {
-  background:
-    linear-gradient(
-      var(--glass-chrome) var(--wb-pane-header),
-      transparent calc(var(--wb-pane-header) + var(--wb-tool-rail) + 24px)
-    ),
-    var(--glass-canvas);
+  background: var(--glass-layer);
+  backdrop-filter: var(--glass-blur-soft);
 }
 
 .app--anime .workspace-center {
@@ -230,19 +226,15 @@
 }
 
 .app--anime :is(.left-column, .collapsed-left) {
-  background: var(--glass-navigation);
-  backdrop-filter: var(--glass-blur-soft);
-  --wb-icon-ink: #f1e2eb;
-  --wb-icon-hover-ink: #fff8fd;
-  --wb-icon-hover-surface: #ffffff1c;
+  background: transparent;
 }
 
 .app--anime .sidebar {
   --focus-ring: #ffeaf4;
-  --sidebar-hover: #ffffff21;
+  --sidebar-hover: #ffffff70;
   position: relative;
   overflow: hidden;
-  color: #f4eaf0;
+  color: var(--ink);
   border-right: 0;
   background: transparent;
 }
@@ -266,7 +258,7 @@
 }
 
 .app--anime .side-heading h2 {
-  color: #f1e2eb;
+  color: var(--muted);
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.08em;
@@ -282,20 +274,20 @@
   gap: 9px;
   padding-inline: 10px;
   border-radius: 12px;
-  color: #fff8fd;
+  color: var(--ink);
   font-size: 12.5px;
 }
 
 .app--anime .tree-row svg {
-  color: #f1e2eb;
+  color: var(--muted);
 }
 
 .app--anime .tree-row:not(.side-item-open):hover,
 .app--anime .side-item:is(:hover, .is-active),
 .app--anime .connections-link:hover {
-  color: #fff;
+  color: var(--ink);
   background: var(--sidebar-hover);
-  box-shadow: inset 0 0 0 1px #ffffff45;
+  box-shadow: inset 0 0 0 1px #ffffffa8;
 }
 
 .app--anime .side-item {
@@ -319,35 +311,35 @@
   min-width: 18px;
   padding: 1px 6px;
   border-radius: 999px;
-  color: #d8bbc4;
-  background: #ffffff12;
+  color: var(--muted);
+  background: #ffffff80;
   font-size: 9px;
 }
 
 .app--anime .folder-content {
   margin: 2px 0 3px 15px;
   padding-left: 6px;
-  border-left-color: #ffffff19;
+  border-left-color: #d9c5cd;
 }
 
 .app--anime .side-share,
 .app--anime .side-link,
 .app--anime .side-empty {
-  color: #c9b1bb;
+  color: var(--muted);
 }
 
 .app--anime .side-share {
-  color: #dbadbd;
+  color: var(--accent-strong);
 }
 
 .app--anime .side-chat-edit input {
-  color: #fff8fd;
-  border-color: #645569;
-  background: #ffffff0d;
+  color: var(--ink);
+  border-color: var(--control-border);
+  background: #ffffff9c;
 }
 
 .app--anime .side-chat-edit-actions {
-  color: #d7bdc5;
+  color: var(--muted);
 }
 
 .app--anime .side-footer {
@@ -488,7 +480,7 @@
 .app--anime .document-scroll {
   padding-bottom: 146px;
   background: transparent;
-  scrollbar-color: color-mix(in srgb, var(--quiet) 46%, transparent) transparent;
+  scrollbar-color: color-mix(in srgb, var(--quiet) 22%, transparent) transparent;
 }
 
 .app--anime .document-article {
@@ -498,13 +490,10 @@
   margin: 8px auto 30px;
   padding: clamp(28px, 5.4cqi, 48px) clamp(24px, 5.8cqi, 58px) 56px;
   overflow: hidden;
-  border: 1px solid var(--glass-border);
+  border: 1px solid transparent;
   border-radius: 18px;
-  background: var(--glass-paper);
-  backdrop-filter: var(--glass-blur-soft);
-  box-shadow:
-    0 16px 42px #4f334514,
-    0 2px 8px #4f334508;
+  background: transparent;
+  box-shadow: none;
 }
 
 .app--anime .document-article::before {
@@ -613,7 +602,7 @@
 }
 
 .app--anime .chat-scroll {
-  scrollbar-color: #d1afbc transparent;
+  scrollbar-color: #cdb8c266 transparent;
 }
 
 .app--anime .chat-message {
@@ -750,11 +739,11 @@
   padding: 8px 10px 7px;
   border: 1px solid var(--glass-border);
   border-radius: 18px;
-  background: var(--glass-control);
-  backdrop-filter: var(--glass-blur-soft);
+  background: var(--glass-tool);
+  backdrop-filter: blur(18px) saturate(0.96);
   box-shadow:
-    0 10px 28px #52304614,
-    inset 0 1px 0 #ffffff;
+    0 10px 28px #52304612,
+    inset 0 1px 0 #ffffff5c;
 }
 
 .app--anime .composer:focus-within {

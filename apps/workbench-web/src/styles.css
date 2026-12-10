@@ -48,8 +48,6 @@
   --wb-radius-surface: 18px;
   --wb-section-gap: 12px;
   --wb-divider-hit: 8px;
-  --wb-overlay-top: #fffaf600;
-  --wb-overlay-bottom: rgb(255 253 250 / 86%);
 }
 * {
   box-sizing: border-box;

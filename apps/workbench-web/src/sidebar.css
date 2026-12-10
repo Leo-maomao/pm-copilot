@@ -134,8 +134,8 @@
 }
 
 .file-folder.is-drop-target {
-  background: #ffffff22;
-  box-shadow: inset 0 0 0 1px #ffffff73;
+  background: #ffffffd9;
+  box-shadow: inset 0 0 0 1px #b796a4;
   border-radius: var(--radius-sm);
 }
 
