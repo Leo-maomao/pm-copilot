@@ -1,4 +1,9 @@
-import type { Doc, Project, Workspace } from '@pm-copilot/workbench-domain';
+import type {
+  Conversation,
+  Doc,
+  Project,
+  Workspace,
+} from '@pm-copilot/workbench-domain';
 import {
   AppWindow,
   Check,
@@ -6,6 +11,7 @@ import {
   FolderOpen,
   Layers3,
   MessageSquare,
+  PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
   Settings2,
@@ -26,7 +32,7 @@ import {
   DocumentPane,
   type Jump,
 } from './document-pane';
-import { PrototypePane } from './prototype';
+import { type PreviewSnapshot, PrototypePane } from './prototype';
 import { Sidebar } from './sidebar';
 import {
   apiConversation,
@@ -64,7 +70,12 @@ const minRailWidth = 176;
 
 type ManagementDialog =
   | { mode: 'edit-project' | 'delete-project'; project: Project }
-  | { mode: 'delete-document'; project: Project; doc: Doc };
+  | { mode: 'delete-document'; project: Project; doc: Doc }
+  | {
+      mode: 'delete-conversation';
+      project: Project;
+      conversation: Conversation;
+    };
 
 export function App() {
   const [workspace, setWorkspace] = useState<Workspace>();
@@ -86,6 +97,7 @@ export function App() {
   >({});
   const [newDocumentKey, setNewDocumentKey] = useState<string>();
   const [composerFocus, setComposerFocus] = useState(0);
+  const [chatOpen, setChatOpen] = useState(false);
   const [jump, setJump] = useState<Jump>();
   const [drafts, setDrafts] = useState<Record<string, ChatInput>>({});
   const [sendErrors, setSendErrors] = useState<Record<string, string>>({});
@@ -96,6 +108,10 @@ export function App() {
   const projectSelection = useRef<string | undefined>(undefined);
   const creatingConversation = useRef(new Set<string>());
   const creatingDocument = useRef(new Set<string>());
+  const filesToggle = useRef<HTMLButtonElement>(null);
+  const insertDocumentImage = useRef<
+    ((path: string, alt: string) => boolean) | undefined
+  >(undefined);
   const layoutControls = useRef<
     Partial<Record<Panel, HTMLButtonElement | null>>
   >({});
@@ -278,6 +294,19 @@ export function App() {
     setFocus((previous) => (previous === panel ? previous : null));
   }
 
+  function expand(panel: Panel) {
+    showPanel(panel);
+    requestAnimationFrame(() => {
+      if (panel === 'files') {
+        filesToggle.current?.focus();
+        return;
+      }
+      document
+        .querySelector<HTMLButtonElement>(`#panel-${panel} .pane-header button`)
+        ?.focus();
+    });
+  }
+
   function collapse(panel: Panel, fromPane = false) {
     const hidden = !layout.hidden[panel];
     if (hidden && !canCollapsePanel(layout, panel)) return;
@@ -310,12 +339,14 @@ export function App() {
     });
     setJump(explicit ? { token: Date.now(), section } : undefined);
     showPanel('document');
+    setChatOpen(false);
   }
 
   function openProject(id: string) {
     projectSelection.current = id;
     setPreferences((previous) => ({ ...previous, lastProjectId: id }));
     setJump(undefined);
+    setChatOpen(false);
   }
 
   function manageProject(id: string, mode: 'edit-project' | 'delete-project') {
@@ -332,6 +363,89 @@ export function App() {
         doc: { ...target, title: documentTitles[id] ?? target.title },
       });
     }
+  }
+
+  function confirmConversationDeletion(id: string) {
+    const target = project?.conversations.find((item) => item.id === id);
+    if (project && target)
+      setDialog({ mode: 'delete-conversation', project, conversation: target });
+  }
+
+  async function renameDocument(id: string, title: string) {
+    if (!project || !projectId) throw new Error('未找到项目');
+    const target = project.documents.find((item) => item.id === id);
+    if (!target) throw new Error('未找到文档');
+    if (editorViews[`${projectId}/${id}`]?.draft)
+      throw new Error('文档正在保存，请稍后再重命名');
+    const trimmed = title.trim();
+    if (!trimmed) throw new Error('请输入文档名称');
+    await mutate(
+      apiDocument(projectId, id),
+      {
+        title: trimmed,
+        body: target.body,
+        revision: target.revision,
+        category: target.category,
+        status: target.status,
+        priority: target.priority,
+      },
+      'PUT',
+    );
+  }
+
+  async function moveDocument(id: string, category: Doc['category']) {
+    if (!project || !projectId) throw new Error('未找到项目');
+    const target = project.documents.find((item) => item.id === id);
+    if (!target) throw new Error('未找到文档');
+    if (target.category === category) return;
+    if (editorViews[`${projectId}/${id}`]?.draft)
+      throw new Error('文档正在保存，请稍后再移动');
+    await mutate(
+      apiDocument(projectId, id),
+      {
+        title: target.title,
+        body: target.body,
+        revision: target.revision,
+        category,
+        status: target.status,
+        priority: target.priority,
+      },
+      'PUT',
+    );
+    changeView({
+      folderVisibility: { ...view.folderVisibility, [category]: true },
+    });
+    setNotice(`已移动到「${category}」`);
+  }
+
+  async function capturePreview(snapshot: PreviewSnapshot) {
+    if (!projectId || !doc) throw new Error('请先打开要插入配图的文档');
+    if (!insertDocumentImage.current)
+      throw new Error('当前文档无法插入图片，请先打开可编辑的正文');
+    const result = await request<{ path: string }>(
+      `${apiProject(projectId)}/captures`,
+      {
+        method: 'POST',
+        body: {
+          surfaceId: snapshot.surfaceId,
+          pageId: snapshot.pageId,
+          state: snapshot.state,
+          transient: {
+            width: snapshot.width,
+            height: snapshot.height,
+            scrollY: snapshot.scrollY,
+            fields: snapshot.fields,
+            clicked: snapshot.clicked,
+            result: snapshot.result,
+          },
+        },
+      },
+    );
+    if (
+      !insertDocumentImage.current(result.path, `${snapshot.title} · 原型截图`)
+    )
+      throw new Error('截图已生成，但当前光标无法插入正文');
+    setNotice('当前原型画面已插入文档，可继续编辑或撤销');
   }
 
   function clearDocumentViews(matches: (key: string) => boolean) {
@@ -407,6 +521,32 @@ export function App() {
         };
       });
       setNotice('项目已删除');
+    } else if (management.mode === 'delete-conversation') {
+      const chatId = management.conversation.id;
+      await mutate(apiConversation(target.id, chatId), undefined, 'DELETE');
+      setDrafts((previous) => {
+        const next = { ...previous };
+        delete next[chatId];
+        return next;
+      });
+      setSendErrors((previous) => {
+        const next = { ...previous };
+        delete next[chatId];
+        return next;
+      });
+      setPreferences((previous) => {
+        const view = getProjectView(previous, target.id);
+        if (view.conversationId !== chatId) return previous;
+        return {
+          ...previous,
+          projects: {
+            ...previous.projects,
+            [target.id]: { ...view, conversationId: undefined },
+          },
+        };
+      });
+      if (chatOpen) setChatOpen(false);
+      setNotice('会话已删除');
     }
   }
 
@@ -505,7 +645,8 @@ export function App() {
           [created.id]: { text, documentId },
         }));
       if (projectSelection.current === projectId) {
-        showPanel('chat');
+        showPanel('document');
+        setChatOpen(true);
         setComposerFocus((previous) => previous + 1);
       }
     } catch (error) {
@@ -555,7 +696,8 @@ export function App() {
 
   function reference(update: Partial<ChatInput>) {
     setInput(update);
-    if (mobile || !visible('chat')) showPanel('chat');
+    if (mobile) showPanel('chat');
+    setChatOpen(true);
     setComposerFocus((previous) => previous + 1);
   }
 
@@ -575,30 +717,31 @@ export function App() {
         className="app-header"
         data-rail={Boolean(workspace) && visible('files')}
       >
-        {(!workspace || visible('files') || mobile) && (
-          <div className="app-identity">
-            <span className="brand-copy">
-              <span className="brand-text">PM Copilot</span>
-              <span className="brand-sub">产品工作台</span>
-            </span>
+        <div className="app-identity">
+          <span className="brand-copy">
+            <span className="brand-text">PM Copilot</span>
+          </span>
+          <div className="brand-actions">
+            <IconButton label="连接设置" onClick={() => setDialog('settings')}>
+              <Settings2 size={15} />
+            </IconButton>
+            {visible('files') && (
+              <IconButton
+                ref={filesToggle}
+                label="收起项目栏"
+                onClick={() => collapse('files', true)}
+                disabled={!canCollapsePanel(layout, 'files')}
+              >
+                <PanelLeftClose size={15} />
+              </IconButton>
+            )}
           </div>
-        )}
+        </div>
         <div className="header-stage">
-          {project && (
-            <span className="header-project">
-              <span>当前项目</span>
-              <strong className="active-project">{project.name}</strong>
-            </span>
-          )}
           <span className="header-state">
             <i aria-hidden="true" />
             本地工作区
           </span>
-          {mobile && (
-            <IconButton label="连接设置" onClick={() => setDialog('settings')}>
-              <Settings2 size={16} />
-            </IconButton>
-          )}
         </div>
       </header>
       {mobile && (
@@ -639,7 +782,7 @@ export function App() {
           data-files={visible('files')}
           data-center={centerPresent}
           data-document={visible('document')}
-          data-chat={visible('chat')}
+          data-chat={centerVisible}
           data-prototype={visible('prototype')}
         >
           {!mobile && !focus && layout.hidden.files && (
@@ -652,7 +795,7 @@ export function App() {
               ref={(node) => {
                 layoutControls.current.files = node;
               }}
-              onClick={() => showPanel('files')}
+              onClick={() => expand('files')}
             >
               <PanelLeftOpen size={18} aria-hidden="true" />
             </button>
@@ -662,6 +805,7 @@ export function App() {
             project={project}
             view={view}
             documentId={doc?.id}
+            documents={project?.documents ?? []}
             documentTitles={documentTitles}
             conversationId={chat?.id}
             onProject={openProject}
@@ -669,10 +813,14 @@ export function App() {
             onDeleteProject={(id) => manageProject(id, 'delete-project')}
             onDocument={(id) => openDocument(id)}
             onDeleteDocument={confirmDocumentDeletion}
+            onRenameDocument={renameDocument}
+            onMoveDocument={moveDocument}
             onConversation={(id) => {
               changeView({ conversationId: id });
-              showPanel('chat');
+              showPanel('document');
+              setChatOpen(true);
             }}
+            onDeleteConversation={confirmConversationDeletion}
             onFolder={(category, open) =>
               changeView({
                 folderVisibility: {
@@ -689,12 +837,7 @@ export function App() {
               await mutate(apiConversation(projectId, id), { title }, 'PUT');
             }}
             onImport={() => setDialog('import')}
-            onSettings={() => setDialog('settings')}
-            onCollapse={
-              canCollapsePanel(layout, 'files')
-                ? () => collapse('files', true)
-                : undefined
-            }
+            onError={setNotice}
           />
           {visible('files') &&
             !mobile &&
@@ -719,7 +862,7 @@ export function App() {
                 ref={(node) => {
                   layoutControls.current.document = node;
                 }}
-                onClick={() => showPanel('document')}
+                onClick={() => expand('document')}
               >
                 展开文档
               </button>
@@ -735,6 +878,7 @@ export function App() {
               onNewDocumentOpened={() => setNewDocumentKey(undefined)}
               editorViews={editorViews}
               setEditorViews={setEditorViews}
+              insertImageRef={insertDocumentImage}
               readPositions={positions}
               onReadPosition={() => saveReadPositions(positions)}
               onCollapse={
@@ -785,25 +929,13 @@ export function App() {
                 throw new Error('当前没有可保存的文档');
               }}
             />
-            {visible('document') && visible('chat') && !mobile && (
-              <Divider
-                label="调整文档与会话高度"
-                primary="panel-document"
-                orientation="horizontal"
-                value={layout.docPercent}
-                min={24}
-                max={76}
-                multiplier={0.13}
-                onChange={(docPercent) => changeLayout({ docPercent })}
-              />
-            )}
             <ChatPane
               chat={chat}
               active={Boolean(projectId)}
               documents={project?.documents ?? []}
               input={input}
               focusRequest={composerFocus}
-              focused={focus === 'chat'}
+              historyOpen={chatOpen}
               status={
                 connections.agent ? 'connected' : demo ? 'demo' : 'unavailable'
               }
@@ -825,12 +957,8 @@ export function App() {
                   ? () => createConversation()
                   : undefined
               }
-              onCollapse={
-                canCollapsePanel(layout, 'chat')
-                  ? () => collapse('chat', true)
-                  : undefined
-              }
-              onFocus={() => setFocus(focus === 'chat' ? null : 'chat')}
+              onHistoryOpen={() => setChatOpen(true)}
+              onHistoryClose={() => setChatOpen(false)}
               onJump={(id, section) => openDocument(id, section, true)}
               onError={(error) =>
                 setSendErrors((previous) => ({
@@ -839,20 +967,6 @@ export function App() {
                 }))
               }
             />
-            {!mobile && !focus && layout.hidden.chat && (
-              <button
-                className="collapsed-panel"
-                type="button"
-                aria-controls="panel-chat"
-                title="展开会话"
-                ref={(node) => {
-                  layoutControls.current.chat = node;
-                }}
-                onClick={() => showPanel('chat')}
-              >
-                展开会话
-              </button>
-            )}
           </div>
           {visible('prototype') && !mobile && centerVisible && (
             <Divider
@@ -879,6 +993,7 @@ export function App() {
             }
             onFocus={() => setFocus(focus === 'prototype' ? null : 'prototype')}
             onReference={(prototypeRef) => reference({ prototypeRef })}
+            onCapture={capturePreview}
           />
           {!mobile && !focus && layout.hidden.prototype && (
             <button
@@ -889,7 +1004,7 @@ export function App() {
               ref={(node) => {
                 layoutControls.current.prototype = node;
               }}
-              onClick={() => showPanel('prototype')}
+              onClick={() => expand('prototype')}
             >
               展开原型
             </button>
@@ -918,7 +1033,7 @@ export function App() {
         <WorkspaceDialog
           key={
             management
-              ? `${management.mode}:${management.project.id}:${'doc' in management ? management.doc.id : ''}`
+              ? `${management.mode}:${management.project.id}:${'doc' in management ? management.doc.id : 'conversation' in management ? management.conversation.id : ''}`
               : dialogMode === 'publish' || dialogMode === 'comments'
                 ? `${dialogMode}:${projectId ?? ''}:${docId ?? ''}`
                 : dialogMode
@@ -926,6 +1041,11 @@ export function App() {
           mode={dialogMode}
           project={management?.project ?? project}
           doc={management && 'doc' in management ? management.doc : doc}
+          conversation={
+            management && 'conversation' in management
+              ? management.conversation
+              : undefined
+          }
           publicationSaveStatus={publicationSaveStatus}
           publicationSaveError={activeEditorView?.error}
           connections={connections}

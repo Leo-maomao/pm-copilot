@@ -1,13 +1,14 @@
 import type { Project } from '@pm-copilot/workbench-domain';
 import {
   AppWindow,
-  ArrowUpRight,
+  Camera,
   Crosshair,
   Expand,
   FileText,
+  LoaderCircle,
   Monitor,
+  MoreHorizontal,
   PanelRightClose,
-  RotateCcw,
   ScanLine,
   Smartphone,
   Tablet,
@@ -119,6 +120,20 @@ interface PrototypeProps {
   onCollapse?: (() => void) | undefined;
   onFocus: () => void;
   onReference: (label: string) => void;
+  onCapture: (snapshot: PreviewSnapshot) => Promise<void>;
+}
+
+export interface PreviewSnapshot {
+  surfaceId: string;
+  title: string;
+  width: number;
+  height: number;
+  pageId: string;
+  state: string;
+  fields: { label: string; value: string }[];
+  clicked: string[];
+  result: string;
+  scrollY: number;
 }
 
 type Location = Pick<ProjectView, 'pageId' | 'previewState'>;
@@ -141,11 +156,17 @@ export function PrototypePane({
   onCollapse,
   onFocus,
   onReference,
+  onCapture,
 }: PrototypeProps) {
   const prototype = project?.prototype;
   const surfaces =
     prototype?.surfaces.filter((item) => item.pages.length) ?? [];
   const [locations, setLocations] = useState<Record<string, Location>>({});
+  const [capturing, setCapturing] = useState(false);
+  const [captureMessage, setCaptureMessage] = useState('');
+  const captureCurrent = useRef<(() => Promise<PreviewSnapshot>) | undefined>(
+    undefined,
+  );
   const surface =
     surfaces.find((item) => item.id === view.surfaceId) ?? surfaces[0];
 
@@ -168,6 +189,28 @@ export function PrototypePane({
     onView({ viewportIds: { ...view.viewportIds, [surfaceId]: viewportId } });
   }
 
+  async function captureSurface() {
+    if (capturing || !surface || !captureCurrent.current) return;
+    setCapturing(true);
+    setCaptureMessage('');
+    try {
+      const snapshot = await captureCurrent.current();
+      await onCapture({
+        ...snapshot,
+        surfaceId: surface.id,
+        title: surface.name,
+      });
+      setCaptureMessage('已插入文档');
+      window.setTimeout(() => setCaptureMessage(''), 2600);
+    } catch (error) {
+      setCaptureMessage(
+        error instanceof Error ? error.message : '截图失败，请重试',
+      );
+    } finally {
+      setCapturing(false);
+    }
+  }
+
   function renderFrame(item: Surface) {
     if (!project) return null;
     const { page, state } = getLocation(item, view);
@@ -187,6 +230,10 @@ export function PrototypePane({
         onSelect={(label, location) =>
           onReference([item.name, location, label].filter(Boolean).join(' / '))
         }
+        captureRef={captureCurrent}
+        onCapture={captureSurface}
+        capturing={capturing}
+        captureMessage={captureMessage}
       />
     );
   }
@@ -263,6 +310,10 @@ interface DeviceProps {
   state?: string | undefined;
   revision?: string | number | undefined;
   onFrameNavigate: (nextPage: string, nextState?: string | undefined) => void;
+  captureRef: { current: (() => Promise<PreviewSnapshot>) | undefined };
+  onCapture: () => void;
+  capturing: boolean;
+  captureMessage: string;
 }
 
 function DeviceFrame({
@@ -275,6 +326,10 @@ function DeviceFrame({
   revision,
   onFrameNavigate,
   onSelect,
+  captureRef,
+  onCapture,
+  capturing,
+  captureMessage,
 }: DeviceProps) {
   const slot = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -282,7 +337,6 @@ function DeviceFrame({
     width: number;
     height: number;
   }>();
-  const [reload, setReload] = useState(0);
   const kind = deviceKind(surface);
   const options = viewportOptions(surface);
   const viewport = options.find(({ id }) => id === viewportId) ?? options[0];
@@ -333,6 +387,96 @@ function DeviceFrame({
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
   }, [onFrameNavigate, onSelect, surface.pages]);
+  useLayoutEffect(() => {
+    if (!viewport) return;
+    const captureViewport = viewport;
+    captureRef.current = () =>
+      new Promise<PreviewSnapshot>((resolve, reject) => {
+        const target = frame.current?.contentWindow;
+        if (!target) {
+          reject(new Error('原型画面尚未加载完成'));
+          return;
+        }
+        const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const timeout = window.setTimeout(() => {
+          window.removeEventListener('message', receive);
+          reject(new Error('原型画面没有响应，请稍后重试'));
+        }, 1800);
+        function receive(event: MessageEvent) {
+          if (
+            event.origin !== 'null' ||
+            event.source !== target ||
+            event.data?.type !== 'pm-workbench-capture-state' ||
+            event.data.requestId !== requestId
+          )
+            return;
+          window.clearTimeout(timeout);
+          window.removeEventListener('message', receive);
+          const fields = Array.isArray(event.data.fields)
+            ? event.data.fields
+                .filter(
+                  (field: unknown): field is { label: string; value: string } =>
+                    Boolean(
+                      field &&
+                        typeof field === 'object' &&
+                        'label' in field &&
+                        'value' in field &&
+                        typeof field.label === 'string' &&
+                        typeof field.value === 'string',
+                    ),
+                )
+                .slice(0, 30)
+            : [];
+          resolve({
+            surfaceId: surface.id,
+            title: surface.name,
+            width: captureViewport.width,
+            height: captureViewport.height,
+            pageId:
+              typeof event.data.pageId === 'string'
+                ? event.data.pageId
+                : (page?.id ?? ''),
+            state:
+              typeof event.data.state === 'string'
+                ? event.data.state
+                : (state ?? page?.states[0] ?? ''),
+            fields,
+            clicked: Array.isArray(event.data.clicked)
+              ? event.data.clicked
+                  .filter(
+                    (item: unknown): item is string => typeof item === 'string',
+                  )
+                  .slice(0, 20)
+              : [],
+            result:
+              typeof event.data.result === 'string'
+                ? event.data.result.slice(0, 1000)
+                : '',
+            scrollY:
+              typeof event.data.scrollY === 'number' &&
+              Number.isFinite(event.data.scrollY)
+                ? Math.max(0, Math.round(event.data.scrollY))
+                : 0,
+          });
+        }
+        window.addEventListener('message', receive);
+        target.postMessage(
+          { type: 'pm-workbench-capture-request', requestId },
+          '*',
+        );
+      });
+    return () => {
+      captureRef.current = undefined;
+    };
+  }, [
+    captureRef,
+    page?.id,
+    page?.states,
+    state,
+    surface.id,
+    surface.name,
+    viewport,
+  ]);
   if (!viewport) return null;
   const rim = kind === 'phone' ? 12 : kind === 'tablet' ? 14 : 2;
   const scale = Math.max(
@@ -404,37 +548,43 @@ function DeviceFrame({
             icon={<ScanLine size={13} />}
           />
           <div className="preview-device-tools">
-            <IconButton
-              label="重新加载原型画面"
-              onClick={() => setReload((value) => value + 1)}
+            <button
+              type="button"
+              className="preview-capture-button"
+              disabled={capturing}
+              onClick={onCapture}
             >
-              <RotateCcw size={13} />
-            </IconButton>
-            <IconButton
-              label="引用当前原型画面（按住 Alt 点选画面中的区域）"
-              onClick={() => onSelect(state, page?.title)}
-            >
-              <Crosshair size={14} />
-            </IconButton>
-            <a
-              className="icon-button"
-              href={getPreviewPath(
-                projectId,
-                surface.id,
-                page?.id,
-                state,
-                undefined,
-                revision,
+              {capturing ? (
+                <LoaderCircle className="preview-spinner" size={14} />
+              ) : (
+                <Camera size={14} />
               )}
-              aria-label="在新标签页打开原型"
-              data-tooltip="在新标签页打开原型"
-              target="_blank"
-              rel="noreferrer"
-            >
-              <ArrowUpRight size={15} />
-            </a>
+              <span>{capturing ? '生成中…' : '截图插入'}</span>
+            </button>
+            <details className="preview-more">
+              <summary aria-label="更多原型操作">
+                <MoreHorizontal size={15} />
+              </summary>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => onSelect(state, page?.title)}
+                >
+                  <Crosshair size={14} />
+                  引用当前画面
+                </button>
+              </div>
+            </details>
           </div>
         </div>
+        {captureMessage && (
+          <p
+            className={`preview-capture-state${captureMessage === '已插入文档' ? ' is-success' : ''}`}
+            role="status"
+          >
+            {captureMessage}
+          </p>
+        )}
       </div>
       <div className="preview-slot" ref={slot}>
         {scale > 0 && (
@@ -442,7 +592,7 @@ function DeviceFrame({
             <div className="device-scaled" style={size}>
               <iframe
                 ref={frame}
-                key={`${path}:${reload}`}
+                key={path}
                 src={path}
                 title={`${surface.name}交互原型`}
                 sandbox="allow-scripts"

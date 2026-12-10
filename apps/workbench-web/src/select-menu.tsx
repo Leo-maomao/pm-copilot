@@ -142,6 +142,9 @@ export function OptionPopup({
         id={id}
         role="status"
         className="select-menu-list"
+        data-theme={
+          anchor.current?.closest('.app--anime') ? 'anime' : undefined
+        }
         style={position}
       >
         <p className="select-menu-empty">{emptyMessage}</p>
@@ -153,6 +156,9 @@ export function OptionPopup({
         role="listbox"
         aria-label={label}
         className="select-menu-list"
+        data-theme={
+          anchor.current?.closest('.app--anime') ? 'anime' : undefined
+        }
         style={position}
       >
         {options.map((option, index) => (
@@ -163,6 +169,7 @@ export function OptionPopup({
             tabIndex={-1}
             id={`${id}-${index}`}
             aria-selected={index === (selectedIndex ?? active)}
+            data-selected={index === selectedIndex}
             data-highlighted={index === active}
             onPointerMove={() => onHighlight(index)}
             onMouseDown={(event) => event.preventDefault()}
@@ -210,6 +217,7 @@ export function SelectMenu({
   const [activeIndex, setActiveIndex] = useState(0);
   const query = useRef({ text: '', at: 0 });
   const selectedIndex = options.findIndex((option) => option.value === value);
+  const selectedLabel = options[selectedIndex]?.label;
   const active = Math.min(activeIndex, options.length - 1);
   const open =
     expanded && !disabled && (options.length > 0 || Boolean(emptyMessage));
@@ -317,7 +325,7 @@ export function SelectMenu({
         role="combobox"
         className="select-menu-trigger"
         aria-label={label}
-        title={label}
+        title={selectedLabel ?? label}
         aria-expanded={open}
         aria-controls={open && options.length > 0 ? id : undefined}
         aria-describedby={open && options.length === 0 ? id : undefined}
@@ -342,7 +350,7 @@ export function SelectMenu({
           </span>
         )}
         <span className="select-menu-value">
-          {options[selectedIndex]?.label ?? placeholder ?? label}
+          {selectedLabel ?? placeholder ?? label}
         </span>
         <ChevronDown
           className="select-menu-chevron"

@@ -236,6 +236,7 @@ function safeMetadata(d: ProjectDisk, slug: string): ProjectDisk {
       ident(link.pageId);
       ident(link.prototypeRevision);
       if (!safeAsset(link.filename)) throw new Error('配图标识无效');
+      if (link.afterHeading !== undefined) str(link.afterHeading, 300);
     }
   }
   const history = list(d.history, 60).map((item) => {

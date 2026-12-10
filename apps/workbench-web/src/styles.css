@@ -26,6 +26,12 @@
   --ui-control-focus: var(--focus-ring);
   --ui-control-border: var(--line);
   --ui-control-background: var(--panel);
+  --control-border: var(--line);
+  --control-radius: 8px;
+  --control-hover-border: var(--quiet);
+  --control-selected-ink: var(--accent-strong);
+  --control-disabled-ink: var(--quiet);
+  --control-disabled: var(--canvas);
   --error: #982f34;
   --radius: 8px;
   --radius-sm: 5px;

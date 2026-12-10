@@ -1,7 +1,81 @@
 .chat-pane {
   --chat-inset: clamp(18px, 4.2vw, 66px);
   --chat-surface: #f1efef;
-  background: var(--panel);
+  position: absolute;
+  z-index: 6;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: auto;
+  min-height: 0;
+  max-height: 100%;
+  background: linear-gradient(180deg, #fffaf6eb, #fffaf6fa 28%);
+  border-top: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+  box-shadow: 0 -18px 42px #4b32431a;
+  backdrop-filter: blur(14px) saturate(1.04);
+}
+
+.chat-pane.is-open {
+  display: flex;
+  flex-direction: column;
+  height: min(62%, 620px);
+}
+
+.chat-pane.is-fullscreen {
+  height: 100%;
+}
+
+.chat-pane:not(.is-open) .chat-header,
+.chat-pane:not(.is-open) .chat-scroll {
+  display: none;
+}
+
+.chat-pane .chat-header {
+  min-height: 42px;
+}
+
+.chat-glance {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% - 32px);
+  max-width: 780px;
+  min-height: 30px;
+  margin: 7px auto 0;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 9px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  font-size: 11px;
+  text-align: left;
+}
+
+.chat-glance:hover,
+.chat-glance[aria-expanded="true"] {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--hover) 72%, transparent);
+}
+
+.chat-glance-label {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent-strong);
+  font-weight: 650;
+}
+
+.chat-glance-copy {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chat-glance > svg {
+  flex: none;
 }
 
 .chat-pane .chat-header .pane-title {

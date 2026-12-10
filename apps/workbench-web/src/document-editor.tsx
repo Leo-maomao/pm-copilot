@@ -164,6 +164,7 @@ export function DocumentBody({
   validator,
   toolbarHost,
   onNotice,
+  insertImageRef,
 }: {
   revision: string;
   body: string;
@@ -175,6 +176,9 @@ export function DocumentBody({
   validator: RefObject<(() => boolean) | undefined>;
   toolbarHost?: HTMLElement | null | undefined;
   onNotice: (message: string) => void;
+  insertImageRef?: RefObject<
+    ((path: string, alt: string) => boolean) | undefined
+  >;
 }) {
   // The pane keys by the draft's base revision, not by the live Markdown.
   const [source] = useState(() => ({
@@ -212,6 +216,7 @@ export function DocumentBody({
       validator={validator}
       toolbarHost={toolbarHost}
       onNotice={onNotice}
+      {...(insertImageRef ? { insertImageRef } : {})}
     />
   );
 }
@@ -227,6 +232,7 @@ function RichDocumentBody({
   validator,
   toolbarHost,
   onNotice,
+  insertImageRef,
 }: {
   source: {
     revision: string;
@@ -243,6 +249,9 @@ function RichDocumentBody({
   validator: RefObject<(() => boolean) | undefined>;
   toolbarHost?: HTMLElement | null | undefined;
   onNotice: (message: string) => void;
+  insertImageRef?: RefObject<
+    ((path: string, alt: string) => boolean) | undefined
+  >;
 }) {
   const [extensions] = useState(() => documentExtensions(projectId));
   const [baseRevision, setBaseRevision] = useState(source.revision);
@@ -406,6 +415,31 @@ function RichDocumentBody({
   useLayoutEffect(() => {
     editor?.setEditable(!locked, false);
   }, [editor, locked]);
+
+  useLayoutEffect(() => {
+    if (!editor || !insertImageRef) return;
+    insertImageRef.current = (path, alt) => {
+      const image = editor.state.schema.nodes.image?.create({ src: path, alt });
+      const paragraph = editor.state.schema.nodes.paragraph?.create(
+        null,
+        image,
+      );
+      if (!image || !paragraph || editor.isDestroyed) return false;
+      const { state, view } = editor;
+      const { $from } = state.selection;
+      const at = $from.depth >= 1 ? $from.after(1) : $from.end(0);
+      const transaction = state.tr.insert(at, paragraph);
+      transaction.setSelection(
+        TextSelection.near(transaction.doc.resolve(at + 2)),
+      );
+      view.dispatch(transaction.scrollIntoView());
+      editor.commands.focus();
+      return true;
+    };
+    return () => {
+      insertImageRef.current = undefined;
+    };
+  }, [editor, insertImageRef]);
 
   useLayoutEffect(() => {
     if (!editor) return;

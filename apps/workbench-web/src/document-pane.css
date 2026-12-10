@@ -65,6 +65,7 @@
   min-width: 0;
   margin: 0;
   font: inherit;
+  flex: 1;
 }
 
 .doc-breadcrumb-path .doc-breadcrumb {
@@ -76,6 +77,15 @@
 .doc-breadcrumb-path > span[aria-hidden="true"] {
   color: var(--quiet);
   font-weight: 400;
+}
+
+.doc-breadcrumb-path > .doc-breadcrumb--current {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .doc-header-actions {

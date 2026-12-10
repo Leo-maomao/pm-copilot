@@ -4,9 +4,13 @@ import {
   ArrowRight,
   ArrowUp,
   BoxSelect,
+  ChevronDown,
+  ChevronUp,
   FileText,
+  Maximize2,
   MessageSquare,
-  PanelBottomClose,
+  Minimize2,
+  Sparkles,
   Square,
   SquarePen,
   X,
@@ -19,7 +23,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { IconButton, Modal, PanelFullscreenButton } from './controls';
+import { IconButton, Modal } from './controls';
 import { UserMessageBubble } from './dsh/UserMessageBubble';
 import { Markdown } from './markdown';
 import { OptionPopup, SelectMenu } from './select-menu';
@@ -59,7 +63,7 @@ interface ChatPaneProps {
   documents: Doc[];
   input: ChatInput;
   focusRequest: number;
-  focused: boolean;
+  historyOpen: boolean;
   status: 'demo' | 'connected' | 'unavailable';
   sending: boolean;
   error?: string | undefined;
@@ -67,10 +71,10 @@ interface ChatPaneProps {
   onSend: () => void;
   onStop: () => void;
   onNew?: (() => void) | undefined;
+  onHistoryOpen: () => void;
+  onHistoryClose: () => void;
   models: string[];
   selectedModel: string;
-  onCollapse?: (() => void) | undefined;
-  onFocus: () => void;
   onJump: (documentId: string, section?: string | undefined) => void;
   onError: (message: string) => void;
 }
@@ -81,7 +85,7 @@ export function ChatPane({
   documents,
   input,
   focusRequest,
-  focused,
+  historyOpen,
   status,
   sending,
   error,
@@ -89,10 +93,10 @@ export function ChatPane({
   onSend,
   onStop,
   onNew,
+  onHistoryOpen,
+  onHistoryClose,
   models,
   selectedModel,
-  onCollapse,
-  onFocus,
   onJump,
   onError,
 }: ChatPaneProps) {
@@ -102,6 +106,8 @@ export function ChatPane({
     lastMessage: string | undefined;
   }>({ chatId: undefined, lastMessage: undefined });
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const glanceRef = useRef<HTMLButtonElement>(null);
+  const wasHistoryOpen = useRef(historyOpen);
   const caretAfterMention = useRef<number | null>(null);
   const composing = useRef(false);
   const dismissedAt = useRef<number | null>(null);
@@ -109,12 +115,32 @@ export function ChatPane({
   const [mention, setMention] = useState<DocumentMention | null>(null);
   const [highlightedOption, setHighlightedOption] = useState(0);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
   const lastFocusRequest = useRef(focusRequest);
   const lastMessage = chat?.messages.at(-1)?.id;
   const busy = chat?.status === 'running';
   const referenced = documents.find((doc) => doc.id === input.documentId);
   const attachedDoc = documents.find((doc) => doc.id === chat?.documentId);
   const chatId = chat?.id;
+  const latest = chat?.messages.at(-1);
+  const latestSummary = latest
+    ? latest.text
+        .replace(/[`*_>#[\]]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 180)
+    : '';
+  const glanceLabel = busy
+    ? '正在处理'
+    : chat?.status === 'waiting'
+      ? '等待你确认'
+      : chat?.status === 'failed'
+        ? '上轮未完成'
+        : latest?.role === 'assistant'
+          ? '最新回复'
+          : chat?.messages.length
+            ? '会话'
+            : '开始对话';
   const visibleMention = active && !busy ? mention : null;
   const mentionOptions = visibleMention
     ? documents
@@ -133,6 +159,11 @@ export function ChatPane({
     inputRef.current?.focus();
     inputRef.current?.setSelectionRange(caret, caret);
   });
+  useLayoutEffect(() => {
+    if (wasHistoryOpen.current && !historyOpen)
+      requestAnimationFrame(() => glanceRef.current?.focus());
+    wasHistoryOpen.current = historyOpen;
+  }, [historyOpen]);
   useLayoutEffect(() => {
     if (lastFocusRequest.current === focusRequest) return;
     lastFocusRequest.current = focusRequest;
@@ -235,8 +266,23 @@ export function ChatPane({
     reader.readAsDataURL(file);
   }
 
+  function closeHistory() {
+    setFullscreen(false);
+    onHistoryClose();
+  }
+
   return (
-    <section className="chat-pane pane" id="panel-chat" aria-label="AI 会话">
+    <section
+      className={`chat-pane pane${historyOpen ? ' is-open' : ''}${fullscreen ? ' is-fullscreen' : ''}`}
+      id="panel-chat"
+      aria-label="AI 会话"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && historyOpen) {
+          event.preventDefault();
+          closeHistory();
+        }
+      }}
+    >
       <header className="pane-header chat-header">
         <div className="pane-title">
           <MessageSquare size={15} aria-hidden="true" />
@@ -260,17 +306,18 @@ export function ChatPane({
               <SquarePen size={15} />
             </IconButton>
           )}
-          <PanelFullscreenButton active={focused} onToggle={onFocus} />
           <IconButton
-            label="折叠会话栏"
-            onClick={onCollapse}
-            disabled={!onCollapse}
+            label={fullscreen ? '退出全屏会话' : '全屏会话'}
+            onClick={() => setFullscreen((value) => !value)}
           >
-            <PanelBottomClose size={16} />
+            {fullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          </IconButton>
+          <IconButton label="关闭会话记录" onClick={closeHistory}>
+            <ChevronDown size={16} />
           </IconButton>
         </div>
       </header>
-      <div className="chat-scroll" ref={messages}>
+      <div className="chat-scroll" id="chat-history" ref={messages}>
         <div className="chat-content">
           {!chat?.messages.length && (
             <div className="chat-welcome">
@@ -333,6 +380,38 @@ export function ChatPane({
           )}
         </div>
       </div>
+      <button
+        ref={glanceRef}
+        type="button"
+        className="chat-glance"
+        aria-expanded={historyOpen}
+        aria-controls="chat-history"
+        onClick={() => {
+          if (historyOpen) closeHistory();
+          else onHistoryOpen();
+        }}
+      >
+        <span className="chat-glance-label">
+          {busy ? (
+            <span className="running-dot" aria-hidden="true" />
+          ) : (
+            <Sparkles size={13} aria-hidden="true" />
+          )}
+          {glanceLabel}
+        </span>
+        <span className="chat-glance-copy">
+          {chat?.status === 'waiting'
+            ? 'AI 在等你回答，打开会话继续'
+            : chat?.status === 'failed'
+              ? '上轮改动未应用，草稿和原文均已保留'
+              : latestSummary || '向 AI 描述目标，或用 @ 引用项目资料'}
+        </span>
+        {historyOpen ? (
+          <ChevronDown size={14} aria-hidden="true" />
+        ) : (
+          <ChevronUp size={14} aria-hidden="true" />
+        )}
+      </button>
       {active && (
         <form
           className="composer-wrap"

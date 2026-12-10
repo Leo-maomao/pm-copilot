@@ -2,6 +2,7 @@ import { Input } from '@pm-copilot/ui';
 import {
   type Conversation,
   categories,
+  type Doc,
   type Project,
 } from '@pm-copilot/workbench-domain';
 import {
@@ -14,14 +15,13 @@ import {
   FolderInput,
   Link,
   MessageSquare,
-  PanelLeftClose,
   Pencil,
   Plus,
-  Settings2,
   Trash2,
 } from 'lucide-react';
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import { IconButton } from './controls';
+import { SelectMenu } from './select-menu';
 import type { ProjectView } from './state';
 import { showError } from './state';
 import './sidebar.css';
@@ -31,6 +31,7 @@ interface SidebarProps {
   project?: Project | undefined;
   view: ProjectView;
   documentId?: string | undefined;
+  documents: Doc[];
   documentTitles?: Readonly<Record<string, string | undefined>> | undefined;
   conversationId?: string | undefined;
   onProject: (id: string) => void;
@@ -42,11 +43,13 @@ interface SidebarProps {
   onDeleteProject: (id: string) => void;
   onNewDocument: () => void;
   onDeleteDocument: (id: string) => void;
+  onRenameDocument: (id: string, title: string) => Promise<void>;
+  onMoveDocument: (id: string, category: Doc['category']) => Promise<void>;
   onNewConversation: () => void;
+  onDeleteConversation: (id: string) => void;
   onRenameConversation: (id: string, title: string) => Promise<void>;
-  onCollapse?: (() => void) | undefined;
   onImport: () => void;
-  onSettings: () => void;
+  onError: (message: string) => void;
 }
 
 function projectShareUrl(value: string | undefined): string | undefined {
@@ -73,6 +76,7 @@ export function Sidebar({
   project,
   view,
   documentId,
+  documents,
   documentTitles,
   conversationId,
   onProject,
@@ -84,12 +88,15 @@ export function Sidebar({
   onDeleteProject,
   onNewDocument,
   onDeleteDocument,
+  onRenameDocument,
+  onMoveDocument,
   onNewConversation,
+  onDeleteConversation,
   onRenameConversation,
-  onCollapse,
   onImport,
-  onSettings,
+  onError,
 }: SidebarProps) {
+  const [dropCategory, setDropCategory] = useState<string>();
   const shareUrl = projectShareUrl(project?.index?.url);
   const links = [
     ...new Set([
@@ -104,16 +111,9 @@ export function Sidebar({
         <SidebarSection
           title="项目"
           actions={
-            <>
-              <IconButton label="新建项目" onClick={onNewProject}>
-                <Plus size={16} />
-              </IconButton>
-              {onCollapse && (
-                <IconButton label="收起项目" onClick={onCollapse}>
-                  <PanelLeftClose size={15} />
-                </IconButton>
-              )}
-            </>
+            <IconButton label="新建项目" onClick={onNewProject}>
+              <Plus size={16} />
+            </IconButton>
           }
         >
           {projects.length === 0 && <p className="side-empty">还没有项目</p>}
@@ -166,7 +166,32 @@ export function Sidebar({
                   docs.some((doc) => doc.id === documentId);
                 const Chevron = expanded ? ChevronDown : ChevronRight;
                 return (
-                  <div key={category} className="file-folder">
+                  <fieldset
+                    key={category}
+                    className={`file-folder${dropCategory === category ? ' is-drop-target' : ''}`}
+                    onDragOver={(event) => {
+                      if (event.dataTransfer.types.includes('text/plain'))
+                        event.preventDefault();
+                    }}
+                    onDragEnter={() => setDropCategory(category)}
+                    onDragLeave={(event) => {
+                      if (
+                        !event.currentTarget.contains(
+                          event.relatedTarget as Node | null,
+                        )
+                      )
+                        setDropCategory(undefined);
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      setDropCategory(undefined);
+                      const id = event.dataTransfer.getData('text/plain');
+                      if (!documents.some((doc) => doc.id === id)) return;
+                      void onMoveDocument(id, category).catch((error) =>
+                        onError(showError(error)),
+                      );
+                    }}
+                  >
                     <button
                       className="tree-row tree-folder"
                       type="button"
@@ -183,24 +208,24 @@ export function Sidebar({
                         {docs.map((doc) => {
                           const title = documentTitles?.[doc.id] ?? doc.title;
                           return (
-                            <SidebarRow
+                            <DocumentRow
                               key={doc.id}
-                              name={title}
-                              icon={<FileText size={14} aria-hidden="true" />}
+                              doc={doc}
+                              title={title}
                               active={doc.id === documentId}
                               onSelect={() => onDocument(doc.id)}
-                              actions={
-                                <DeleteAction
-                                  label={`删除文档：${title}`}
-                                  onClick={() => onDeleteDocument(doc.id)}
-                                />
+                              onRename={(next) =>
+                                onRenameDocument(doc.id, next)
                               }
+                              onMove={(next) => onMoveDocument(doc.id, next)}
+                              onDelete={() => onDeleteDocument(doc.id)}
+                              onError={onError}
                             />
                           );
                         })}
                       </div>
                     )}
-                  </div>
+                  </fieldset>
                 );
               })}
               {shareUrl && (
@@ -249,17 +274,12 @@ export function Sidebar({
                   active={chat.id === conversationId}
                   onSelect={() => onConversation(chat.id)}
                   onRename={(title) => onRenameConversation(chat.id, title)}
+                  onDelete={() => onDeleteConversation(chat.id)}
                 />
               ))}
             </SidebarSection>
           </>
         )}
-      </div>
-      <div className="side-footer">
-        <button className="connections-link" type="button" onClick={onSettings}>
-          <Settings2 size={15} aria-hidden="true" />
-          <span>连接设置</span>
-        </button>
       </div>
     </aside>
   );
@@ -323,6 +343,158 @@ function SidebarRow({
   );
 }
 
+function DocumentRow({
+  doc,
+  title: displayTitle,
+  active,
+  onSelect,
+  onRename,
+  onMove,
+  onDelete,
+  onError,
+}: {
+  doc: Doc;
+  title: string;
+  active: boolean;
+  onSelect: () => void;
+  onRename: (title: string) => Promise<void>;
+  onMove: (category: Doc['category']) => Promise<void>;
+  onDelete: () => void;
+  onError: (message: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(displayTitle);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const openButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  useEffect(() => {
+    if (editing) {
+      input.current?.focus();
+      input.current?.select();
+    } else if (restoreFocus.current) {
+      openButton.current?.focus();
+      restoreFocus.current = false;
+    }
+  }, [editing]);
+  function closeEditor() {
+    restoreFocus.current = true;
+    setEditing(false);
+  }
+  async function save() {
+    if (saving) return;
+    if (!title.trim()) {
+      setError('请输入文档名称');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await onRename(title.trim());
+      closeEditor();
+    } catch (reason) {
+      setError(showError(reason));
+    } finally {
+      setSaving(false);
+    }
+  }
+  if (editing)
+    return (
+      <form
+        className="side-chat-edit"
+        autoComplete="off"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <Input
+          aria-label="文档名称"
+          autoComplete="off"
+          ref={input}
+          maxLength={180}
+          value={title}
+          disabled={saving}
+          onChange={(event) => setTitle(event.target.value)}
+          onKeyDown={(event) => {
+            if (
+              event.key === 'Escape' &&
+              !event.nativeEvent.isComposing &&
+              !saving
+            ) {
+              event.preventDefault();
+              closeEditor();
+            }
+          }}
+        />
+        <div className="side-chat-edit-actions">
+          <button type="submit" disabled={saving}>
+            保存
+          </button>
+          <button type="button" disabled={saving} onClick={closeEditor}>
+            取消
+          </button>
+        </div>
+        {error && (
+          <p className="inline-error" role="alert">
+            {error}
+          </p>
+        )}
+      </form>
+    );
+  return (
+    <fieldset
+      className={`side-item${active ? ' is-active' : ''}`}
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', doc.id);
+      }}
+    >
+      <button
+        type="button"
+        className="tree-row side-item-open"
+        aria-current={active ? 'true' : undefined}
+        title={displayTitle}
+        onClick={onSelect}
+        ref={openButton}
+      >
+        <FileText size={14} aria-hidden="true" />
+        <span>{displayTitle}</span>
+      </button>
+      <div className="side-item-actions">
+        <SelectMenu
+          className="side-move-menu"
+          label={`移动文档：${displayTitle}`}
+          value={doc.category}
+          options={categories.map((category) => ({
+            value: category,
+            label: category,
+          }))}
+          icon={<FolderInput size={13} aria-hidden="true" />}
+          onChange={(category) => {
+            void onMove(category as Doc['category']).catch((reason) =>
+              onError(showError(reason)),
+            );
+          }}
+        />
+        <IconButton
+          label={`重命名文档：${displayTitle}`}
+          onClick={() => {
+            setTitle(displayTitle);
+            setError('');
+            setEditing(true);
+          }}
+        >
+          <Pencil size={13} aria-hidden="true" />
+        </IconButton>
+        <DeleteAction label={`删除文档：${displayTitle}`} onClick={onDelete} />
+      </div>
+    </fieldset>
+  );
+}
+
 function DeleteAction({
   label,
   onClick,
@@ -369,11 +541,13 @@ function ConversationRow({
   active,
   onSelect,
   onRename,
+  onDelete,
 }: {
   chat: Conversation;
   active: boolean;
   onSelect: () => void;
   onRename: (title: string) => Promise<void>;
+  onDelete: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(chat.title);
@@ -465,16 +639,19 @@ function ConversationRow({
       status={<ConversationStatus chat={chat} />}
       selectRef={openButton}
       actions={
-        <IconButton
-          label={`重命名会话：${chat.title}`}
-          onClick={() => {
-            setTitle(chat.title);
-            setError('');
-            setEditing(true);
-          }}
-        >
-          <Pencil size={13} aria-hidden="true" />
-        </IconButton>
+        <>
+          <IconButton
+            label={`重命名会话：${chat.title}`}
+            onClick={() => {
+              setTitle(chat.title);
+              setError('');
+              setEditing(true);
+            }}
+          >
+            <Pencil size={13} aria-hidden="true" />
+          </IconButton>
+          <DeleteAction label={`删除会话：${chat.title}`} onClick={onDelete} />
+        </>
       }
     />
   );

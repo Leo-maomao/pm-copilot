@@ -39,6 +39,7 @@ export interface Doc {
     state: string;
     filename: string;
     prototypeRevision: string;
+    afterHeading?: string;
   }[];
 }
 export interface Message {

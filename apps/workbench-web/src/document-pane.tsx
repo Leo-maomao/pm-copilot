@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   type Dispatch,
+  type RefObject,
   type SetStateAction,
   useEffect,
   useId,
@@ -72,6 +73,9 @@ interface DocumentPaneProps {
   onNewDocumentOpened: () => void;
   editorViews: Record<string, DocumentEditorView>;
   setEditorViews: Dispatch<SetStateAction<Record<string, DocumentEditorView>>>;
+  insertImageRef?: RefObject<
+    ((path: string, alt: string) => boolean) | undefined
+  >;
   readPositions: Map<string, number>;
   onReadPosition: () => void;
   onCollapse?: (() => void) | undefined;
@@ -95,6 +99,7 @@ export function DocumentPane({
   onNewDocumentOpened,
   editorViews,
   setEditorViews,
+  insertImageRef,
   readPositions,
   onReadPosition,
   onCollapse,
@@ -386,11 +391,18 @@ export function DocumentPane({
         <div className="pane-title">
           <FileText size={16} aria-hidden="true" />
           <h2 className="doc-breadcrumb-path">
-            <span className="doc-breadcrumb">文档</span>
+            <span className="doc-breadcrumb">资料</span>
             {current && (
               <>
                 <span aria-hidden="true">/</span>
                 <span className="doc-breadcrumb">{current.category}</span>
+                <span aria-hidden="true">/</span>
+                <span
+                  className="doc-breadcrumb doc-breadcrumb--current"
+                  title={current.title}
+                >
+                  {current.title || '未命名文档'}
+                </span>
               </>
             )}
           </h2>
@@ -526,6 +538,7 @@ export function DocumentPane({
                 onChange={(richBody) => updateDraft({ richBody })}
                 toolbarHost={toolbarHost}
                 validator={validateBody}
+                {...(insertImageRef ? { insertImageRef } : {})}
               />
             </form>
           </article>

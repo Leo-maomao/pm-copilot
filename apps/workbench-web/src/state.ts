@@ -54,10 +54,14 @@ export function loadPreferences(): Preferences {
     ) as Preferences | null;
     if (stored?.projects && stored.layout?.hidden) {
       const layout = current
-        ? stored.layout
+        ? {
+            ...stored.layout,
+            // The conversation is now a dock inside the document workspace.
+            hidden: { ...stored.layout.hidden, chat: false },
+          }
         : {
             ...defaultLayout,
-            hidden: stored.layout.hidden,
+            hidden: { ...stored.layout.hidden, chat: false },
           };
       if (workPanels.every((panel) => stored.layout.hidden[panel])) {
         // Older versions could save a workspace with only its navigation open.

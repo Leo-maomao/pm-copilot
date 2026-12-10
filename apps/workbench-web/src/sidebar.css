@@ -20,7 +20,7 @@
 
 .side-section + .side-section {
   margin-block-start: 8px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid transparent;
   padding-top: 4px;
 }
 
@@ -82,6 +82,9 @@
   display: flex;
   align-items: center;
   min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-sm);
 }
 
@@ -126,6 +129,34 @@
   height: 26px;
 }
 
+.side-item-actions > .side-move-menu {
+  width: 25px;
+}
+
+.side-item-actions > .side-move-menu > .select-menu-trigger {
+  width: 25px;
+  height: 25px;
+  min-height: 25px;
+  padding: 0;
+  justify-content: center;
+  border-color: transparent;
+  background: transparent;
+}
+
+.side-item-actions > .side-move-menu .select-menu-value,
+.side-item-actions > .side-move-menu .select-menu-chevron {
+  display: none;
+}
+
+.file-folder:has(> .folder-content) {
+  border-radius: var(--radius-sm);
+}
+
+.file-folder.is-drop-target {
+  background: color-mix(in srgb, var(--signal) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--signal) 52%, transparent);
+}
+
 .side-item-actions > .icon-button:hover:not(:disabled) {
   background: var(--panel);
 }
@@ -153,6 +184,13 @@
   margin: 1px 0 2px 15px;
   padding-left: 5px;
   border-left: 1px solid var(--line);
+}
+
+.file-folder {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .side-share,

@@ -97,6 +97,30 @@ export function renderPreview(project: Project, surfaceId: string, url: URL) {
       const button=e.target.closest('button[data-message]');
       if(button){document.getElementById('result').textContent=button.dataset.message;button.disabled=true;}
     });
+    if (${embedded}) {
+      window.addEventListener('message', (event) => {
+        const requestId = event.data && event.data.type === 'pm-workbench-capture-request'
+          ? event.data.requestId : null;
+        if (typeof requestId !== 'string' || !event.source) return;
+        const fields = [...document.querySelectorAll('.form label')].map((label) => ({
+          label: label.querySelector('span')?.textContent?.trim() ?? '',
+          value: label.querySelector('input')?.value ?? '',
+        }));
+        const clicked = [...document.querySelectorAll('button[data-message]:disabled')]
+          .map((button) => button.textContent?.trim() ?? '')
+          .filter(Boolean);
+        event.source.postMessage({
+          type: 'pm-workbench-capture-state',
+          requestId,
+          pageId: ${JSON.stringify(page.id).replace(/</g, '\\u003c')},
+          state: ${JSON.stringify(state).replace(/</g, '\\u003c')},
+          fields,
+          clicked,
+          result: document.getElementById('result')?.textContent ?? '',
+          scrollY: window.scrollY,
+        }, '*');
+      });
+    }
   </script></body></html>`;
   return {
     markup,

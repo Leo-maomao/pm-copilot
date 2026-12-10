@@ -150,12 +150,111 @@
 .preview-device-tools {
   display: flex;
   align-items: center;
+  gap: 3px;
   flex: none;
 }
 
-.preview-device-tools .icon-button {
-  width: 26px;
-  height: 26px;
+.preview-capture-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
+  border-radius: 999px;
+  color: #7b3f5c;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.preview-capture-button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--line));
+  background: var(--hover);
+}
+
+.preview-spinner {
+  animation: preview-spin 900ms linear infinite;
+}
+
+.preview-more {
+  position: relative;
+}
+
+.preview-more > summary {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--muted);
+  list-style: none;
+  cursor: pointer;
+}
+
+.preview-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.preview-more > summary:hover,
+.preview-more[open] > summary {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.preview-more > summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.preview-more > div {
+  position: absolute;
+  z-index: 8;
+  top: calc(100% + 5px);
+  right: 0;
+  width: 160px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--panel);
+  box-shadow: var(--menu-shadow);
+}
+
+.preview-more > div > button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  color: var(--ink);
+  font-size: 11px;
+  text-align: left;
+}
+
+.preview-more > div > button:hover,
+.preview-more > div > button:focus-visible {
+  background: var(--hover);
+}
+
+.preview-capture-state {
+  flex: 1 0 100%;
+  min-height: 22px;
+  padding: 2px 4px;
+  color: var(--error);
+  font-size: 11px;
+}
+
+.preview-capture-state.is-success {
+  color: #53765e;
+}
+
+@keyframes preview-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @container (max-width: 220px) {
@@ -173,6 +272,10 @@
   .preview-page-controls {
     flex-wrap: wrap;
     gap: 0;
+  }
+
+  .preview-capture-button span {
+    display: none;
   }
 }
 
@@ -242,4 +345,10 @@
 
 .preview-column[data-device-kind="tablet"] .device-scaled {
   border-radius: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-spinner {
+    animation: none;
+  }
 }

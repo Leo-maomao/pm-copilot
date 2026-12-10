@@ -15,6 +15,7 @@ import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { Store } from '../dist/data.js';
 import { demoProjects } from '../dist/samples.js';
+import { parseProposal } from '../dist/workflow.js';
 
 async function launch(t, environment = {}) {
   const root = await mkdtemp(join(tmpdir(), 'pm-workbench-test-'));
@@ -207,6 +208,83 @@ test('document image uploads validate image data and persist project assets', as
       })
     ).status,
     201,
+  );
+});
+
+test('capture endpoint rejects untrusted dimensions before rendering', async (t) => {
+  const { write, project } = await launch(t);
+  const p = await project();
+  const surface = p.prototype.surfaces[0];
+  const page = surface.pages[0];
+  const response = await write('/api/projects/shop/captures', {
+    surfaceId: surface.id,
+    pageId: page.id,
+    state: page.states[0],
+    transient: {
+      width: 20,
+      height: 20,
+      scrollY: 0,
+      fields: [],
+      clicked: [],
+      result: '',
+    },
+  });
+  assert.equal(response.status, 400);
+});
+
+test('AI proposals can bind multiple illustrations to document headings', () => {
+  const project = demoProjects()[0];
+  const proposal = parseProposal(
+    JSON.stringify({
+      reply: '补齐正式需求和配图',
+      illustrations: [
+        {
+          documentId: 'refund',
+          surfaceId: 'mobile',
+          pageId: 'refund-form',
+          state: '可申请',
+          afterHeading: '交互与异常',
+        },
+        {
+          documentTitle: '订单退款 · 一期',
+          surfaceId: 'admin',
+          pageId: 'refund-review',
+          state: '有待审核退款',
+          afterHeading: '接口与数据',
+        },
+      ],
+    }),
+    project,
+  );
+  assert.equal(proposal.illustrations?.length, 2);
+  assert.equal(proposal.illustrations?.[0]?.documentId, 'refund');
+  assert.equal(proposal.illustrations?.[1]?.documentTitle, '订单退款 · 一期');
+  assert.equal(proposal.illustrations?.[1]?.afterHeading, '接口与数据');
+});
+
+test('conversation deletion removes local chat state without changing documents or prototype', async (t) => {
+  const { write, project, root } = await launch(t);
+  const before = await project();
+  const target = before.conversations[0];
+  assert.ok(target);
+  const response = await write(
+    `/api/projects/shop/conversations/${target.id}`,
+    undefined,
+    'DELETE',
+  );
+  assert.equal(response.status, 200);
+  const after = await project();
+  assert.equal(
+    after.conversations.some((item) => item.id === target.id),
+    false,
+  );
+  assert.deepEqual(after.documents, before.documents);
+  assert.deepEqual(after.prototype, before.prototype);
+  const reloaded = new Store(root);
+  await reloaded.init(false);
+  assert.equal(
+    reloaded.get('shop').conversations.some((item) => item.id === target.id),
+    false,
   );
 });
 

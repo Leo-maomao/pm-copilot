@@ -1,5 +1,10 @@
 import { Input, Textarea } from '@pm-copilot/ui';
-import type { Doc, Project, Workspace } from '@pm-copilot/workbench-domain';
+import type {
+  Conversation,
+  Doc,
+  Project,
+  Workspace,
+} from '@pm-copilot/workbench-domain';
 import {
   ArrowUpRight,
   Check,
@@ -30,6 +35,7 @@ export type DialogMode =
   | 'edit-project'
   | 'delete-project'
   | 'delete-document'
+  | 'delete-conversation'
   | 'import'
   | 'publish'
   | 'comments'
@@ -45,6 +51,7 @@ interface DialogProps {
   mode: DialogMode;
   project?: Project | undefined;
   doc?: Doc | undefined;
+  conversation?: Conversation | undefined;
   publicationSaveStatus: 'saved' | 'pending' | 'saving' | 'error';
   publicationSaveError?: string | undefined;
   connections: Workspace['connections'];
@@ -71,6 +78,7 @@ const labels: Record<DialogMode, string> = {
   'edit-project': '编辑项目',
   'delete-project': '删除项目',
   'delete-document': '删除文档',
+  'delete-conversation': '删除会话',
   import: '导入项目资料',
   publish: '发布到飞书',
   comments: '飞书评论',
@@ -82,6 +90,7 @@ export function WorkspaceDialog({
   mode,
   project,
   doc,
+  conversation,
   publicationSaveStatus,
   publicationSaveError,
   connections,
@@ -104,7 +113,10 @@ export function WorkspaceDialog({
   const [localFiles, setLocalFiles] = useState<File[]>([]);
   const [links, setLinks] = useState('');
   const projectForm = mode === 'project' || mode === 'edit-project';
-  const deleteForm = mode === 'delete-project' || mode === 'delete-document';
+  const deleteForm =
+    mode === 'delete-project' ||
+    mode === 'delete-document' ||
+    mode === 'delete-conversation';
 
   async function submit(task: () => Promise<void>, close = true) {
     if (pending.current) return;
@@ -179,8 +191,9 @@ export function WorkspaceDialog({
         />
       </form>
     );
-  } else if (mode === 'delete-project' || mode === 'delete-document') {
+  } else if (deleteForm) {
     const deletingProject = mode === 'delete-project';
+    const deletingConversation = mode === 'delete-conversation';
     content = (
       <form
         className="modal-body form-stack"
@@ -190,12 +203,20 @@ export function WorkspaceDialog({
         }}
       >
         <p className="delete-summary">
-          确定删除「{deletingProject ? project?.name : doc?.title}」？
+          确定删除「
+          {deletingProject
+            ? project?.name
+            : deletingConversation
+              ? conversation?.title
+              : doc?.title}
+          」？
         </p>
         <p className="muted">
           {deletingProject
             ? '工作台里的项目资料、会话和原型都会删除，无法撤销。'
-            : '文档及未保存的修改将从工作台删除，无法撤销。已有会话会保留。'}
+            : deletingConversation
+              ? '会话消息会从本机删除，无法撤销。已完成的文档和原型改动会保留。'
+              : '文档及未保存的修改将从工作台删除，无法撤销。已有会话会保留。'}
           此操作不会删除飞书或业务仓库中的原文件。
         </p>
         <FormEnd
