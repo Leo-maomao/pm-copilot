@@ -9,7 +9,8 @@
   --sidebar: #272339;
   --canvas: #f7eef2;
   --hover: #f7e9ef;
-  --selected: #efd7e4;
+  --selected: #ffffff70;
+  --selected-border: #ffffffa8;
   --tint: #fff1f5;
   --accent: #bd6a90;
   --accent-strong: #984a70;
@@ -22,7 +23,7 @@
   --control-border: #997b8b;
   --control-radius: 10px;
   --control-hover-border: #85516a;
-  --control-selected-ink: #643454;
+  --control-selected-ink: var(--ink);
   --control-disabled-ink: #746472;
   --control-disabled: #f2e9ed;
   --action-fill: #9a4d70;
@@ -35,7 +36,6 @@
   --glass-layer: rgb(255 250 247 / var(--glass-alpha));
   --glass-control: transparent;
   --glass-tool: rgb(255 250 247 / 88%);
-  --glass-overlay: rgb(255 250 247 / 72%);
   --glass-border: rgb(255 255 255 / 42%);
   --glass-blur-soft: blur(3px) saturate(1.02);
   --wb-icon-ink: var(--muted);
@@ -90,6 +90,16 @@
 .app--anime textarea,
 .app--anime select {
   letter-spacing: 0;
+}
+
+.app--anime *,
+.select-menu-list[data-theme="anime"] * {
+  scrollbar-width: none;
+}
+
+.app--anime *::-webkit-scrollbar,
+.select-menu-list[data-theme="anime"] *::-webkit-scrollbar {
+  display: none;
 }
 
 .app--anime
@@ -231,7 +241,7 @@
 
 .app--anime .sidebar {
   --focus-ring: #ffeaf4;
-  --sidebar-hover: #ffffff70;
+  --sidebar-hover: var(--selected);
   position: relative;
   overflow: hidden;
   color: var(--ink);
@@ -259,9 +269,9 @@
 
 .app--anime .side-heading h2 {
   color: var(--muted);
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.08em;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .app--anime .side-list {
@@ -287,7 +297,7 @@
 .app--anime .connections-link:hover {
   color: var(--ink);
   background: var(--sidebar-hover);
-  box-shadow: inset 0 0 0 1px #ffffffa8;
+  box-shadow: inset 0 0 0 1px var(--selected-border);
 }
 
 .app--anime .side-item {
@@ -411,7 +421,7 @@
   ):not(:disabled) {
   color: var(--control-selected-ink);
   background: var(--selected);
-  box-shadow: inset 0 0 0 1px var(--control-hover-border);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
 }
 
 .app--anime .primary-button,
@@ -478,7 +488,7 @@
 }
 
 .app--anime .document-scroll {
-  padding-bottom: 146px;
+  padding-bottom: 24px;
   background: transparent;
   scrollbar-color: color-mix(in srgb, var(--quiet) 22%, transparent) transparent;
 }
@@ -817,6 +827,7 @@
 .app--anime .device-tabs button[aria-pressed="true"] {
   color: var(--control-selected-ink);
   background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
   font-weight: 650;
 }
 

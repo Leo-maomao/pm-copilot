@@ -12,6 +12,8 @@ import {
   CircleDot,
   FileText,
   Folder,
+  FolderKanban,
+  FolderOpen,
   Link,
   MessageSquare,
   Pencil,
@@ -118,7 +120,7 @@ export function Sidebar({
             <SidebarRow
               key={item.id}
               name={item.name}
-              icon={<Folder size={16} aria-hidden="true" />}
+              icon={<FolderKanban size={16} aria-hidden="true" />}
               active={item.id === project?.id}
               onSelect={() => onProject(item.id)}
               status={<ProjectStatus project={item} />}
@@ -143,7 +145,7 @@ export function Sidebar({
         {project && (
           <>
             <SidebarSection
-              title="项目资料"
+              title="文档"
               actions={
                 <IconButton label="新建文档" onClick={onNewDocument}>
                   <Plus size={16} />
@@ -158,6 +160,7 @@ export function Sidebar({
                   view.folderVisibility[category] ??
                   docs.some((doc) => doc.id === documentId);
                 const Chevron = expanded ? ChevronDown : ChevronRight;
+                const FolderIcon = expanded ? FolderOpen : Folder;
                 return (
                   <fieldset
                     key={category}
@@ -197,7 +200,7 @@ export function Sidebar({
                       onClick={() => onFolder(category, !expanded)}
                     >
                       <Chevron size={13} aria-hidden="true" />
-                      <Folder size={15} aria-hidden="true" />
+                      <FolderIcon size={15} aria-hidden="true" />
                       <span>{category}</span>
                       <span className="folder-count">{docs.length}</span>
                     </button>

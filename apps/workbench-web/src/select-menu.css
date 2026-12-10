@@ -31,6 +31,7 @@
   color: var(--control-selected-ink);
   border-color: var(--control-hover-border);
   background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
 }
 
 .select-menu > .select-menu-trigger:focus-visible {
@@ -103,6 +104,7 @@
 .select-menu-list > [data-selected="true"] {
   background: var(--selected);
   color: var(--control-selected-ink);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
   font-weight: 600;
 }
 

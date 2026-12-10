@@ -16,7 +16,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { IconButton, PanelFullscreenButton } from './controls';
+import { IconButton } from './controls';
 import { SelectMenu } from './select-menu';
 import type { ProjectView } from './state';
 import './prototype.css';
@@ -111,10 +111,8 @@ export function getPreviewPath(
 interface PrototypeProps {
   project?: Project | undefined;
   view: ProjectView;
-  focused: boolean;
   onView: (change: Partial<ProjectView>) => void;
   onCollapse?: (() => void) | undefined;
-  onFocus: () => void;
   onReference: (label: string) => void;
   onCapture: (snapshot: Promise<PreviewSnapshot>) => Promise<void>;
   captureDisabledReason?: string | undefined;
@@ -153,10 +151,8 @@ function getLocation(surface: Surface, selection?: Location) {
 export function PrototypePane({
   project,
   view,
-  focused,
   onView,
   onCollapse,
-  onFocus,
   onReference,
   onCapture,
   captureDisabledReason,
@@ -257,9 +253,6 @@ export function PrototypePane({
       aria-label="交互原型"
     >
       <header className="pane-header prototype-header">
-        <div className="pane-title">
-          <h2>交互原型</h2>
-        </div>
         {surfaces.length > 1 && (
           <fieldset className="device-tabs prototype-device-tabs">
             <legend className="sr-only">原型演示端</legend>
@@ -280,11 +273,6 @@ export function PrototypePane({
           </fieldset>
         )}
         <div className="icon-row">
-          <PanelFullscreenButton
-            active={focused}
-            panel="原型"
-            onToggle={onFocus}
-          />
           <IconButton
             label="折叠原型栏"
             title="收起"

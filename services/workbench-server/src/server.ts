@@ -15,7 +15,7 @@ import {
   type Project,
   type Workspace,
 } from '@pm-copilot/workbench-domain';
-import { chromium } from 'playwright';
+import { type Browser, chromium } from 'playwright';
 import {
   category,
   hash,
@@ -72,6 +72,10 @@ const site = fileURLToPath(
   new URL('../../../apps/workbench-web/dist/', import.meta.url),
 );
 const store = new Store(resolve(root));
+let captureBrowser: Browser | undefined;
+process.once('exit', () => {
+  void captureBrowser?.close();
+});
 await mkdir(store.root, { recursive: true, mode: 0o700 });
 await store.init(process.env.PM_WORKBENCH_DEMO !== '0');
 const maxBody = 9_000_000;
@@ -297,14 +301,7 @@ async function screenshot(
     )
       throw new Error('截图内容与当前原型不一致');
   }
-  const browser = await chromium
-    .launch({ headless: true, channel: 'chrome', timeout: 8000 })
-    .catch(() => chromium.launch({ headless: true, timeout: 8000 }))
-    .catch(() => {
-      throw new Error(
-        '未安装截图所需的浏览器，请安装 Chrome 或 Playwright Chromium。',
-      );
-    });
+  const browser = await captureBrowserInstance();
   try {
     const browserPage = await browser.newPage({
       viewport: {
@@ -351,9 +348,20 @@ async function screenshot(
     });
   } catch {
     throw new Error('无法生成原型截图，请确认该场景可以预览后重试');
-  } finally {
-    await browser.close().catch(() => {});
   }
+}
+
+async function captureBrowserInstance() {
+  if (captureBrowser?.isConnected()) return captureBrowser;
+  captureBrowser = await chromium
+    .launch({ headless: true, channel: 'chrome', timeout: 8000 })
+    .catch(() => chromium.launch({ headless: true, timeout: 8000 }))
+    .catch(() => {
+      throw new Error(
+        '未安装截图所需的浏览器，请安装 Chrome 或 Playwright Chromium。',
+      );
+    });
+  return captureBrowser;
 }
 type ManagedIllustration = NonNullable<Doc['managedIllustrations']>[number];
 

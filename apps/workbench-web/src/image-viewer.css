@@ -1,0 +1,84 @@
+.image-viewer {
+  width: min(94vw, 1400px);
+  max-width: none;
+  height: min(88vh, 900px);
+  padding: 0;
+  overflow: hidden;
+  background: #201c24;
+}
+
+.image-viewer-header {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px 6px 14px;
+  color: #f4eaf0;
+  background: #2b2630;
+  font-size: 11px;
+}
+
+.image-viewer-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.image-viewer-scale {
+  min-width: 42px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.image-viewer-stage {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  height: calc(100% - 44px);
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 16px;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.image-viewer-stage img {
+  display: block;
+  max-width: none;
+  height: auto;
+  margin: auto;
+  border-radius: 8px;
+  box-shadow: 0 18px 54px #0008;
+}
+
+.app--anime .modal.image-viewer {
+  width: min(94vw, 1400px);
+  max-width: none;
+  height: min(88vh, 900px);
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  background: #201c24;
+  box-shadow: 0 24px 80px #120f174d;
+}
+
+.app--anime .modal.image-viewer.is-expanded {
+  width: 100vw;
+  height: 100vh;
+  max-height: none;
+  border-radius: 0;
+}
+
+.app--anime .modal.image-viewer .icon-button {
+  color: #eadde5;
+}
+
+.app--anime .modal.image-viewer .icon-button:hover:not(:disabled) {
+  color: #fff;
+  background: #ffffff1c;
+}

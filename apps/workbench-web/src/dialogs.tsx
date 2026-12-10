@@ -12,7 +12,6 @@ import {
   CloudUpload,
   FileText,
   GitBranch,
-  HardDrive,
   Link,
   Plug,
   X,
@@ -61,7 +60,6 @@ interface DialogProps {
     publicRead: boolean;
   }) => Promise<void>;
   onSync: () => Promise<void>;
-  onOpenSync: () => void;
   onUseFeedback: (text: string) => void;
 }
 
@@ -73,7 +71,7 @@ const labels: Record<DialogMode, string> = {
   'delete-conversation': '删除会话',
   publish: '发布到飞书',
   comments: '飞书评论',
-  settings: '连接设置',
+  settings: '连接状态',
   sync: '同步设计资料',
 };
 
@@ -90,7 +88,6 @@ export function WorkspaceDialog({
   onDelete,
   onPublish,
   onSync,
-  onOpenSync,
   onUseFeedback,
 }: DialogProps) {
   const [working, setWorking] = useState(false);
@@ -262,24 +259,13 @@ export function WorkspaceDialog({
   } else if (mode === 'settings') {
     content = (
       <div className="modal-body form-stack">
+        <p className="muted">
+          连接配置由 Codex 或会话维护，这里只显示当前状态。
+        </p>
         <div className="connection-list">
           <Connection label="SeaWork 模型" connected={connections.agent} />
           <Connection label="飞书文档" connected={connections.feishu} />
           <Connection label="私有 Git 同步" connected={connections.git} />
-          <button
-            className="secondary-button settings-sync"
-            type="button"
-            onClick={onOpenSync}
-          >
-            <CloudUpload size={14} />
-            同步资料…
-          </button>
-          <div className="connection-row">
-            <HardDrive size={18} />
-            <div>
-              <strong>本地存储</strong>
-            </div>
-          </div>
         </div>
         <div className="form-actions">
           <button className="primary-button" type="button" onClick={onClose}>

@@ -13,6 +13,7 @@ import {
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
+  PanelRightOpen,
   RefreshCw,
   Settings,
   X,
@@ -874,8 +875,8 @@ export function App() {
               ref={documentPane}
               doc={doc}
               projectId={projectId}
+              projectName={project?.name}
               enabled={Boolean(projectId)}
-              focused={focus === 'document'}
               feishuConnected={connections.feishu}
               jump={jump}
               newDocumentKey={newDocumentKey}
@@ -884,12 +885,6 @@ export function App() {
               onImageAvailabilityChange={setImageInsertionAvailable}
               readPositions={positions}
               onReadPosition={() => saveReadPositions(positions)}
-              onCollapse={
-                canCollapsePanel(layout, 'document')
-                  ? () => collapse('document', true)
-                  : undefined
-              }
-              onFocus={() => setFocus(focus === 'document' ? null : 'document')}
               onNewDocument={() => void createDocument()}
               onPublish={() => setDialog('publish')}
               onReviewComments={() => setDialog('comments')}
@@ -965,14 +960,12 @@ export function App() {
             key={projectId}
             project={project}
             view={view}
-            focused={focus === 'prototype'}
             onView={changeView}
             onCollapse={
               canCollapsePanel(layout, 'prototype')
                 ? () => collapse('prototype', true)
                 : undefined
             }
-            onFocus={() => setFocus(focus === 'prototype' ? null : 'prototype')}
             onReference={(prototypeRef) => reference({ prototypeRef })}
             onCapture={capturePreview}
             captureDisabledReason={
@@ -984,18 +977,21 @@ export function App() {
             }
           />
           {!mobile && !focus && layout.hidden.prototype && (
-            <button
-              className="collapsed-panel collapsed-panel--vertical"
-              type="button"
-              aria-controls="panel-prototype"
-              title="展开"
-              ref={(node) => {
-                layoutControls.current.prototype = node;
-              }}
-              onClick={() => expand('prototype')}
-            >
-              展开原型
-            </button>
+            <div className="collapsed-right">
+              <button
+                className="collapsed-panel"
+                type="button"
+                aria-controls="panel-prototype"
+                aria-label="展开原型"
+                data-tooltip="展开"
+                ref={(node) => {
+                  layoutControls.current.prototype = node;
+                }}
+                onClick={() => expand('prototype')}
+              >
+                <PanelRightOpen size={15} aria-hidden="true" />
+              </button>
+            </div>
           )}
         </main>
       ) : (
@@ -1070,7 +1066,6 @@ export function App() {
               `请核对以下飞书评审意见，区分规则待定、正文漏写和新建议。先给建议，不修改文档。\n\n${feedback}`,
             );
           }}
-          onOpenSync={() => setDialog('sync')}
           onSync={async () => {
             const result = await mutate('/api/sync', {});
             setNotice(result.notice ?? '设计资料已同步');

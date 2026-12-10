@@ -1,15 +1,11 @@
 import { Input } from '@pm-copilot/ui';
 import type { Doc } from '@pm-copilot/workbench-domain';
 import {
-  AlertCircle,
   ArrowUpRight,
-  Check,
-  Circle,
   FilePlus2,
   FileText,
   LoaderCircle,
   MessageSquare,
-  PanelTopClose,
   RotateCw,
   Send,
 } from 'lucide-react';
@@ -22,7 +18,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { IconButton, PanelFullscreenButton } from './controls';
 import {
   DocumentBody,
   type PrepareImageInsertion,
@@ -30,6 +25,7 @@ import {
 } from './document-editor';
 import type { DocumentEdits } from './document-edits';
 import { documentEditKey } from './document-save-queue';
+import { ImageViewer } from './image-viewer';
 import { inlineMarkdownText, sectionId } from './markdown';
 import './document-pane.css';
 
@@ -45,10 +41,10 @@ export interface DocumentPaneHandle {
 
 interface DocumentPaneProps {
   projectId?: string | undefined;
+  projectName?: string | undefined;
   doc?: Doc | undefined;
   enabled: boolean;
   feishuConnected?: boolean;
-  focused: boolean;
   jump?: Jump | undefined;
   newDocumentKey?: string | undefined;
   onNewDocumentOpened: () => void;
@@ -57,8 +53,6 @@ interface DocumentPaneProps {
   onImageAvailabilityChange?: (available: boolean) => void;
   readPositions: Map<string, number>;
   onReadPosition: () => void;
-  onCollapse?: (() => void) | undefined;
-  onFocus: () => void;
   onNewDocument: () => void;
   onPublish: () => void;
   onReviewComments?: (() => void) | undefined;
@@ -69,9 +63,9 @@ interface DocumentPaneProps {
 export function DocumentPane({
   doc,
   projectId,
+  projectName,
   enabled,
   feishuConnected = false,
-  focused,
   jump,
   newDocumentKey,
   onNewDocumentOpened,
@@ -80,8 +74,6 @@ export function DocumentPane({
   onImageAvailabilityChange,
   readPositions,
   onReadPosition,
-  onCollapse,
-  onFocus,
   onNewDocument,
   onPublish,
   onReviewComments,
@@ -105,6 +97,10 @@ export function DocumentPane({
   );
   const editorId = useId();
   const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
+  const [viewerImage, setViewerImage] = useState<{
+    src: string;
+    alt: string;
+  }>();
   const docId = doc?.id;
   const key = documentEditKey(projectId, docId);
   const { pauseAutoSave, resumeAutoSave } = edits;
@@ -131,14 +127,7 @@ export function DocumentPane({
     : isFeishuBound
       ? '更新飞书'
       : '发布到飞书';
-  const saveLabel =
-    operation === 'save'
-      ? '保存中…'
-      : error && draft
-        ? '保存失败'
-        : draft
-          ? '未保存'
-          : '已保存';
+  const saving = operation === 'save' || (Boolean(draft) && !error);
   const automaticRefresh = useRef('');
   const refreshRef = useRef(onRefresh);
   refreshRef.current = onRefresh;
@@ -233,7 +222,7 @@ export function DocumentPane({
           <FileText size={16} aria-hidden="true" />
           {current ? (
             <ol>
-              <li className="doc-breadcrumb-root">资料</li>
+              <li className="doc-breadcrumb-root">{projectName ?? '资料'}</li>
               <li className="doc-breadcrumb-category">{current.category}</li>
               <li className="doc-breadcrumb-title" aria-current="page">
                 {current.title || '未命名文档'}
@@ -246,67 +235,46 @@ export function DocumentPane({
         <div className="icon-row">
           {doc && (
             <div className="doc-header-actions">
-              <div
-                className="doc-save-state"
-                data-error={Boolean(draft && error)}
-              >
-                {operation === 'save' ? (
-                  <LoaderCircle
-                    className="doc-save-spinner"
-                    size={14}
-                    aria-hidden="true"
-                  />
-                ) : error && draft ? (
-                  <AlertCircle size={14} aria-hidden="true" />
-                ) : draft ? (
-                  <Circle size={12} aria-hidden="true" />
-                ) : (
-                  <Check size={14} aria-hidden="true" />
-                )}
-                <span role="status" className="doc-save-label">
-                  {saveLabel}
-                </span>
-              </div>
-              {draft && error && (
-                <IconButton label="重试保存" onClick={save}>
-                  <RotateCw size={14} aria-hidden="true" />
-                </IconButton>
-              )}
               <button
                 type="button"
                 className={`${feishuConnected ? 'primary-button' : 'secondary-button'} doc-publish-button`}
-                aria-label={publicationLabel}
+                data-saving={saving ? 'true' : 'false'}
+                aria-label={saving ? '保存中' : publicationLabel}
                 disabled={Boolean(operation || draft)}
                 onClick={onPublish}
               >
-                <Send size={13} aria-hidden="true" />
-                <span>{publicationLabel}</span>
+                <span className="doc-publish-icon" aria-hidden="true">
+                  <Send size={13} className="doc-action-publish" />
+                  <LoaderCircle
+                    size={14}
+                    className="doc-action-save doc-save-spinner"
+                  />
+                </span>
+                <span className="doc-publish-label">
+                  <span className="doc-action-publish">{publicationLabel}</span>
+                  <span className="doc-action-save">保存中…</span>
+                </span>
               </button>
             </div>
           )}
-          <PanelFullscreenButton
-            active={focused}
-            panel="文档"
-            onToggle={onFocus}
-          />
-          <IconButton
-            label="折叠文档栏"
-            title="收起"
-            data-panel-collapse
-            aria-controls="panel-document"
-            aria-expanded="true"
-            onClick={onCollapse}
-            disabled={!onCollapse}
-          >
-            <PanelTopClose size={16} />
-          </IconButton>
         </div>
       </header>
       {doc && <div className="doc-formatting-host" ref={setToolbarHost} />}
       {doc && current ? (
-        <div
+        <section
           className="document-scroll"
+          aria-label="文档内容"
           ref={reader}
+          onDoubleClick={(event) => {
+            const image =
+              event.target instanceof HTMLImageElement ? event.target : null;
+            if (!image) return;
+            event.preventDefault();
+            setViewerImage({
+              src: image.currentSrc || image.src,
+              alt: image.alt || '文档图片',
+            });
+          }}
           onScroll={(event) => {
             if (!key) return;
             readPositions.set(key, event.currentTarget.scrollTop);
@@ -371,7 +339,14 @@ export function DocumentPane({
               />
               {error && (
                 <p className="inline-error doc-notice" role="alert">
-                  {error}
+                  {error}{' '}
+                  <button
+                    className="doc-retry-link"
+                    type="button"
+                    onClick={save}
+                  >
+                    重试保存
+                  </button>
                 </p>
               )}
               {operation === 'refresh' && (
@@ -396,7 +371,7 @@ export function DocumentPane({
               />
             </form>
           </article>
-        </div>
+        </section>
       ) : (
         <div className="pane-empty">
           <div className="empty-mark">
@@ -414,6 +389,13 @@ export function DocumentPane({
             </button>
           )}
         </div>
+      )}
+      {viewerImage && (
+        <ImageViewer
+          src={viewerImage.src}
+          alt={viewerImage.alt}
+          onClose={() => setViewerImage(undefined)}
+        />
       )}
     </section>
   );

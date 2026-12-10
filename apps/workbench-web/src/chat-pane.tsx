@@ -22,8 +22,9 @@ import {
   useRef,
   useState,
 } from 'react';
-import { IconButton, Modal } from './controls';
+import { IconButton } from './controls';
 import { UserMessageBubble } from './dsh/UserMessageBubble';
+import { ImageViewer } from './image-viewer';
 import { Markdown } from './markdown';
 import { OptionPopup, SelectMenu } from './select-menu';
 import './chat-pane.css';
@@ -549,22 +550,11 @@ export function ChatPane({
         </div>
       </form>
       {previewImage && (
-        <Modal
-          label="截图预览"
-          className="chat-image-preview"
-          closeOnBackdrop
+        <ImageViewer
+          src={previewImage}
+          alt="截图大图"
           onClose={() => setPreviewImage(null)}
-        >
-          <header className="modal-header">
-            <h2>截图预览</h2>
-            <IconButton label="关闭预览" onClick={() => setPreviewImage(null)}>
-              <X size={16} />
-            </IconButton>
-          </header>
-          <div className="chat-image-preview-body">
-            <img src={previewImage} alt="截图大图" />
-          </div>
-        </Modal>
+        />
       )}
     </section>
   );

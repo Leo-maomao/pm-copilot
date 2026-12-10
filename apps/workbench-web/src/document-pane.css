@@ -31,15 +31,20 @@
   width: 24px;
   height: 24px;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-border);
   border-radius: 3px;
-  background: var(--panel);
+  background: transparent;
   cursor: pointer;
 }
 
+.table-size-grid button:hover {
+  background: var(--selected);
+  border-color: var(--selected-border);
+}
+
 .table-size-grid button.is-selected {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 18%, white);
+  border-color: var(--selected-border);
+  background: var(--selected);
 }
 
 .table-size-grid button:focus-visible {
@@ -76,7 +81,7 @@
 }
 
 .doc-breadcrumb-root {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   color: var(--quiet);
 }
 
@@ -97,26 +102,59 @@
   font-weight: 600;
 }
 
-.doc-header-actions,
-.doc-save-state {
+.doc-header-actions {
   display: flex;
   align-items: center;
   gap: 5px;
   white-space: nowrap;
 }
 
-.doc-save-state {
-  min-width: 53px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.doc-save-state[data-error="true"] {
-  color: var(--error);
-}
-
 .doc-publish-button {
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 5px;
   justify-content: center;
+  min-width: 106px;
+}
+
+.doc-publish-icon,
+.doc-publish-label {
+  display: grid;
+}
+
+.doc-publish-icon > *,
+.doc-publish-label > * {
+  grid-area: 1 / 1;
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+
+.doc-action-save {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.doc-publish-button[data-saving="true"] .doc-action-save {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.doc-publish-button[data-saving="true"] .doc-action-publish {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.doc-retry-link {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .doc-save-spinner {
@@ -294,38 +332,14 @@
 }
 
 .doc-selection-tools .icon-button[aria-pressed="true"] {
-  background: #e8f0ff;
-  color: #245bdb;
-}
-
-@container (max-width: 475px) {
-  .doc-breadcrumb-root {
-    display: none;
-  }
-
-  .doc-breadcrumb-path li.doc-breadcrumb-category::before {
-    content: none;
-  }
-
-  .doc-save-state {
-    min-width: 16px;
-    justify-content: center;
-  }
-
-  .doc-save-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+  background: var(--selected);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
 }
 
 @container (max-width: 380px) {
-  .doc-breadcrumb-category,
   .document-pane .doc-breadcrumb-path > svg,
-  .doc-publish-button span {
+  .doc-publish-label {
     display: none;
   }
 
@@ -335,6 +349,7 @@
 
   .doc-header-actions .doc-publish-button {
     width: var(--wb-control, 30px);
+    min-width: var(--wb-control, 30px);
     padding-inline: 0;
   }
 }

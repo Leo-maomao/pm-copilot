@@ -1,15 +1,11 @@
 .chat-pane {
   --chat-column: min(calc(100% - 32px), 820px);
-  --chat-gutter: clamp(24px, 5.8cqi, 58px);
-  position: absolute;
-  z-index: 6;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  width: auto;
+  --chat-gutter: 0px;
+  position: relative;
+  z-index: auto;
+  width: 100%;
   min-height: 0;
-  max-height: 100%;
-  overflow: clip;
+  overflow: visible;
   isolation: isolate;
   background: transparent;
   border: 0;
@@ -27,17 +23,22 @@
 }
 
 .chat-pane.is-open::before {
-  background: var(--glass-overlay);
-  backdrop-filter: blur(16px) saturate(0.96);
+  background: transparent;
+  backdrop-filter: none;
 }
 
 .chat-pane.is-open {
   display: flex;
+  flex: 0 0 min(62%, 620px);
   flex-direction: column;
   height: min(62%, 620px);
+  overflow: hidden;
 }
 
 .chat-pane.is-fullscreen {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
   height: 100%;
 }
 
@@ -68,7 +69,8 @@
 
 .chat-history-toggle:hover,
 .chat-history-toggle[aria-expanded="true"] {
-  background: var(--hover);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
   color: var(--ink);
 }
 
@@ -373,26 +375,4 @@
 .chat-pane .screenshot-chip .icon-button {
   width: 22px;
   height: 22px;
-}
-
-.chat-image-preview.modal {
-  width: fit-content;
-  max-width: calc(100vw - 32px);
-  max-height: calc(100dvh - 32px);
-}
-
-.chat-image-preview-body {
-  display: flex;
-  justify-content: center;
-  padding: 12px;
-  overflow: auto;
-}
-
-.chat-image-preview .chat-image-preview-body img {
-  display: block;
-  width: auto;
-  height: auto;
-  max-width: calc(100vw - 58px);
-  max-height: calc(100dvh - 116px);
-  object-fit: contain;
 }
