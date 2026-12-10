@@ -133,14 +133,17 @@
   border-radius: var(--radius-sm);
 }
 
-.sidebar .file-folder.is-drop-target > .tree-folder.tree-row {
-  color: #fff;
-  background: #ffffff2e;
+.file-folder.is-drop-target {
+  background: #ffffff22;
   box-shadow: inset 0 0 0 1px #ffffff73;
+  border-radius: var(--radius-sm);
 }
 
-.sidebar .file-folder.is-drop-target > .tree-folder.tree-row svg {
-  color: #fff;
+.folder-drop-cover {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border-radius: inherit;
 }
 
 .sidebar .file-folder .side-item.is-dragging {
@@ -170,6 +173,7 @@
 }
 
 .file-folder {
+  position: relative;
   min-inline-size: 0;
   margin: 0;
   padding: 0;

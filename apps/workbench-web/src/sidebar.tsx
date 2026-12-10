@@ -227,6 +227,9 @@ export function Sidebar({
                         })}
                       </div>
                     )}
+                    {draggingDocumentId && (
+                      <div className="folder-drop-cover" aria-hidden="true" />
+                    )}
                   </fieldset>
                 );
               })}
