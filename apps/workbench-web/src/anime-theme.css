@@ -1,42 +1,46 @@
 .app--anime,
 .select-menu-list[data-theme="anime"] {
-  --ink: #332b3f;
-  --muted: #584b60;
-  --quiet: #67576c;
-  --line: #ebe0e2;
-  --soft-line: #f6edef;
-  --panel: #fffaf6;
-  --sidebar: #272339;
-  --canvas: #f7eef2;
-  --hover: #f7e9ef;
-  --selected: #efd7e4;
-  --tint: #fff1f5;
-  --accent: #bd6a90;
-  --accent-strong: #984a70;
-  --signal: #d78ca8;
-  --focus-ring: #89395f;
+  --ink: #352c3f;
+  --muted: #625667;
+  --quiet: #786b7b;
+  --line: #e9dce2;
+  --soft-line: #f4e9ed;
+  --panel: #fffaf7;
+  --sidebar: #292436;
+  --canvas: #f7eef1;
+  --hover: #f5e9ee;
+  --selected: #eedbe4;
+  --tint: #fbf0f4;
+  --accent: #9a4d70;
+  --accent-strong: #7c3858;
+  --signal: #c77b97;
+  --focus-ring: #7b3655;
   --ui-control-focus: var(--focus-ring);
   --ui-control-border: var(--control-border);
   --ui-control-background: var(--panel);
   --ui-control-radius: 10px;
-  --control-border: #997b8b;
+  --control-border: #967786;
   --control-radius: 10px;
-  --control-hover-border: #85516a;
-  --control-selected-ink: #643454;
+  --control-hover-border: #7f5268;
+  --control-selected-ink: #63344f;
   --control-disabled-ink: #746472;
   --control-disabled: #f2e9ed;
-  --action-fill: linear-gradient(135deg, #9d4b73, #78568f);
-  --action-hover: linear-gradient(135deg, #8b3f64, #67467e);
+  --action-fill: #9a4d70;
+  --action-hover: #813957;
   --error: #a63850;
   --radius: 16px;
   --radius-sm: 10px;
-  --menu-shadow: 0 18px 52px #41324826, 0 2px 9px #41324814;
+  --menu-shadow: 0 18px 48px #3f304224, 0 2px 8px #3f304210;
+  --work-canvas: rgb(250 244 242 / 72%);
+  --work-paper: rgb(255 253 250 / 96%);
+  --work-chrome: #fffaf7;
+  --work-control: rgb(255 250 247 / 92%);
 }
 
 .app--anime {
   isolation: isolate;
   color: var(--ink);
-  background-color: #f5e9ef;
+  background-color: #f2e5ea;
 }
 
 .app--anime::before,
@@ -95,9 +99,9 @@
   flex: none;
   min-height: 48px;
   height: 48px;
-  background: #fffaf680;
+  background: transparent;
   border-bottom: 0;
-  backdrop-filter: blur(2px);
+  backdrop-filter: none;
 }
 
 .app--anime .app-identity {
@@ -106,18 +110,14 @@
   padding-inline: 18px;
   overflow: hidden;
   color: #fff8fd;
-  background:
-    radial-gradient(circle at 82% 0%, #d08ca8aa 0, transparent 36%),
-    linear-gradient(125deg, #211f33df 0%, #352c43da 58%, #513c51d4 100%);
-  backdrop-filter: blur(20px) saturate(0.9);
+  background: #292436;
+  backdrop-filter: none;
 }
 
 .app--anime .app-header[data-rail="true"] .app-identity {
   flex-basis: var(--left);
   border-right: 0;
-  background:
-    radial-gradient(circle at 82% 0%, #d08ca8aa 0, transparent 36%),
-    linear-gradient(125deg, #211f33df 0%, #352c43da 58%, #513c51d4 100%);
+  background: #292436;
 }
 
 .app--anime .app-identity::after {
@@ -229,11 +229,8 @@
 }
 
 .app--anime .workspace {
-  background: linear-gradient(
-    180deg,
-    rgb(255 250 246 / 7%),
-    rgb(247 238 242 / 10%)
-  );
+  background: var(--work-canvas);
+  backdrop-filter: blur(18px) saturate(0.92);
 }
 
 .app--anime .workspace-center {
@@ -248,9 +245,7 @@
   overflow: hidden;
   color: #f4eaf0;
   border-right: 0;
-  background:
-    radial-gradient(circle at 100% 0%, #78506f8c 0, transparent 30%),
-    linear-gradient(180deg, #242135a8 0%, #2d283da3 46%, #3a32489e 100%);
+  background: #292436;
   backdrop-filter: none;
 }
 
@@ -311,7 +306,7 @@
 .app--anime .connections-link:hover {
   color: #fff;
   background: var(--sidebar-hover);
-  box-shadow: inset 0 0 0 1px #ffffff45;
+  box-shadow: none;
 }
 
 .app--anime .side-item {
@@ -324,10 +319,8 @@
 
 .app--anime .side-item.is-active {
   --focus-ring: #492039;
-  background: linear-gradient(135deg, #d9adc0 0%, #bd879f 55%, #a18db6 100%);
-  box-shadow:
-    0 8px 20px #17111f47,
-    inset 0 1px 0 #ffffff5c;
+  background: #f1e1e8;
+  box-shadow: inset 0 1px 0 #ffffffb3;
 }
 
 .app--anime .side-item.is-active .tree-row,
@@ -340,7 +333,7 @@
 }
 
 .app--anime .side-item.is-active .side-item-open:hover {
-  background: #ffffff30;
+  background: #ffffff5c;
 }
 
 .app--anime .side-item-actions > .icon-button {
@@ -407,8 +400,8 @@
   position: relative;
   z-index: 2;
   padding: 9px 10px 11px;
-  border-top: 1px solid #ffffff12;
-  background: #201c2fb8;
+  border-top: 0;
+  background: transparent;
 }
 
 .app--anime .connections-link {
@@ -438,8 +431,8 @@
   min-height: var(--wb-pane-header, 48px);
   padding-inline: var(--wb-gutter, 16px);
   border-bottom-color: transparent;
-  background: #fffaf6f5;
-  backdrop-filter: blur(2px);
+  background: var(--work-chrome);
+  backdrop-filter: none;
 }
 
 .app--anime .pane-title {
@@ -535,7 +528,7 @@
 
 .app--anime .document-scroll {
   padding-bottom: 146px;
-  background: transparent;
+  background: rgb(255 252 249 / 28%);
   scrollbar-color: #d2acbb transparent;
 }
 
@@ -543,24 +536,20 @@
   position: relative;
   width: calc(100% - 32px);
   max-width: 820px;
-  margin: 20px auto 30px;
+  margin: 8px auto 30px;
   padding: clamp(28px, 5.4cqi, 48px) clamp(24px, 5.8cqi, 58px) 56px;
   overflow: hidden;
-  border: 1px solid #eadde0;
+  border: 1px solid #e7d8df;
   border-radius: 18px;
-  background: #fffdf9a8;
-  backdrop-filter: blur(1px);
+  background: var(--work-paper);
+  backdrop-filter: none;
   box-shadow:
-    0 20px 54px #4f334517,
-    0 3px 10px #4f33450d;
+    0 14px 34px #4f334510,
+    0 2px 7px #4f334508;
 }
 
 .app--anime .document-article::before {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 3px;
-  background: linear-gradient(90deg, #d687a2, #b4a1d4 52%, #a9cbe5);
-  content: "";
+  display: none;
 }
 
 .app--anime .document-article .ui-input.document-title-input {
@@ -598,7 +587,7 @@
   height: 7px;
   flex: none;
   border-radius: 50%;
-  background: linear-gradient(135deg, #d17e9f, #9e8ac6);
+  background: #c77b97;
   box-shadow: 0 0 0 4px #edd6de55;
   content: "";
 }
@@ -639,9 +628,9 @@
 
 .app--anime .doc-formatting {
   min-height: var(--wb-tool-rail, 40px);
-  border-bottom-color: var(--line);
-  background: transparent;
-  backdrop-filter: blur(2px);
+  border-bottom-color: transparent;
+  background: var(--work-chrome);
+  backdrop-filter: none;
 }
 
 .app--anime .chat-pane {
@@ -659,11 +648,11 @@
 
 .app--anime .chat-pane .chat-content,
 .app--anime .chat-pane .composer-wrap {
-  max-width: 780px;
+  max-width: 820px;
 }
 
 .app--anime .chat-pane .chat-content {
-  gap: 20px;
+  gap: 18px;
   padding-block: 20px 12px;
 }
 
@@ -695,7 +684,7 @@
   padding: 10px 16px;
   border-radius: 20px 20px 7px 20px;
   color: #fff9fd;
-  background: linear-gradient(135deg, #514261 0%, #3e3453 58%, #2f2b43 100%);
+  background: #45374f;
   box-shadow:
     0 9px 24px #39243a20,
     inset 0 1px 0 #ffffff1f;
@@ -803,21 +792,20 @@
 
 .app--anime .composer {
   padding: 8px 10px 7px;
-  border: 1px solid #e8d5dd;
-  border-radius: 24px;
-  background: #fffaf6bd;
-  backdrop-filter: blur(2px);
+  border: 1px solid #e5d1db;
+  border-radius: 18px;
+  background: var(--work-control);
+  backdrop-filter: none;
   box-shadow:
-    0 12px 38px #5230461c,
-    0 2px 8px #5230460d,
+    0 10px 26px #52304612,
     inset 0 1px 0 #ffffff;
 }
 
 .app--anime .composer:focus-within {
   border-color: #ca8ca9;
   box-shadow:
-    0 0 0 4px #dfb7c42b,
-    0 16px 42px #52304624;
+    0 0 0 3px #dfb7c42b,
+    0 12px 30px #52304618;
 }
 
 .app--anime .composer textarea {
@@ -864,7 +852,7 @@
   border-color: #e8d6de;
   border-radius: 999px;
   color: #875d76;
-  background: #fcf1f3;
+  background: #fbf0f4;
 }
 
 .app--anime .prototype {
@@ -872,7 +860,7 @@
 }
 
 .app--anime .prototype .pane-header {
-  background: #fffaf6f5;
+  background: var(--work-chrome);
 }
 
 .app--anime .device-tabs button {
@@ -897,19 +885,29 @@
 }
 
 .app--anime .prototype-board {
-  background: #f4ecef1a;
+  background-color: rgb(255 250 247 / 22%);
+  background-image:
+    linear-gradient(var(--work-chrome), var(--work-chrome)),
+    radial-gradient(
+      color-mix(in srgb, var(--quiet) 14%, transparent) 0.6px,
+      transparent 0.6px
+    );
+  background-repeat: no-repeat, repeat;
+  background-size:
+    100% 40px,
+    16px 16px;
 }
 
 .app--anime .preview-controls {
-  border-color: rgb(225 211 218 / 68%);
-  background: rgb(255 250 246 / 82%);
+  border-color: transparent;
+  background: transparent;
 }
 
 .app--anime .preview-page-name {
   min-height: var(--wb-control, 30px);
   border-radius: var(--control-radius);
   color: var(--ink);
-  background: #fffaf6eb;
+  background: rgb(255 250 247 / 72%);
 }
 
 .app--anime .preview-device-tools {
@@ -923,12 +921,12 @@
 }
 
 .app--anime .preview-device {
-  border-color: #e1d3da;
+  border-color: #e6d8de;
   border-radius: 16px;
-  background: #fffaf6;
+  background: #fffdfa;
   box-shadow:
-    0 18px 48px #4633421d,
-    0 3px 10px #4633420f;
+    0 16px 40px #46334217,
+    0 2px 8px #4633420b;
 }
 
 .app--anime .preview-column[data-device-kind="phone"] .preview-device,
