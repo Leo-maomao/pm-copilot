@@ -748,6 +748,19 @@ export function App() {
         >
           {!mobile && !focus && layout.hidden.files && (
             <div className="collapsed-left">
+              <button
+                className="collapsed-panel collapsed-panel--vertical"
+                type="button"
+                aria-controls="panel-files"
+                aria-label="展开项目"
+                data-tooltip="展开"
+                ref={(node) => {
+                  layoutControls.current.files = node;
+                }}
+                onClick={() => expand('files')}
+              >
+                <PanelLeftOpen size={15} aria-hidden="true" />
+              </button>
               <IconButton
                 className="collapsed-left-settings"
                 label="连接设置"
@@ -756,19 +769,6 @@ export function App() {
               >
                 <Settings size={15} />
               </IconButton>
-              <button
-                className="collapsed-panel collapsed-panel--vertical"
-                type="button"
-                aria-controls="panel-files"
-                aria-label="展开项目"
-                title="展开"
-                ref={(node) => {
-                  layoutControls.current.files = node;
-                }}
-                onClick={() => expand('files')}
-              >
-                <PanelLeftOpen size={18} aria-hidden="true" />
-              </button>
             </div>
           )}
           {visible('files') && (

@@ -365,14 +365,14 @@ button,
   background: var(--sidebar);
 }
 .collapsed-left-settings {
-  margin: 10px auto 0;
+  margin: 6px auto 0;
 }
 .collapsed-left > .collapsed-panel--vertical {
   flex: none;
   align-self: center;
   width: var(--wb-action);
   min-height: var(--wb-action);
-  margin-top: 6px;
+  margin-top: 10px;
   padding: 0;
   align-items: center;
   border: 0;
