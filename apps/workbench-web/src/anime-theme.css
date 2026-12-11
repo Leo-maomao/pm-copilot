@@ -35,7 +35,6 @@
   --glass-alpha: 52%;
   --glass-layer: rgb(255 250 247 / var(--glass-alpha));
   --glass-control: transparent;
-  --glass-tool: rgb(255 250 247 / 88%);
   --glass-border: rgb(255 255 255 / 42%);
   --glass-blur-soft: blur(3px) saturate(1.02);
   --wb-icon-ink: var(--muted);
@@ -749,8 +748,7 @@
   padding: 8px 10px 7px;
   border: 1px solid var(--glass-border);
   border-radius: 18px;
-  background: var(--glass-tool);
-  backdrop-filter: blur(18px) saturate(0.96);
+  background: transparent;
   box-shadow:
     0 10px 28px #52304612,
     inset 0 1px 0 #ffffff5c;

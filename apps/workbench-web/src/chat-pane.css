@@ -1,6 +1,6 @@
 .chat-pane {
   --chat-column: min(calc(100% - 32px), 820px);
-  --chat-gutter: 0px;
+  --chat-gutter: clamp(24px, 5.8cqi, 58px);
   position: relative;
   z-index: auto;
   width: 100%;
