@@ -131,6 +131,23 @@ pnpm --filter @pm-copilot/feishu-workbench check
 - 飞书云盘：`PM Copilot/<项目>/prototype` 和截图目录。
 - 飞书文档：需求正文唯一权威。
 
+### 在 Codex 里启用插件
+
+插件以「个人插件」形式安装，仓库里的 `plugins/feishu-workbench` 是源，运行时副本在：
+
+```
+~/.codex/plugins/cache/personal/feishu-workbench/<version>/
+```
+
+启用需要在 `~/.codex/config.toml` 里有一条：
+
+```toml
+[plugins."feishu-workbench@personal"]
+enabled = true
+```
+
+更新插件时把 `plugins/feishu-workbench/` 覆盖到对应版本目录，并确认 `packages/feishu-workbench/dist/index.js` 已构建（MCP 进程按 `~/.config/pm-copilot/config.json` 里的 `repositoryRoot` 加载它）。改完重启 Codex 才会挂载新的 MCP 工具；工具面可用 `initialize` + `tools/list` 自测，正常会列出 `feishu_workspace_overview`、`feishu_project_context`、`feishu_sync_prototype` 等。
+
 多维表格里的表名和字段名都用中文（`项目`、`需求文档`、`标题`、`状态`…），代码内部仍用英文字段键，运行时读取字段定义解析成实际字段名，因此改显示名不会破坏插件写入。
 
 ## 首次配置
