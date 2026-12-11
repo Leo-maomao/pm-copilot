@@ -39,8 +39,8 @@
   --glass-border: rgb(255 255 255 / 42%);
   --glass-blur-soft: blur(3px) saturate(1.02);
   --wb-icon-ink: var(--muted);
-  --wb-icon-hover-ink: var(--ink);
-  --wb-icon-hover-surface: var(--hover);
+  --wb-icon-hover-ink: var(--accent-strong);
+  --wb-icon-hover-surface: var(--selected);
 }
 
 .app--anime {

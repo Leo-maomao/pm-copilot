@@ -20,7 +20,7 @@ import {
   Type,
   Undo2,
 } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton, Modal } from './controls';
 import { blockFormats, paragraphAction } from './document-format-actions';
@@ -87,15 +87,12 @@ export function DocumentFormatting({
   onNotice: (message: string) => void;
 }) {
   const [linkOpen, setLinkOpen] = useState(false);
-  const [tableHovered, setTableHovered] = useState(false);
   const [tableOpen, setTableOpen] = useState(false);
-  const tableCloseTimer = useRef<number | undefined>(undefined);
   const imageInput = useRef<HTMLInputElement>(null);
   const tableTrigger = useRef<HTMLButtonElement>(null);
   const firstTableCell = useRef<HTMLButtonElement>(null);
-  const showTablePicker = tableOpen || tableHovered;
+  const showTablePicker = tableOpen;
   const tablePickerId = useId();
-  useEffect(() => () => window.clearTimeout(tableCloseTimer.current), []);
   const {
     selectedFormat,
     insideTable,
@@ -287,28 +284,15 @@ export function DocumentFormatting({
         <fieldset
           aria-label="表格插入"
           className="table-size-anchor"
-          onMouseEnter={() => {
-            window.clearTimeout(tableCloseTimer.current);
-            setTableHovered(true);
-          }}
-          onMouseLeave={() => {
-            tableCloseTimer.current = window.setTimeout(
-              () => setTableHovered(false),
-              180,
-            );
-          }}
           onBlur={(event) => {
             if (event.currentTarget.contains(event.relatedTarget)) return;
             setTableOpen(false);
-            setTableHovered(false);
           }}
           onKeyDown={(event) => {
             if (event.key === 'Escape' && showTablePicker) {
               event.preventDefault();
               event.stopPropagation();
-              window.clearTimeout(tableCloseTimer.current);
               setTableOpen(false);
-              setTableHovered(false);
               tableTrigger.current?.focus({ preventScroll: true });
             }
           }}
@@ -322,8 +306,7 @@ export function DocumentFormatting({
             onClick={(event) => {
               const next = !tableOpen;
               setTableOpen(next);
-              if (!next) setTableHovered(false);
-              else if (event.detail === 0)
+              if (next && event.detail === 0)
                 requestAnimationFrame(() => firstTableCell.current?.focus());
             }}
             onKeyDown={(event) => {
@@ -342,7 +325,6 @@ export function DocumentFormatting({
               editor={editor}
               onClose={() => {
                 setTableOpen(false);
-                setTableHovered(false);
               }}
             />
           )}

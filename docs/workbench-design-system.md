@@ -47,8 +47,8 @@
 | `--wb-control` | `30px` | 输入、选择器、按钮的标准高度 |
 | `--wb-action` | `28px` | 图标动作的标准点击框 |
 | `--wb-icon-ink` | `var(--muted)` | 图标动作默认颜色 |
-| `--wb-icon-hover-ink` | `var(--ink)` | 图标动作悬停颜色 |
-| `--wb-icon-hover-surface` | `var(--hover)` | 图标动作悬停底色 |
+| `--wb-icon-hover-ink` | `var(--accent-strong)` | 图标动作悬停颜色 |
+| `--wb-icon-hover-surface` | `var(--selected)` | 图标动作悬停底色 |
 | `--wb-radius-control` | `10px` | 输入、选择器、动作按钮 |
 | `--wb-radius-row` | `12px` | 侧栏行、列表项 |
 | `--wb-radius-surface` | `18px` | 浮层等大表面 |

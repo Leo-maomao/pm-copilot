@@ -11,14 +11,17 @@
   justify-items: center;
   gap: 10px;
   padding: 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
-  background: var(--panel);
+  background: var(--glass-layer);
+  backdrop-filter: blur(10px) saturate(1.02);
   box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
 }
 
 .table-size-picker p {
   margin: 0;
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .table-size-grid {
@@ -31,7 +34,7 @@
   width: 24px;
   height: 24px;
   padding: 0;
-  border: 1px solid var(--glass-border);
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
   border-radius: 3px;
   background: transparent;
   cursor: pointer;
@@ -40,11 +43,13 @@
 .table-size-grid button:hover {
   background: var(--selected);
   border-color: var(--selected-border);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
 }
 
 .table-size-grid button.is-selected {
   border-color: var(--selected-border);
   background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
 }
 
 .table-size-grid button:focus-visible {
