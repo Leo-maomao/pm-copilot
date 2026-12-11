@@ -17,7 +17,7 @@ Codex 是唯一的 AI 对话入口；飞书保存结果。不要把 Codex 对话
 ## 工作流
 
 1. 继续已有项目时先调用 `feishu_project_context`，不要凭记忆重建项目。
-2. 项目或原型同步完成后，调用 `feishu_sync_workbench` 刷新飞书总览面板。
+2. 同步完成后**不需要**刷新面板：飞书总览是多维表格原生组件，直接读表就会更新。`feishu_sync_workbench` 只用于维护对外只读的 HTML 快照，用户明确要求时才调用。
 3. 读取当前文档必须使用 `feishu_read_document`，把返回的 `revision` 原样传给 `feishu_update_document`。
 4. 只改用户明确要求的 block；不用整篇覆盖，不猜测已经删除的 block。
 5. 原型用单文件 HTML。先调用 `feishu_sync_prototype` 上传版本，再在文档中创建或替换可交互 HTML 小组件块。
