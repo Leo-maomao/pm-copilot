@@ -88,6 +88,17 @@ node packages/feishu-workbench/scripts/migrate-view-fields.mjs --yes
 
 脚本做两件事：给原型版本表补日期字段「创建日期」并用「创建时间」文本回填（新版本由同步逻辑写入毫秒时间戳）；把项目表、需求表的「状态」由文本改成单选，选项取现有值。重复执行不会重复建字段，也不会丢数据。
 
+### 数据自检
+
+工作台的组件依赖几条固定约定，改完数据或新增项目后跑一次只读自检：
+
+```sh
+node packages/feishu-workbench/scripts/check-layout-data.mjs
+node packages/feishu-workbench/scripts/check-layout-data.mjs --json
+```
+
+它会检查：每个项目是否有原型、每条需求是否有「项目名称」、状态是否在 `规划中 / 进行中 / 已上线` 之内、每个原型版本是否有日期型「创建日期」。发现问题时逐条列出并以退出码 1 结束，方便接到发布流程里。
+
 ## 组成
 
 - `packages/feishu-workbench`：飞书 Docx、Drive、Bitable 适配层和同步规则。
