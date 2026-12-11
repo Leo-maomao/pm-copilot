@@ -91,3 +91,17 @@ test('缺少应用凭证时不续期', async () => {
   });
   assert.equal(changed, false);
 });
+
+test('授权链接带上 client_id、redirect 与 scope', async () => {
+  const { buildAuthorizeUrl } = await import(
+    '../scripts/auth-login.mjs'
+  );
+  const url = buildAuthorizeUrl(
+    'cli_x',
+    'http://127.0.0.1:14567/callback',
+    ['bitable:app', 'offline_access'],
+  );
+  assert.match(url, /client_id=cli_x/);
+  assert.match(url, /redirect_uri=http%3A%2F%2F127\.0\.0\.1%3A14567%2Fcallback/);
+  assert.match(url, /offline_access/);
+});
