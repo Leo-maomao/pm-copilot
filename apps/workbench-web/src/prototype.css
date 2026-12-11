@@ -2,6 +2,22 @@
   container-type: inline-size;
 }
 
+.prototype-surface-single {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.prototype-surface-single span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .device-tabs {
   display: inline-flex;
   align-items: center;
@@ -95,39 +111,80 @@
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   min-width: 0;
+  min-inline-size: 0;
   height: var(--wb-tool-rail);
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--glass-border);
+  overflow-x: auto;
+  border-radius: 12px;
 }
 
-.preview-page-choice,
-.preview-page-name {
-  flex: 1 1 110px;
-}
-
-.preview-state-choice {
-  flex: 1 1 90px;
-}
-
-.preview-page-name {
-  display: flex;
+.preview-value {
+  display: inline-flex;
+  flex: 0 1 auto;
   align-items: center;
   min-width: 0;
   gap: 7px;
-  padding-inline: 7px;
+  padding-inline: 6px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
 }
 
-.preview-page-name > svg {
+.preview-value > svg {
   flex: none;
 }
 
-.preview-page-name > span {
+.preview-value > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.preview-state-value {
+  padding-inline: 7px;
+}
+
+.preview-tabs {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-inline-size: 0;
+  margin: 0;
+  align-items: center;
+  gap: 1px;
+  padding: 1px;
+  border: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.preview-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.preview-tabs button {
+  flex: none;
+  min-height: 26px;
+  padding-inline: 7px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.preview-tabs button:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.preview-tabs button[aria-pressed="true"] {
+  color: var(--accent-strong);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
 }
 
 .preview-resolution-choice {
@@ -135,23 +192,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-.preview-capture-action > span {
-  display: none;
+.preview-controls .preview-resolution-choice .select-menu-trigger {
+  min-height: 28px;
+  border-color: transparent;
+  background: transparent;
 }
 
-@container (min-width: 390px) {
-  .preview-controls .preview-capture-action {
-    display: inline-flex;
-    justify-content: center;
-    gap: 5px;
-    width: auto;
-    padding-inline: 7px;
-    font-size: 11px;
-  }
+.preview-controls .preview-resolution-choice .select-menu-trigger:hover {
+  background: var(--hover);
+}
 
-  .preview-capture-action > span {
-    display: inline;
-  }
+.preview-capture-action {
+  flex: none;
+  width: 28px;
+  min-width: 28px;
 }
 
 .preview-spinner {

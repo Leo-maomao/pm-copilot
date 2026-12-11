@@ -471,17 +471,21 @@
   background: var(--hover);
 }
 
-.app--anime .collapsed-left {
+.app--anime :is(.collapsed-left, .collapsed-right) {
   --focus-ring: #ffeaf4;
 }
 
-.app--anime .collapsed-left :is(.icon-button, .collapsed-panel) {
+.app--anime
+  :is(.collapsed-left, .collapsed-right)
+  :is(.icon-button, .collapsed-panel) {
   color: var(--wb-icon-ink);
   border: 0;
   background: transparent;
 }
 
-.app--anime .collapsed-left :is(.icon-button, .collapsed-panel):hover {
+.app--anime
+  :is(.collapsed-left, .collapsed-right)
+  :is(.icon-button, .collapsed-panel):hover {
   color: var(--wb-icon-hover-ink);
   background: var(--wb-icon-hover-surface);
 }

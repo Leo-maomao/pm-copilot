@@ -1006,7 +1006,7 @@ export function App() {
           {!mobile && !focus && layout.hidden.prototype && (
             <div className="collapsed-right">
               <button
-                className="collapsed-panel"
+                className="collapsed-panel collapsed-panel--vertical"
                 type="button"
                 aria-controls="panel-prototype"
                 aria-label="展开原型"

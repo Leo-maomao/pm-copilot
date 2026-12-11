@@ -253,7 +253,7 @@ export function PrototypePane({
       aria-label="交互原型"
     >
       <header className="pane-header prototype-header">
-        {surfaces.length > 1 && (
+        {surfaces.length > 1 ? (
           <fieldset className="device-tabs prototype-device-tabs">
             <legend className="sr-only">原型演示端</legend>
             {surfaces.map((item) => {
@@ -271,6 +271,16 @@ export function PrototypePane({
               );
             })}
           </fieldset>
+        ) : surface ? (
+          <div className="prototype-surface-single">
+            {(() => {
+              const Device = iconFor(deviceKind(surface));
+              return <Device size={13} aria-hidden="true" />;
+            })()}
+            <span>{surface.name}</span>
+          </div>
+        ) : (
+          <span />
         )}
         <div className="icon-row">
           <IconButton
@@ -517,10 +527,10 @@ function DeviceFrame({
   );
   return (
     <div className="preview-column" data-device-kind={kind}>
-      <div className="preview-controls">
+      <fieldset className="preview-controls">
+        <legend className="sr-only">原型参数</legend>
         {surface.pages.length > 1 ? (
-          <SelectMenu
-            className="preview-page-choice"
+          <PreviewTabs
             label="原型页面"
             value={page?.id ?? ''}
             options={surface.pages.map((item) => ({
@@ -532,23 +542,27 @@ function DeviceFrame({
             }}
           />
         ) : (
-          <span className="preview-page-name">
+          <span className="preview-value">
             <FileText size={14} />
             <span>{page?.title}</span>
           </span>
         )}
-        {page && page.states.length > 1 && (
-          <SelectMenu
-            className="preview-state-choice"
-            label="演示状态"
-            value={state ?? page.states[0] ?? ''}
-            options={page.states.map((value, index) => ({
-              value,
-              label: index === 0 ? '默认状态' : value,
-            }))}
-            onChange={(next) => onFrameNavigate(page.id, next)}
-          />
-        )}
+        {page &&
+          (page.states.length > 1 ? (
+            <PreviewTabs
+              label="演示状态"
+              value={state ?? page.states[0] ?? ''}
+              options={page.states.map((value, index) => ({
+                value,
+                label: index === 0 ? '默认状态' : value,
+              }))}
+              onChange={(next) => onFrameNavigate(page.id, next)}
+            />
+          ) : (
+            <span className="preview-value preview-state-value">
+              {state ?? page.states[0] ?? '默认状态'}
+            </span>
+          ))}
         <SelectMenu
           className="preview-resolution-choice"
           label="设备分辨率"
@@ -563,6 +577,7 @@ function DeviceFrame({
         <IconButton
           className="preview-capture-action"
           label={capturing ? '正在生成截图' : '截图插入'}
+          title="截图"
           disabled={capturing || Boolean(captureDisabledReason)}
           onClick={onCapture}
         >
@@ -575,9 +590,8 @@ function DeviceFrame({
           ) : (
             <Camera size={14} aria-hidden="true" />
           )}
-          <span>截图</span>
         </IconButton>
-      </div>
+      </fieldset>
       {captureMessage && (
         <p
           className={`preview-capture-state${captureMessage === '已插入文档' ? ' is-success' : ''}`}
@@ -605,5 +619,33 @@ function DeviceFrame({
         )}
       </div>
     </div>
+  );
+}
+
+function PreviewTabs({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <fieldset className="preview-tabs">
+      <legend className="sr-only">{label}</legend>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={option.value === value}
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </fieldset>
   );
 }
