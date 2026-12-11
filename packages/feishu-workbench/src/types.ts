@@ -1,11 +1,14 @@
+// 第一列即多维表格主字段，必须是人类可读的名称（uuid 放在 projectId）
 export const projectFields = [
-  'projectId',
   'name',
+  'projectId',
   'description',
   'status',
   'owner',
+  'ownerName',
   'driveFolderToken',
   'currentPrototypeVersion',
+  'recentRequirement',
   'lastSyncedAt',
 ] as const;
 
@@ -111,9 +114,9 @@ export const chunkFields = [
 ] as const;
 
 export const prototypeFields = [
+  'label',
   'versionId',
   'projectId',
-  'label',
   'fileToken',
   'fileUrl',
   'createdAt',

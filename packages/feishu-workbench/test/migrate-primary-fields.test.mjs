@@ -118,3 +118,13 @@ test('dry-run 只读不写', async () => {
   assert.equal(result.sample[0].to, '退款原型 v1');
   assert.equal(api.writes.length, 0);
 });
+
+test('新装库的表结构把名称放在第一列当主字段', async () => {
+  const { projectFields, prototypeFields, documentFields } =
+    await import('../dist/types.js');
+  assert.equal(projectFields[0], 'name');
+  assert.equal(prototypeFields[0], 'label');
+  assert.equal(documentFields[0], 'title');
+  assert.ok(projectFields.includes('recentRequirement'));
+  assert.ok(projectFields.includes('ownerName'));
+});

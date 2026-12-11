@@ -128,6 +128,16 @@ export class Bitable {
     });
   }
 
+  /** 在已有数据表里补一个文本字段（幂等调用方先查重）。 */
+  async createField(tableId: string, name: string): Promise<void> {
+    await this.client.json(
+      `bitable/v1/apps/${this.appToken}/tables/${tableId}/fields`,
+      {},
+      'POST',
+      { field_name: name, type: 1 },
+    );
+  }
+
   /** 读取字段定义，用于把逻辑字段键解析为实际的界面字段名。 */
   async listFields(
     tableId: string,

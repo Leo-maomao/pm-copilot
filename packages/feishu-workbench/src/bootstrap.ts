@@ -46,12 +46,18 @@ export async function bootstrapWorkspace(input: {
   const existing = new Map(
     (await db.listTables()).map((table) => [table.name, table.tableId]),
   );
-  const table = async (key: TableKey, fields: readonly string[]) =>
-    existing.get(tableLabels[key]) ??
-    (await db.createTable(
-      tableLabels[key],
-      fields.map((field) => fieldLabels[key][field] ?? field),
-    ));
+  const table = async (key: TableKey, fields: readonly string[]) => {
+    const labels = fields.map((field) => fieldLabels[key][field] ?? field);
+    const tableId = existing.get(tableLabels[key]);
+    if (!tableId) return db.createTable(tableLabels[key], labels);
+    // 已有的库可能缺后来新增的字段（负责人姓名、最近需求等），补上不重排
+    const present = new Set(
+      (await db.listFields(tableId)).map((field) => field.name),
+    );
+    for (const label of labels)
+      if (!present.has(label)) await db.createField(tableId, label);
+    return tableId;
+  };
   const tables = {
     projects: await table('projects', projectFields),
     documents: await table('documents', documentFields),
