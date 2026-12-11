@@ -496,7 +496,7 @@ export class FeishuWorkbench {
       [pf('label')]: input.label.trim() || '原型版本',
       [pf('fileToken')]: uploaded.token,
       [pf('fileUrl')]: uploaded.url,
-      [pf('createdAt')]: createdAt,
+      [pf('createdAt')]: stamp(new Date(createdAt)),
       [pf('basedOnVersionId')]: input.basedOnVersionId ?? '',
     });
     const version = prototype(record, pf);
@@ -904,7 +904,7 @@ export class FeishuWorkbench {
       [f('documentId')]: input.documentId ?? '',
       [f('prototypeVersion')]: input.prototypeVersion ?? '',
       [f('error')]: input.error?.slice(0, 2000) ?? '',
-      [f('createdAt')]: now(),
+      [f('createdAt')]: stamp(),
     });
   }
 }
