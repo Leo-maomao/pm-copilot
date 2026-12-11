@@ -172,7 +172,7 @@ pnpm build:workbench
 | 工具 | 作用 |
 | --- | --- |
 | `feishu_workspace_overview` | 读取项目、文档、原型和同步异常 |
-| `feishu_sync_workbench` | 生成或刷新飞书文档里的总览工作台面板 |
+| `feishu_sync_workbench` | 生成或刷新飞书文档里的旧版 HTML 总览快照（日常入口是原生应用页，不需要调用） |
 | `feishu_project_context` | 读取项目上下文、文档和最近原型版本 |
 | `feishu_create_project` | 创建云盘目录和项目记录 |
 | `feishu_create_requirement` | 创建飞书原生需求文档并登记 |
