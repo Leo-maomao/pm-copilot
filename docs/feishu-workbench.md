@@ -98,6 +98,8 @@ node packages/feishu-workbench/scripts/migrate-view-fields.mjs --yes
 ```sh
 node packages/feishu-workbench/scripts/check-layout-data.mjs
 node packages/feishu-workbench/scripts/check-layout-data.mjs --json
+# 等价写法
+pnpm --filter @pm-copilot/feishu-workbench check
 ```
 
 它会检查：每个项目是否有原型、每条需求是否有「项目名称」、状态是否在 `规划中 / 进行中 / 已上线` 之内、每个原型版本是否有日期型「创建日期」。发现问题时逐条列出并以退出码 1 结束，方便接到发布流程里。

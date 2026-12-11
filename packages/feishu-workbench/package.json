@@ -12,7 +12,8 @@
   "scripts": {
     "build": "tsc --build",
     "test": "node --test test/*.test.mjs",
-    "auth": "node scripts/auth-login.mjs"
+    "auth": "node scripts/auth-login.mjs",
+    "check": "node scripts/check-layout-data.mjs"
   },
   "devDependencies": {
     "@types/node": "24.10.1",
