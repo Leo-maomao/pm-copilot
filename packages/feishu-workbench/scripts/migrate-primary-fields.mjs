@@ -40,11 +40,73 @@ async function loadConfig() {
   return JSON.parse(raw);
 }
 
+export function planMigration(fields, spec) {
+  const primary = fields[0];
+  if (!primary) return { status: 'skip', reason: '没有字段' };
+  if (primary.field_name === spec.nameField)
+    return { status: 'skip', reason: `主字段已经是「${spec.nameField}」` };
+  const nameField = fields.find((f) => f.field_name === spec.nameField);
+  if (!nameField)
+    return {
+      status: 'skip',
+      reason: `找不到「${spec.nameField}」，主字段是「${primary.field_name}」`,
+    };
+  const existingId = fields.find((f) => f.field_name === spec.idField);
+  if (existingId && existingId.field_id !== primary.field_id)
+    return {
+      status: 'skip',
+      reason: `「${spec.idField}」已经是独立字段，疑似已迁移`,
+    };
+  return { status: 'run', primary, nameField };
+}
+
+export async function migrateTable(api, spec, { dryRun = true } = {}) {
+  const fields = await api.listFields(spec.tableId);
+  const planResult = planMigration(fields, spec);
+  if (planResult.status === 'skip')
+    return { table: spec.table, skipped: planResult.reason };
+  const { primary, nameField } = planResult;
+  const records = await api.listRecords(spec.tableId);
+  const tempName = `__${spec.idField}_migrate`;
+  if (dryRun)
+    return {
+      table: spec.table,
+      dryRun: true,
+      primary: primary.field_name,
+      nameField: spec.nameField,
+      records: records.length,
+      sample: records.slice(0, 3).map((record) => ({
+        recordId: record.record_id,
+        from: record.fields?.[primary.field_name],
+        to: record.fields?.[spec.nameField],
+      })),
+    };
+  const temp = await api.createField(spec.tableId, tempName);
+  for (const record of records) {
+    await api.updateRecord(spec.tableId, record.record_id, {
+      [tempName]: record.fields?.[primary.field_name] ?? '',
+      [primary.field_name]: record.fields?.[spec.nameField] ?? '',
+    });
+  }
+  await api.deleteField(spec.tableId, nameField.field_id);
+  await api.renameField(spec.tableId, primary.field_id, spec.nameField);
+  await api.renameField(spec.tableId, temp.field_id, spec.idField);
+  const after = await api.listFields(spec.tableId);
+  const migrated = await api.listRecords(spec.tableId);
+  return {
+    table: spec.table,
+    primary: after[0]?.field_name,
+    primaryValue: migrated[0]?.fields?.[after[0]?.field_name ?? ''],
+    idValue: migrated[0]?.fields?.[spec.idField],
+    records: migrated.length,
+  };
+}
+
 async function main() {
   const config = await loadConfig();
   const token =
-    process.env.FEISHU_WORKBENCH_USER_TOKEN?.trim() ||
-    config.userAccessToken?.trim();
+     process.env.FEISHU_WORKBENCH_USER_TOKEN?.trim() ||
+     config.userAccessToken?.trim();
   if (!token) throw new Error('缺少飞书 user token');
 
   const app = config.baseAppToken;
@@ -65,113 +127,50 @@ async function main() {
     return data.data;
   };
 
-  const base = (tableId) =>
-    `bitable/v1/apps/${app}/tables/${tableId}`;
-  const listFields = async (tableId) =>
-    (await call(`${base(tableId)}/fields?page_size=100`)).items ?? [];
-  const createField = async (tableId, name) =>
-    (await call(`${base(tableId)}/fields`, {
-      method: 'POST',
-      body: JSON.stringify({ field_name: name, type: 1 }),
-    })).field;
-  const renameField = async (tableId, fieldId, name) =>
-    call(`${base(tableId)}/fields/${fieldId}`, {
-      method: 'PUT',
-      body: JSON.stringify({ field_name: name, type: 1 }),
-    });
-  const deleteField = async (tableId, fieldId) =>
-    call(`${base(tableId)}/fields/${fieldId}`, { method: 'DELETE' });
-  const listRecords = async (tableId) =>
-    (await call(`${base(tableId)}/records?page_size=500`)).items ?? [];
-  const updateRecord = async (tableId, recordId, fields) =>
-    call(`${base(tableId)}/records/${recordId}`, {
-      method: 'PUT',
-      body: JSON.stringify({ fields }),
-    });
+  const base = (tableId) => `bitable/v1/apps/${app}/tables/${tableId}`;
 
+  const api = {
+    listFields: async (tableId) =>
+      (await call(`${base(tableId)}/fields?page_size=100`)).items ?? [],
+    createField: async (tableId, name) =>
+      (await call(`${base(tableId)}/fields`, {
+        method: 'POST',
+        body: JSON.stringify({ field_name: name, type: 1 }),
+      })).field,
+    renameField: async (tableId, fieldId, name) =>
+      call(`${base(tableId)}/fields/${fieldId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ field_name: name, type: 1 }),
+      }),
+    deleteField: async (tableId, fieldId) =>
+      call(`${base(tableId)}/fields/${fieldId}`, { method: 'DELETE' }),
+    listRecords: async (tableId) =>
+      (await call(`${base(tableId)}/records?page_size=500`)).items ?? [],
+    updateRecord: async (tableId, recordId, fields) =>
+      call(`${base(tableId)}/records/${recordId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ fields }),
+      }),
+  };
+
+  const results = [];
   for (const spec of SPECS) {
     const tableId = config.tables?.[spec.table];
     if (!tableId) {
-      console.log(`跳过 ${spec.table}：配置里没有表 id`);
+      results.push({ table: spec.table, skipped: '配置里没有表 id' });
       continue;
     }
-    const fields = await listFields(tableId);
-    const primary = fields[0];
-    if (!primary) {
-      console.log(`跳过 ${spec.table}：没有字段`);
-      continue;
-    }
-    if (primary.field_name === spec.nameField) {
-      console.log(`跳过 ${spec.table}：主字段已经是「${spec.nameField}」`);
-      continue;
-    }
-    const nameField = fields.find((f) => f.field_name === spec.nameField);
-    if (!nameField) {
-      console.log(
-        `跳过 ${spec.table}：找不到「${spec.nameField}」，主字段是「${primary.field_name}」`,
-      );
-      continue;
-    }
-    const existingId = fields.find((f) => f.field_name === spec.idField);
-    if (existingId && existingId.field_id !== primary.field_id) {
-      console.log(
-        `跳过 ${spec.table}：「${spec.idField}」已经是独立字段，疑似已迁移`,
-      );
-      continue;
-    }
-    const records = await listRecords(tableId);
-    const tempName = `__${spec.idField}_migrate`;
-    console.log(
-      `\n${spec.table}：主字段「${primary.field_name}」->「${spec.nameField}」，` +
-        `名称来源「${spec.nameField}」，共 ${records.length} 条记录`,
+    results.push(
+      await migrateTable(api, { ...spec, tableId }, { dryRun }),
     );
-    if (dryRun) {
-      for (const record of records.slice(0, 3)) {
-        console.log(
-          `  dry-run ${record.record_id}: ` +
-            `${primary.field_name}=${JSON.stringify(record.fields?.[primary.field_name])} ` +
-            `-> ${spec.nameField}=${JSON.stringify(record.fields?.[spec.nameField])}`,
-        );
-      }
-      continue;
-    }
-
-    const temp = await createField(tableId, tempName);
-    for (const record of records) {
-      const idValue = record.fields?.[primary.field_name] ?? '';
-      const nameValue = record.fields?.[spec.nameField] ?? '';
-      await updateRecord(tableId, record.record_id, {
-        [tempName]: idValue,
-        [primary.field_name]: nameValue,
-      });
-    }
-    await deleteField(tableId, nameField.field_id);
-    await renameField(tableId, primary.field_id, spec.nameField);
-    await renameField(tableId, temp.field_id, spec.idField);
-    console.log(`${spec.table}：完成`);
   }
-
-  const verify = [];
-  for (const spec of SPECS) {
-    const tableId = config.tables?.[spec.table];
-    if (!tableId) continue;
-    const fields = await listFields(tableId);
-    const records = await listRecords(tableId);
-    const first = records[0]?.fields ?? {};
-    verify.push({
-      table: spec.table,
-      primary: fields[0]?.field_name,
-      primaryValue: first[fields[0]?.field_name ?? ''],
-      idValue: first[spec.idField],
-      records: records.length,
-    });
-  }
-  console.log('\n校验：');
-  console.log(JSON.stringify(verify, null, 2));
+  console.log(JSON.stringify(results, null, 2));
   if (dryRun) console.log('\n以上为 dry-run，未写入。确认后加 --yes 执行。');
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+if (process.argv[1] && process.argv[1].endsWith('migrate-primary-fields.mjs')) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
