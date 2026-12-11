@@ -483,6 +483,35 @@
   box-shadow: inset 0 0 0 1px var(--glass-border);
 }
 
+.app--anime .secondary-button.doc-publish-button {
+  min-height: var(--wb-row);
+  height: var(--wb-row);
+  padding-inline: 10px;
+  gap: 9px;
+  border: 0;
+  border-radius: var(--wb-radius-row);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
+  backdrop-filter: none;
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.app--anime .secondary-button.doc-publish-button:hover:not(:disabled) {
+  border: 0;
+  background: var(--selected);
+  box-shadow:
+    inset 0 0 0 1px var(--selected-border),
+    0 4px 14px #4d2e3f10;
+}
+
+.app--anime .secondary-button.doc-publish-button:disabled {
+  color: var(--control-disabled-ink);
+  border: 0;
+  background: color-mix(in srgb, var(--control-disabled) 42%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+}
+
 .app--anime .collapsed-panel {
   color: var(--ink);
   border-color: var(--control-border);
