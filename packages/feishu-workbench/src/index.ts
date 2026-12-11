@@ -1,3 +1,4 @@
+export { ensureFreshToken } from './auth.js';
 export { Bitable, bitableNumber, bitableText } from './bitable.js';
 export { bootstrapWorkspace } from './bootstrap.js';
 export {

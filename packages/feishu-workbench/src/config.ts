@@ -42,6 +42,10 @@ function tables(value: unknown): FeishuTableConfig {
   };
 }
 
+function stringOr(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
 function withEnvironment(value: unknown): FeishuWorkbenchConfig {
   const source =
     value && typeof value === 'object' && !Array.isArray(value)
@@ -55,6 +59,13 @@ function withEnvironment(value: unknown): FeishuWorkbenchConfig {
     const env = process.env[`FEISHU_WORKBENCH_${key.toUpperCase()}_TABLE_ID`];
     if (env?.trim()) rawTables[key] = env.trim();
   }
+  const refreshToken = stringOr(
+    process.env.FEISHU_WORKBENCH_REFRESH_TOKEN ?? source.userRefreshToken,
+  );
+  const appId = stringOr(process.env.FEISHU_WORKBENCH_APP_ID ?? source.appId);
+  const appSecret = stringOr(
+    process.env.FEISHU_WORKBENCH_APP_SECRET ?? source.appSecret,
+  );
   return {
     userAccessToken: string(
       process.env.FEISHU_WORKBENCH_USER_TOKEN ?? source.userAccessToken,
@@ -82,6 +93,12 @@ function withEnvironment(value: unknown): FeishuWorkbenchConfig {
     source.workbenchBlockId.trim()
       ? { workbenchBlockId: source.workbenchBlockId.trim() }
       : {}),
+    ...(refreshToken ? { userRefreshToken: refreshToken } : {}),
+    ...(typeof source.tokenExpiresAt === 'number'
+      ? { tokenExpiresAt: source.tokenExpiresAt }
+      : {}),
+    ...(appId ? { appId } : {}),
+    ...(appSecret ? { appSecret } : {}),
     tables: tables(rawTables),
   };
 }
@@ -122,5 +139,7 @@ export function redactedConfig(config: FeishuWorkbenchConfig) {
     workbenchBlockId: config.workbenchBlockId ?? null,
     tables: config.tables,
     userAccessToken: '[configured]',
+    tokenExpiresAt: config.tokenExpiresAt ?? null,
+    canRefresh: Boolean(config.userRefreshToken && config.appId && config.appSecret),
   };
 }

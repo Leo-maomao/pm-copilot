@@ -163,6 +163,11 @@ export interface FeishuTableConfig {
 
 export interface FeishuWorkbenchConfig {
   userAccessToken: string;
+  /** 用于无感续期，可选；没有时按普通 token 使用 */
+  userRefreshToken?: string;
+  tokenExpiresAt?: number;
+  appId?: string;
+  appSecret?: string;
   baseAppToken: string;
   rootFolderToken?: string;
   workbenchDocumentId?: string;

@@ -274,6 +274,11 @@ async function workbench() {
       `Feishu Workbench is not configured. Run feishu_bootstrap_workspace or create ${process.env.FEISHU_WORKBENCH_CONFIG_PATH ?? '~/.config/pm-copilot/feishu-workbench.json'}. ${error instanceof Error ? error.message : ''}`.trim(),
     );
   }
+  try {
+    if (await module.ensureFreshToken(config)) await module.saveConfig(config);
+  } catch {
+    // 续期失败不阻塞本次调用，继续用现有 token
+  }
   return { module, instance: new module.FeishuWorkbench(config), config };
 }
 
