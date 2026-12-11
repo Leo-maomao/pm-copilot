@@ -160,8 +160,10 @@
 }
 
 /* Keep the controls in the tab order while hiding them at rest. */
-.side-item:not(:hover, :has(:focus-visible, [aria-expanded="true"]))
-.side-item-actions {
+.side-item:not(
+  :hover,
+  :has(:focus-visible, .side-item-actions [aria-expanded="true"])
+) .side-item-actions {
   opacity: 0;
   pointer-events: none;
 }
