@@ -24,6 +24,7 @@ export const fieldLabels: Record<TableKey, Record<string, string>> = {
     driveFolderToken: '云盘目录',
     currentPrototypeVersion: '当前原型版本',
     lastSyncedAt: '最近同步',
+    recentRequirement: '最近需求',
   },
   documents: {
     documentId: '文档标识',
@@ -180,6 +181,7 @@ export interface ProjectRecord {
   driveFolderToken: string;
   currentPrototypeVersion: string;
   lastSyncedAt: string;
+  recentRequirement: string;
 }
 
 export interface DocumentRecord {

@@ -63,6 +63,7 @@ function project(record: FeishuRecord, f: FieldName): ProjectRecord {
     driveFolderToken: text('driveFolderToken'),
     currentPrototypeVersion: text('currentPrototypeVersion'),
     lastSyncedAt: text('lastSyncedAt'),
+    recentRequirement: text('recentRequirement'),
   };
 }
 
@@ -354,6 +355,7 @@ export class FeishuWorkbench {
       result: 'success',
       documentId: binding.documentId,
     });
+    await this.refreshProjectSummary(projectRecord.projectId);
     return { document: binding, view };
   }
 
@@ -386,6 +388,7 @@ export class FeishuWorkbench {
         result: 'success',
         documentId: binding.documentId,
       });
+      await this.refreshProjectSummary(binding.projectId);
       return view;
     } catch (error) {
       await this.recordSync({
@@ -553,6 +556,7 @@ export class FeishuWorkbench {
         [prf('currentPrototypeVersion')]: versionId,
         [prf('lastSyncedAt')]: stamp(new Date(createdAt)),
       });
+      await this.refreshProjectSummary(projectRecord.projectId);
       await this.recordSync({
         projectId: projectRecord.projectId,
         operation: 'sync_prototype',
@@ -864,6 +868,23 @@ export class FeishuWorkbench {
     this.config.workbenchBlockId = blockId;
     await saveConfig(this.config);
     return { documentId, url, blockId, generatedAt };
+  }
+
+  /**
+   * 首页需要「项目 + 最近需求」一行看完，这里把该项目最近更新的需求摘要写回项目记录。
+   * 多维表格无法在一个卡片里嵌套另一张表的记录，所以用摘要字段承载。
+   */
+  private async refreshProjectSummary(projectId: string): Promise<void> {
+    const projectRecord = await this.getProject(projectId);
+    const latest = (await this.listDocuments())
+      .filter((item) => item.projectId === projectId)
+      .sort((left, right) => right.lastSyncedAt.localeCompare(left.lastSyncedAt))[0];
+    const summary = latest ? `${latest.title} · ${latest.status}` : '';
+    if (summary === projectRecord.recentRequirement) return;
+    const f = await this.fieldName('projects');
+    await this.db.update(this.tables.projects, projectRecord.recordId, {
+      [f('recentRequirement')]: summary,
+    });
   }
 
   private async recordSync(input: {
