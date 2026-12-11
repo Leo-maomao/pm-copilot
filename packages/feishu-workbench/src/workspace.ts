@@ -41,6 +41,13 @@ const stamp = (date = new Date()) => {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
+/** 老记录里存的是 ISO 时间串，读出来统一成本地可读格式。 */
+function localStamp(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(value))
+    return value;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : stamp(date);
+}
 const id = () => randomUUID();
 
 /** 逻辑字段键 → 该数据表里实际使用的字段名（中文优先，兼容英文旧字段）。 */
@@ -139,7 +146,7 @@ function illustration(record: FeishuRecord, f: FieldName): IllustrationRecord {
     fileToken: text('fileToken'),
     prototypeVersion: text('prototypeVersion'),
     status: status === 'inserted' || status === 'orphaned' ? status : 'failed',
-    createdAt: text('createdAt'),
+    createdAt: localStamp(text('createdAt')),
   };
 }
 
@@ -155,7 +162,7 @@ function syncRun(record: FeishuRecord, f: FieldName): SyncRunRecord {
     documentId: text('documentId'),
     prototypeVersion: text('prototypeVersion'),
     error: text('error'),
-    createdAt: text('createdAt'),
+    createdAt: localStamp(text('createdAt')),
   };
 }
 

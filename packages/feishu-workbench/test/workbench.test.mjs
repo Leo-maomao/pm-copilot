@@ -406,6 +406,7 @@ test('workspace overview reads counts and recent sync records from Bitable', asy
   assert.equal(overview.prototypeVersions, 1);
   assert.equal(overview.syncErrors, 1);
   assert.equal(overview.recent[0].operation, 'sync_prototype');
+  assert.match(overview.recent[0].at, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
 });
 
 test('workspace reads records whose Bitable fields are renamed to Chinese', async () => {
