@@ -20,5 +20,5 @@
 ## 相关改动
 
 - `packages/feishu-workbench/src/types.ts`：`documentFields` 与 `fieldLabels` 新增 `projectName`。
-- `packages/feishu-workbench/src/workspace.ts`：创建文档时写入项目名，老库没有该字段时跳过。
+- `packages/feishu-workbench/src/workspace.ts`：创建文档时写入项目名，老库没有该字段时跳过；修改文档时顺手刷新一次，项目改名后不会残留旧名字；`DocumentRecord` 新增 `projectName` 供 MCP 读取。
 - `packages/feishu-workbench/scripts/migrate-view-fields.mjs`：幂等补字段并按 projectId 回填。

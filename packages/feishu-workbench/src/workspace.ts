@@ -85,6 +85,7 @@ function document(record: FeishuRecord, f: FieldName): DocumentRecord {
     recordId: record.recordId,
     documentId: text('documentId'),
     projectId: text('projectId'),
+    projectName: text('projectName'),
     title: text('title'),
     category: text('category') || '需求文档',
     status: text('status') || '规划中',
@@ -408,6 +409,15 @@ export class FeishuWorkbench {
         [f('revision')]: String(view.revision),
         [f('lastSyncedAt')]: stamp(),
       };
+      // 项目改名后，顺手把需求表的冗余项目名刷新成最新值
+      if (f.has('projectName')) {
+        try {
+          const projectRecord = await this.getProject(binding.projectId);
+          if (projectRecord.name) patch[f('projectName')] = projectRecord.name;
+        } catch {
+          // 项目记录缺失时不影响正文更新
+        }
+      }
       // 文档链接是文本字段，界面上可能被改成纯文案；同步时顺手补回真实 URL
       if (!/^https?:\/\//.test(binding.url)) {
         try {

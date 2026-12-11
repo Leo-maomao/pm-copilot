@@ -430,6 +430,7 @@ test('workspace reads records whose Bitable fields are renamed to Chinese', asyn
       ['分享状态', 'fld5'],
       ['修订号', 'fld6'],
       ['文档链接', 'fld7'],
+      ['项目名称', 'fld8'],
     ],
     projects: [['项目标识', 'fld11'], ['项目名称', 'fld12']],
   };
@@ -449,6 +450,7 @@ test('workspace reads records whose Bitable fields are renamed to Chinese', asyn
           {
             文档标识: 'd1',
             所属项目: 'p1',
+            项目名称: '云栈商城',
             标题: '订单退款',
             状态: '规划中',
             分享状态: 'tenant_readable',
@@ -471,6 +473,7 @@ test('workspace reads records whose Bitable fields are renamed to Chinese', asyn
   const documents = await workspace.listDocuments();
   assert.equal(documents[0].title, '订单退款');
   assert.equal(documents[0].projectId, 'p1');
+  assert.equal(documents[0].projectName, '云栈商城');
   assert.equal(documents[0].revision, 3);
   assert.equal(documents[0].shareStatus, 'tenant_readable');
   const projects = await workspace.listProjects();

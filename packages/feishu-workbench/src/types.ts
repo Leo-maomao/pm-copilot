@@ -202,6 +202,8 @@ export interface DocumentRecord {
   recordId: string;
   documentId: string;
   projectId: string;
+  /** 跨表展示用的冗余项目名，老库可能为空 */
+  projectName: string;
   title: string;
   category: string;
   status: string;
