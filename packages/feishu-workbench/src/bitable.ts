@@ -129,13 +129,42 @@ export class Bitable {
     });
   }
 
-  /** 在已有数据表里补一个文本字段（幂等调用方先查重）。 */
-  async createField(tableId: string, name: string): Promise<void> {
+  /**
+   * 在已有数据表里补一个字段（幂等调用方先查重）。
+   * 省略 type 时按文本字段创建，保持旧调用方的行为。
+   */
+  async createField(
+    tableId: string,
+    name: string,
+    options: { type?: number; property?: unknown } = {},
+  ): Promise<void> {
     await this.client.json(
       `bitable/v1/apps/${this.appToken}/tables/${tableId}/fields`,
       {},
       'POST',
-      { field_name: name, type: 1 },
+      {
+        field_name: name,
+        type: options.type ?? 1,
+        ...(options.property ? { property: options.property } : {}),
+      },
+    );
+  }
+
+  /** 修改字段定义：用于把文本字段升级成单选、或给旧字段补类型。 */
+  async updateField(
+    tableId: string,
+    fieldId: string,
+    input: { name?: string; type: number; property?: unknown },
+  ): Promise<void> {
+    await this.client.json(
+      `bitable/v1/apps/${this.appToken}/tables/${tableId}/fields/${fieldId}`,
+      {},
+      'PUT',
+      {
+        field_name: input.name,
+        type: input.type,
+        ...(input.property ? { property: input.property } : {}),
+      },
     );
   }
 

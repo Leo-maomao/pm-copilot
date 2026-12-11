@@ -58,6 +58,7 @@ export const fieldLabels: Record<TableKey, Record<string, string>> = {
     fileToken: '文件标识',
     fileUrl: '文件链接',
     createdAt: '创建时间',
+    createdAtDate: '创建日期',
     basedOnVersionId: '基于版本',
   },
   illustrations: {
@@ -120,6 +121,7 @@ export const prototypeFields = [
   'fileToken',
   'fileUrl',
   'createdAt',
+  'createdAtDate',
   'basedOnVersionId',
 ] as const;
 

@@ -533,6 +533,10 @@ export class FeishuWorkbench {
           ? { link: uploaded.url, text: '打开原型' }
           : uploaded.url,
       [pf('createdAt')]: stamp(new Date(createdAt)),
+      // 原生图表的趋势轴只认日期字段，缺这个字段时保持旧行为。
+      ...(pf.type('createdAtDate') === 5
+        ? { [pf('createdAtDate')]: new Date(createdAt).getTime() }
+        : {}),
       [pf('basedOnVersionId')]: input.basedOnVersionId ?? '',
     });
     const version = prototype(record, pf);
