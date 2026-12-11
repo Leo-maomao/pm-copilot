@@ -46,3 +46,27 @@ test('auditLayout 报告缺原型、缺项目名、未知状态与无日期', ()
   ]);
   assert.equal(result.stats.projects, 2);
 });
+
+test('auditLayout 校验字段类型：状态必须单选、创建日期必须是日期', () => {
+  const base = {
+    projects: [project('p1')],
+    documents: [doc('需求一', 'p1')],
+    prototypes: [proto('p1')],
+  };
+  const ok = auditLayout({
+    ...base,
+    fieldTypes: { documents: { 状态: 3, 项目名称: 1 }, prototypes: { 创建日期: 5 } },
+  });
+  assert.equal(ok.ok, true);
+
+  const bad = auditLayout({
+    ...base,
+    fieldTypes: { documents: { 状态: 1 }, prototypes: { 创建日期: 1 } },
+  });
+  const kinds = bad.issues.map((issue) => issue.kind).sort();
+  assert.deepEqual(kinds, [
+    'created-date-not-date',
+    'project-name-field-missing',
+    'status-not-single-select',
+  ]);
+});

@@ -30,9 +30,29 @@ function configPath() {
   );
 }
 
-/** 纯函数：输入三张表的字段对象，输出统计与问题清单。 */
-export function auditLayout({ projects, documents, prototypes }) {
+/**
+ * 纯函数：输入三张表的字段对象，输出统计与问题清单。
+ * `fieldTypes` 可选，形如 `{ documents: { 状态: 3, 项目名称: 1 }, prototypes: { 创建日期: 5 } }`，
+ * 用来确认组件依赖的字段类型没有被改回文本。
+ */
+export function auditLayout({ projects, documents, prototypes, fieldTypes }) {
   const issues = [];
+  if (fieldTypes) {
+    const docTypes = fieldTypes.documents ?? {};
+    const protoTypes = fieldTypes.prototypes ?? {};
+    if (docTypes['状态'] !== undefined && docTypes['状态'] !== 3)
+      issues.push({
+        kind: 'status-not-single-select',
+        detail: `需求表状态类型=${docTypes['状态']}，看板分组需要单选(3)`,
+      });
+    if (docTypes['项目名称'] === undefined)
+      issues.push({ kind: 'project-name-field-missing', detail: '需求表缺少「项目名称」字段' });
+    if (protoTypes['创建日期'] !== undefined && protoTypes['创建日期'] !== 5)
+      issues.push({
+        kind: 'created-date-not-date',
+        detail: `原型版本创建日期类型=${protoTypes['创建日期']}，趋势图需要日期(5)`,
+      });
+  }
   const projectIds = new Map();
   for (const record of projects) {
     const id = String(record.fields?.['项目标识'] ?? '').trim();
@@ -101,12 +121,24 @@ async function main() {
   if (await ensureFreshToken(config)) await saveConfig(config);
   const client = new Feishu(config.userAccessToken);
   const db = new Bitable(client, config.baseAppToken);
-  const [projects, documents, prototypes] = await Promise.all([
+  const [projects, documents, prototypes, docFields, protoFields] = await Promise.all([
     db.list(config.tables.projects),
     db.list(config.tables.documents),
     db.list(config.tables.prototypeVersions),
+    db.listFields(config.tables.documents),
+    db.listFields(config.tables.prototypeVersions),
   ]);
-  const result = auditLayout({ projects, documents, prototypes });
+  const toTypes = (fields) =>
+    Object.fromEntries(fields.map((field) => [field.name, field.type]));
+  const result = auditLayout({
+    projects,
+    documents,
+    prototypes,
+    fieldTypes: {
+      documents: toTypes(docFields),
+      prototypes: toTypes(protoFields),
+    },
+  });
   if (asJson) {
     console.log(JSON.stringify(result, null, 2));
   } else {
