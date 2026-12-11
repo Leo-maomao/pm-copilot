@@ -21,6 +21,7 @@ export const fieldLabels: Record<TableKey, Record<string, string>> = {
     description: '项目描述',
     status: '状态',
     owner: '负责人',
+    ownerName: '负责人姓名',
     driveFolderToken: '云盘目录',
     currentPrototypeVersion: '当前原型版本',
     lastSyncedAt: '最近同步',
@@ -178,6 +179,7 @@ export interface ProjectRecord {
   description: string;
   status: string;
   owner: string;
+  ownerName: string;
   driveFolderToken: string;
   currentPrototypeVersion: string;
   lastSyncedAt: string;

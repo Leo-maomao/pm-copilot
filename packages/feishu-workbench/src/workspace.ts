@@ -60,6 +60,7 @@ function project(record: FeishuRecord, f: FieldName): ProjectRecord {
     description: text('description'),
     status: text('status'),
     owner: text('owner'),
+    ownerName: text('ownerName'),
     driveFolderToken: text('driveFolderToken'),
     currentPrototypeVersion: text('currentPrototypeVersion'),
     lastSyncedAt: text('lastSyncedAt'),
@@ -257,13 +258,15 @@ export class FeishuWorkbench {
     return result;
   }
 
-  private async userOwner(): Promise<string> {
+  /** 当前用户：open_id 用于机器身份，姓名用于人看的「负责人姓名」。 */
+  private async userProfile(): Promise<{ id: string; name: string }> {
     try {
       const data = await this.client.json('authen/v1/user_info');
-      const value = data.open_id;
-      return typeof value === 'string' ? value : 'me';
+      const id = typeof data.open_id === 'string' ? data.open_id : 'me';
+      const name = typeof data.name === 'string' ? data.name : '';
+      return { id, name };
     } catch {
-      return 'me';
+      return { id: 'me', name: '' };
     }
   }
 
@@ -280,13 +283,15 @@ export class FeishuWorkbench {
       this.config.rootFolderToken,
     );
     const projectId = id();
+    const owner = await this.userProfile();
     const f = await this.fieldName('projects');
     const record = await this.db.create(this.tables.projects, {
       [f('projectId')]: projectId,
       [f('name')]: name,
       [f('description')]: input.description?.trim() ?? '',
       [f('status')]: input.status?.trim() || '进行中',
-      [f('owner')]: await this.userOwner(),
+      [f('owner')]: owner.id,
+      [f('ownerName')]: owner.name,
       [f('driveFolderToken')]: folder,
       [f('currentPrototypeVersion')]: '',
       [f('lastSyncedAt')]: stamp(),
@@ -880,11 +885,20 @@ export class FeishuWorkbench {
       .filter((item) => item.projectId === projectId)
       .sort((left, right) => right.lastSyncedAt.localeCompare(left.lastSyncedAt))[0];
     const summary = latest ? `${latest.title} · ${latest.status}` : '';
-    if (summary === projectRecord.recentRequirement) return;
     const f = await this.fieldName('projects');
-    await this.db.update(this.tables.projects, projectRecord.recordId, {
-      [f('recentRequirement')]: summary,
-    });
+    const patch: Record<string, unknown> = {};
+    if (summary !== projectRecord.recentRequirement)
+      patch[f('recentRequirement')] = summary;
+    if (!projectRecord.ownerName) {
+      const owner = await this.userProfile();
+      if (owner.name) patch[f('ownerName')] = owner.name;
+    }
+    if (Object.keys(patch).length === 0) return;
+    await this.db.update(
+      this.tables.projects,
+      projectRecord.recordId,
+      patch,
+    );
   }
 
   private async recordSync(input: {
