@@ -142,6 +142,48 @@ test('project links are optional, validated and persist across reloads', async (
   );
 });
 
+test('document categories can be renamed and empty categories deleted', async (t) => {
+  const { write, project } = await launch(t);
+  const renamed = await write(
+    '/api/projects/shop/categories',
+    { from: '项目概况', to: '项目总览' },
+    'PUT',
+  );
+  assert.equal(renamed.status, 200);
+  const afterRename = await project();
+  assert.ok(afterRename.categories.includes('项目总览'));
+  assert.equal(
+    afterRename.documents.find((doc) => doc.id === 'shop-overview')?.category,
+    '项目总览',
+  );
+  assert.equal(
+    (
+      await write(
+        '/api/projects/shop/categories',
+        { name: '项目总览' },
+        'DELETE',
+      )
+    ).status,
+    409,
+  );
+
+  const created = await write('/api/projects', { name: '目录测试' });
+  const target = (await created.json()).projects.find(
+    (item) => item.name === '目录测试',
+  );
+  assert.ok(target);
+  const removed = await write(
+    `/api/projects/${target.id}/categories`,
+    { name: '产品规划' },
+    'DELETE',
+  );
+  assert.equal(removed.status, 200);
+  const next = (await removed.json()).projects.find(
+    (item) => item.id === target.id,
+  );
+  assert.ok(!next.categories.includes('产品规划'));
+});
+
 test('removed project document import endpoint is not available', async (t) => {
   const { write } = await launch(t);
   const response = await write('/api/projects/shop/import', { urls: [] });

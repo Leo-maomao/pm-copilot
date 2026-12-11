@@ -17,7 +17,7 @@ import type {
   Project,
   Prototype,
 } from '@pm-copilot/workbench-domain';
-import { categories } from '@pm-copilot/workbench-domain';
+import { categories, projectCategories } from '@pm-copilot/workbench-domain';
 import { demoProjects } from './samples.js';
 
 export const id = () => randomUUID();
@@ -140,10 +140,18 @@ export function withBody(doc: Doc, body: string): Doc {
     ).slice(0, 24),
   };
 }
-export function category(value: unknown): Doc['category'] {
-  if (!(categories as readonly unknown[]).includes(value))
+export function category(
+  value: unknown,
+  allowed: readonly string[] = categories,
+): Doc['category'] {
+  if (
+    typeof value !== 'string' ||
+    !value.trim() ||
+    value.length > 80 ||
+    !allowed.includes(value)
+  )
     throw new Error('文档类型不受支持');
-  return value as Doc['category'];
+  return value;
 }
 export function makeDoc(
   title: string,
@@ -214,13 +222,20 @@ export function projectLink(s: unknown) {
 function safeMetadata(d: ProjectDisk, slug: string): ProjectDisk {
   if (d.id !== slug) throw new Error('项目目录和标识不一致');
   const docs = list(d.documents, 1000) as ProjectDisk['documents'];
+  const projectCategoryList = projectCategories({
+    categories: d.categories,
+    documents: docs.map((doc) => ({ ...doc, body: '', revision: '' })),
+  });
+  const allowedCategories = [
+    ...new Set(projectCategoryList.map((name) => str(name, 80).trim())),
+  ];
   sameSet(
     docs.map((p) => ident(p.id)),
     '文档',
   );
   for (const item of docs) {
     str(item.title, 240);
-    category(item.category);
+    category(item.category, allowedCategories);
     str(item.status, 80);
     str(item.priority, 50);
     if (item.source) {
@@ -252,6 +267,7 @@ function safeMetadata(d: ProjectDisk, slug: string): ProjectDisk {
   return {
     id: slug,
     name: str(d.name, 180),
+    categories: allowedCategories,
     description:
       typeof d.description === 'string' ? d.description.slice(0, 5000) : '',
     ...(d.repository ? { repository: repositoryLink(d.repository) } : {}),

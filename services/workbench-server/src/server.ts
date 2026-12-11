@@ -13,6 +13,7 @@ import {
   type Message,
   mirroredDocumentHeading,
   type Project,
+  projectCategories,
   type Workspace,
 } from '@pm-copilot/workbench-domain';
 import { type Browser, chromium } from 'playwright';
@@ -1045,6 +1046,42 @@ const server = createServer(async (req, res) => {
     const topic = parts[3],
       key = parts[4],
       action = parts[5];
+    if (parts.length === 4 && topic === 'categories') {
+      const b = await params(req);
+      if (method === 'PUT') {
+        await store.exclusive(() =>
+          exclusiveProject(projectId, async (p) => {
+            const names = projectCategories(p);
+            const from = category(b.from, names);
+            const to = str(b.to, 80).trim();
+            if (from === to) return;
+            if (names.includes(to)) reject(409, '已存在同名文档目录');
+            const categories = names.map((name) => (name === from ? to : name));
+            const documents = p.documents.map((doc) =>
+              doc.category === from
+                ? withBody({ ...doc, category: to }, doc.body)
+                : doc,
+            );
+            await store.save({ ...p, categories, documents });
+          }),
+        );
+        return send(res, workspace());
+      }
+      if (method === 'DELETE') {
+        await store.exclusive(() =>
+          exclusiveProject(projectId, async (p) => {
+            const names = projectCategories(p);
+            const name = category(b.name, names);
+            if (p.documents.some((doc) => doc.category === name))
+              reject(409, '目录下还有文档，请先移动或删除文档');
+            const categories = names.filter((item) => item !== name);
+            if (!categories.length) reject(400, '至少保留一个文档目录');
+            await store.save({ ...p, categories });
+          }),
+        );
+        return send(res, workspace());
+      }
+    }
     if (method === 'POST' && parts.length === 4 && topic === 'conversations') {
       const b = await params(req);
       await store.exclusive(async () => {
@@ -1192,7 +1229,7 @@ const server = createServer(async (req, res) => {
         requireWrite(p);
         const d = makeDoc(
           str(b.title, 180),
-          category(b.category),
+          category(b.category, projectCategories(p)),
           typeof b.body === 'string' ? b.body.slice(0, 300000) : '',
         );
         await store.save({ ...p, documents: [...p.documents, d] });
@@ -1228,7 +1265,9 @@ const server = createServer(async (req, res) => {
             : reject(400, '正文内容无效或过长');
         const title = b.title === undefined ? d.title : str(b.title, 180);
         const documentCategory =
-          b.category === undefined ? d.category : category(b.category);
+          b.category === undefined
+            ? d.category
+            : category(b.category, projectCategories(p));
         const bodyChanged = body !== d.body;
         const status = b.status === undefined ? d.status : str(b.status, 80);
         const priority =

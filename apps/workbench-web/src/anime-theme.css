@@ -755,10 +755,10 @@
 }
 
 .app--anime .composer:focus-within {
-  border-color: #ca8ca9;
+  border-color: var(--selected-border);
   box-shadow:
-    0 0 0 3px #dfb7c42b,
-    0 12px 32px #5230461a;
+    0 10px 28px #52304612,
+    inset 0 1px 0 #ffffff5c;
 }
 
 .app--anime .composer textarea {
@@ -777,8 +777,34 @@
   min-height: 30px;
 }
 
-.app--anime .model-label > .select-menu-trigger {
+.app--anime .composer .model-label > .select-menu-trigger {
+  min-height: 26px;
+  padding-inline: 8px 6px;
+  border-color: transparent;
   border-radius: 999px;
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+  font-weight: 500;
+}
+
+.app--anime
+  .composer
+  .model-label
+  > .select-menu-trigger:hover:where(:not(:disabled, [aria-expanded="true"])) {
+  color: var(--accent-strong);
+  border-color: transparent;
+  background: var(--selected);
+}
+
+.app--anime
+  .composer
+  .model-label
+  > .select-menu-trigger[aria-expanded="true"] {
+  color: var(--accent-strong);
+  border-color: transparent;
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
 }
 
 .app--anime .composer-toolbar .send-button {

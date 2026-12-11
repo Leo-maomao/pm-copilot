@@ -129,6 +129,15 @@
   height: var(--wb-action, 28px);
 }
 
+.side-category-item {
+  width: 100%;
+}
+
+.side-category-item > .tree-folder {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .file-folder:has(> .folder-content) {
   border-radius: var(--radius-sm);
 }

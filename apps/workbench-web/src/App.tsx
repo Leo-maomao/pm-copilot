@@ -4,6 +4,7 @@ import type {
   Project,
   Workspace,
 } from '@pm-copilot/workbench-domain';
+import { projectCategories } from '@pm-copilot/workbench-domain';
 import {
   AppWindow,
   Check,
@@ -405,6 +406,26 @@ export function App() {
     setNotice(`已移动到「${category}」`);
   }
 
+  async function renameCategory(from: string, to: string) {
+    if (!projectId) throw new Error('未找到项目');
+    await mutate(`${apiProject(projectId)}/categories`, { from, to }, 'PUT');
+    const folderVisibility = { ...view.folderVisibility };
+    const expanded = folderVisibility[from] ?? true;
+    delete folderVisibility[from];
+    folderVisibility[to] = expanded;
+    changeView({ folderVisibility });
+    setNotice(`目录已重命名为「${to}」`);
+  }
+
+  async function deleteCategory(name: string) {
+    if (!projectId) throw new Error('未找到项目');
+    await mutate(`${apiProject(projectId)}/categories`, { name }, 'DELETE');
+    const folderVisibility = { ...view.folderVisibility };
+    delete folderVisibility[name];
+    changeView({ folderVisibility });
+    setNotice(`已删除目录「${name}」`);
+  }
+
   async function capturePreview(snapshotPromise: Promise<PreviewSnapshot>) {
     if (!projectId || !doc) throw new Error('请先打开要插入配图的文档');
     const insertion = documentPane.current?.prepareImageInsertion();
@@ -656,9 +677,13 @@ export function App() {
     creatingDocument.current.add(targetId);
     projectSelection.current = targetId;
     try {
+      const availableCategories = projectCategories(project);
+      const category = availableCategories.includes('需求文档')
+        ? '需求文档'
+        : (availableCategories[0] ?? '需求文档');
       const next = await mutate(`${apiProject(targetId)}/documents`, {
         title: '未命名文档',
-        category: '需求文档',
+        category,
       });
       const created = next.projects
         .find((item) => item.id === targetId)
@@ -814,6 +839,8 @@ export function App() {
                 onDeleteDocument={confirmDocumentDeletion}
                 onRenameDocument={renameDocument}
                 onMoveDocument={moveDocument}
+                onRenameCategory={renameCategory}
+                onDeleteCategory={deleteCategory}
                 onConversation={(id) => {
                   changeView({ conversationId: id });
                   showPanel('document');

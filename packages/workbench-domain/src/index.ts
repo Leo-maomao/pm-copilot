@@ -7,7 +7,7 @@ export const categories = [
   '商业化方案',
   '业务规则与决策',
 ] as const;
-export type Category = (typeof categories)[number];
+export type Category = string;
 export interface Source {
   url: string;
   documentId?: string;
@@ -133,6 +133,7 @@ export interface Project {
   id: string;
   name: string;
   description: string;
+  categories?: string[];
   repository?: string;
   links?: string[];
   documents: Doc[];
@@ -140,6 +141,18 @@ export interface Project {
   prototype: Prototype;
   history: { id: string; at: string; label: string; prototype: Prototype }[];
   index?: { id: string; url: string };
+}
+
+export function projectCategories(project: {
+  categories?: string[] | undefined;
+  documents: ReadonlyArray<{ category: string }>;
+}): string[] {
+  return [
+    ...new Set([
+      ...(project.categories ?? categories),
+      ...project.documents.map((doc) => doc.category),
+    ]),
+  ];
 }
 export interface Workspace {
   projects: Project[];

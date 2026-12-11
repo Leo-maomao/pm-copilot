@@ -1,9 +1,9 @@
 import { Input } from '@pm-copilot/ui';
 import {
   type Conversation,
-  categories,
   type Doc,
   type Project,
+  projectCategories,
 } from '@pm-copilot/workbench-domain';
 import {
   ArrowUpRight,
@@ -45,6 +45,8 @@ interface SidebarProps {
   onDeleteDocument: (id: string) => void;
   onRenameDocument: (id: string, title: string) => Promise<void>;
   onMoveDocument: (id: string, category: Doc['category']) => Promise<void>;
+  onRenameCategory: (from: string, to: string) => Promise<void>;
+  onDeleteCategory: (name: string) => Promise<void>;
   onNewConversation: () => void;
   onDeleteConversation: (id: string) => void;
   onRenameConversation: (id: string, title: string) => Promise<void>;
@@ -89,6 +91,8 @@ export function Sidebar({
   onDeleteDocument,
   onRenameDocument,
   onMoveDocument,
+  onRenameCategory,
+  onDeleteCategory,
   onNewConversation,
   onDeleteConversation,
   onRenameConversation,
@@ -96,6 +100,10 @@ export function Sidebar({
 }: SidebarProps) {
   const [dropCategory, setDropCategory] = useState<string>();
   const [draggingDocumentId, setDraggingDocumentId] = useState<string>();
+  const [editingCategory, setEditingCategory] = useState<string>();
+  const [categoryName, setCategoryName] = useState('');
+  const [savingCategory, setSavingCategory] = useState(false);
+  const [categoryError, setCategoryError] = useState('');
   const shareUrl = projectShareUrl(project?.index?.url);
   const links = [
     ...new Set([
@@ -103,6 +111,37 @@ export function Sidebar({
       ...(project?.repository ? [project.repository] : []),
     ]),
   ];
+  const documentCategories = project ? projectCategories(project) : [];
+
+  function startCategoryEdit(name: string) {
+    setEditingCategory(name);
+    setCategoryName(name);
+    setCategoryError('');
+  }
+
+  function closeCategoryEdit() {
+    setEditingCategory(undefined);
+    setCategoryError('');
+  }
+
+  async function saveCategory() {
+    if (!editingCategory || savingCategory) return;
+    const next = categoryName.trim();
+    if (!next) {
+      setCategoryError('请输入目录名称');
+      return;
+    }
+    setSavingCategory(true);
+    setCategoryError('');
+    try {
+      await onRenameCategory(editingCategory, next);
+      closeCategoryEdit();
+    } catch (error) {
+      setCategoryError(showError(error));
+    } finally {
+      setSavingCategory(false);
+    }
+  }
 
   return (
     <aside className="sidebar" id="panel-files" aria-label="项目与资料">
@@ -152,7 +191,7 @@ export function Sidebar({
                 </IconButton>
               }
             >
-              {categories.map((category) => {
+              {documentCategories.map((category) => {
                 const docs = project.documents.filter(
                   (doc) => doc.category === category,
                 );
@@ -193,17 +232,82 @@ export function Sidebar({
                       );
                     }}
                   >
-                    <button
-                      className="tree-row tree-folder"
-                      type="button"
-                      aria-expanded={expanded}
-                      onClick={() => onFolder(category, !expanded)}
-                    >
-                      <Chevron size={13} aria-hidden="true" />
-                      <FolderIcon size={15} aria-hidden="true" />
-                      <span>{category}</span>
-                      <span className="folder-count">{docs.length}</span>
-                    </button>
+                    {editingCategory === category ? (
+                      <form
+                        className="side-chat-edit side-category-edit"
+                        autoComplete="off"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void saveCategory();
+                        }}
+                      >
+                        <Input
+                          aria-label="目录名称"
+                          autoFocus
+                          autoComplete="off"
+                          maxLength={80}
+                          value={categoryName}
+                          disabled={savingCategory}
+                          onChange={(event) =>
+                            setCategoryName(event.target.value)
+                          }
+                          onKeyDown={(event) => {
+                            if (event.key === 'Escape' && !savingCategory) {
+                              event.preventDefault();
+                              closeCategoryEdit();
+                            }
+                          }}
+                        />
+                        <div className="side-chat-edit-actions">
+                          <button type="submit" disabled={savingCategory}>
+                            保存
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingCategory}
+                            onClick={closeCategoryEdit}
+                          >
+                            取消
+                          </button>
+                        </div>
+                        {categoryError && (
+                          <p className="inline-error" role="alert">
+                            {categoryError}
+                          </p>
+                        )}
+                      </form>
+                    ) : (
+                      <div className="side-item side-category-item">
+                        <button
+                          className="tree-row tree-folder"
+                          type="button"
+                          aria-expanded={expanded}
+                          onClick={() => onFolder(category, !expanded)}
+                        >
+                          <Chevron size={13} aria-hidden="true" />
+                          <FolderIcon size={15} aria-hidden="true" />
+                          <span>{category}</span>
+                          <span className="folder-count">{docs.length}</span>
+                        </button>
+                        <div className="side-item-actions">
+                          <IconButton
+                            label={`重命名目录：${category}`}
+                            title="编辑"
+                            onClick={() => startCategoryEdit(category)}
+                          >
+                            <Pencil size={13} aria-hidden="true" />
+                          </IconButton>
+                          <DeleteAction
+                            label={`删除目录：${category}`}
+                            onClick={() => {
+                              void onDeleteCategory(category).catch((error) =>
+                                onError(showError(error)),
+                              );
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
                     {expanded && docs.length > 0 && (
                       <div className="folder-content">
                         {docs.map((doc) => {
