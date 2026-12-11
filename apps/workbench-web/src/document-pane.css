@@ -41,15 +41,15 @@
 }
 
 .table-size-grid button:hover {
-  background: var(--selected);
-  border-color: var(--selected-border);
-  box-shadow: inset 0 0 0 1px var(--selected-border);
+  background: #ffffffb0;
+  border-color: var(--accent-strong);
+  box-shadow: inset 0 0 0 1px var(--accent-strong);
 }
 
 .table-size-grid button.is-selected {
-  border-color: var(--selected-border);
-  background: var(--selected);
-  box-shadow: inset 0 0 0 1px var(--selected-border);
+  border-color: var(--accent-strong);
+  background: #ffffffb0;
+  box-shadow: inset 0 0 0 1px var(--accent-strong);
 }
 
 .table-size-grid button:focus-visible {

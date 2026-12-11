@@ -46,6 +46,15 @@
   height: var(--wb-action, 28px);
 }
 
+.app--anime
+  .doc-formatting
+  fieldset.table-size-anchor
+  > button.icon-button[aria-expanded="true"] {
+  color: var(--accent-strong);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
+}
+
 .doc-formatting .table-tools-label {
   margin-inline: 3px 5px;
   color: var(--muted);
