@@ -44,6 +44,8 @@ node packages/feishu-workbench/scripts/migrate-primary-fields.mjs --yes
 
 脚本按「临时字段存 uuid → 主字段改写为名称 → 删除旧名称字段 → 两列改名」的顺序执行，完成后主字段是「项目名称 / 版本说明」，uuid 落到「项目标识 / 版本标识」，插件读取路径不变。需要本机 `~/.config/pm-copilot/feishu-workbench.json` 里的有效 user token（或 `FEISHU_WORKBENCH_USER_TOKEN`）。
 
+当前工作区已经执行过迁移：项目表第一列是「项目名称」，原型版本表第一列是「版本说明」。`文档链接` 是文本字段、存完整 URL，不要把它改成纯文案；文档同步时若发现该值不是 http(s) 链接，会用文档 token 重新补回。
+
 外观可调的是飞书原生能力：主题（默认/云蓝/清新/柔光/未来/科技）、侧边或顶部导航、页面背景、组件背景与描边、卡片标题和字段显隐。应用模式不支持任意 CSS；需要自定义样式要改用飞书低代码平台（aPaaS）。
 
 ## 组成

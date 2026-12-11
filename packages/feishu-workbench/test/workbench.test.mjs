@@ -46,6 +46,10 @@ test('config round-trips and redacts the user token', async (t) => {
 test('bitable values normalize text and numbers', () => {
   assert.equal(bitableText([{ text: '云' }, { text: '栈' }]), '云栈');
   assert.equal(bitableText({ text: '项目' }), '项目');
+  assert.equal(
+    bitableText({ link: 'https://x/docx/1', text: '订单退款' }),
+    'https://x/docx/1',
+  );
   assert.equal(bitableNumber('12'), 12);
   assert.equal(bitableNumber('not-a-number'), 0);
 });

@@ -20,8 +20,9 @@ export function bitableText(value: unknown): string {
       .filter(Boolean)
       .join('');
   const record = object(value);
-  if (typeof record.text === 'string') return record.text;
+  // 超链接单元格返回 { link, text }，URL 优先，避免把展示文案当成链接
   if (typeof record.link === 'string') return record.link;
+  if (typeof record.text === 'string') return record.text;
   if (typeof record.name === 'string') return record.name;
   return '';
 }

@@ -382,10 +382,20 @@ export class FeishuWorkbench {
         input.edits,
       );
       const f = await this.fieldName('documents');
-      await this.db.update(this.tables.documents, binding.recordId, {
+      const patch: Record<string, unknown> = {
         [f('revision')]: String(view.revision),
         [f('lastSyncedAt')]: stamp(),
-      });
+      };
+      // 文档链接是文本字段，界面上可能被改成纯文案；同步时顺手补回真实 URL
+      if (!/^https?:\/\//.test(binding.url)) {
+        try {
+          const fixed = await documentUrl(this.client, binding.documentId);
+          if (/^https?:\/\//.test(fixed)) patch[f('url')] = fixed;
+        } catch {
+          // 补链接失败不影响正文写入
+        }
+      }
+      await this.db.update(this.tables.documents, binding.recordId, patch);
       await this.refreshChunks(binding.projectId, binding, view);
       await this.recordSync({
         projectId: binding.projectId,
