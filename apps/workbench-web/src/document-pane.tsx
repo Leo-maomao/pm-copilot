@@ -237,8 +237,10 @@ export function DocumentPane({
             <div className="doc-header-actions">
               <button
                 type="button"
-                className={`${feishuConnected ? 'primary-button' : 'secondary-button'} doc-publish-button`}
+                className={`${feishuConnected ? 'primary-button' : 'secondary-button glass-container'} doc-publish-button`}
+                data-saving={saving ? 'true' : 'false'}
                 aria-label={saving ? '保存中' : publicationLabel}
+                aria-busy={saving}
                 disabled={Boolean(operation || draft)}
                 onClick={onPublish}
               >
