@@ -123,30 +123,8 @@
 
 .doc-publish-icon,
 .doc-publish-label {
-  display: grid;
-}
-
-.doc-publish-icon > *,
-.doc-publish-label > * {
-  grid-area: 1 / 1;
-  transition:
-    opacity 180ms ease,
-    transform 180ms ease;
-}
-
-.doc-action-save {
-  opacity: 0;
-  transform: translateY(4px);
-}
-
-.doc-publish-button[data-saving="true"] .doc-action-save {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.doc-publish-button[data-saving="true"] .doc-action-publish {
-  opacity: 0;
-  transform: translateY(-4px);
+  display: inline-flex;
+  align-items: center;
 }
 
 .doc-retry-link {

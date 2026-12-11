@@ -238,21 +238,19 @@ export function DocumentPane({
               <button
                 type="button"
                 className={`${feishuConnected ? 'primary-button' : 'secondary-button'} doc-publish-button`}
-                data-saving={saving ? 'true' : 'false'}
                 aria-label={saving ? '保存中' : publicationLabel}
                 disabled={Boolean(operation || draft)}
                 onClick={onPublish}
               >
                 <span className="doc-publish-icon" aria-hidden="true">
-                  <Send size={13} className="doc-action-publish" />
-                  <LoaderCircle
-                    size={14}
-                    className="doc-action-save doc-save-spinner"
-                  />
+                  {saving ? (
+                    <LoaderCircle size={14} className="doc-save-spinner" />
+                  ) : (
+                    <Send size={13} />
+                  )}
                 </span>
                 <span className="doc-publish-label">
-                  <span className="doc-action-publish">{publicationLabel}</span>
-                  <span className="doc-action-save">保存中…</span>
+                  {saving ? '保存中…' : publicationLabel}
                 </span>
               </button>
             </div>
