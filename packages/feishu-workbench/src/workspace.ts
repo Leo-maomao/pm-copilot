@@ -44,7 +44,10 @@ const stamp = (date = new Date()) => {
 const id = () => randomUUID();
 
 /** 逻辑字段键 → 该数据表里实际使用的字段名（中文优先，兼容英文旧字段）。 */
-type FieldName = (key: string) => string;
+type FieldName = ((key: string) => string) & {
+  /** 字段类型，15 表示超链接字段 */
+  type: (key: string) => number;
+};
 
 function fields(record: FeishuRecord): Record<string, unknown> {
   return record.fields;
@@ -203,12 +206,20 @@ export class FeishuWorkbench {
       } catch {
         names = [];
       }
-      const available = new Set(names);
+      const types = new Map(
+        (await this.db.listFields(tableId)).map((item) => [item.name, item.type]),
+      );
+      const available = new Set(types.keys());
       const labels = fieldLabels[table];
-      return (key: string) => {
+      const resolve = ((key: string) => {
         const label = labels[key];
         return label && available.has(label) ? label : key;
+      }) as FieldName;
+      resolve.type = (key: string) => {
+        const label = labels[key];
+        return types.get(label ?? key) ?? 1;
       };
+      return resolve;
     })();
     this.fieldNames.set(table, resolving);
     return resolving;
@@ -347,7 +358,10 @@ export class FeishuWorkbench {
       [f('status')]: input.status?.trim() || '规划中',
       [f('shareStatus')]: '仅自己可见',
       [f('revision')]: String(view.revision),
-      [f('url')]: created.url,
+      [f('url')]:
+        f.type('url') === 15
+          ? { link: created.url, text: title }
+          : created.url,
       [f('lastSyncedAt')]: stamp(),
       [f('prototypeVersion')]: projectRecord.currentPrototypeVersion,
       [f('prototypeLinkBlockId')]: '',
@@ -390,7 +404,11 @@ export class FeishuWorkbench {
       if (!/^https?:\/\//.test(binding.url)) {
         try {
           const fixed = await documentUrl(this.client, binding.documentId);
-          if (/^https?:\/\//.test(fixed)) patch[f('url')] = fixed;
+          if (/^https?:\/\//.test(fixed))
+            patch[f('url')] =
+              f.type('url') === 15
+                ? { link: fixed, text: binding.title }
+                : fixed;
         } catch {
           // 补链接失败不影响正文写入
         }
@@ -510,7 +528,10 @@ export class FeishuWorkbench {
       [pf('projectId')]: projectRecord.projectId,
       [pf('label')]: input.label.trim() || '原型版本',
       [pf('fileToken')]: uploaded.token,
-      [pf('fileUrl')]: uploaded.url,
+      [pf('fileUrl')]:
+        pf.type('fileUrl') === 15
+          ? { link: uploaded.url, text: '打开原型' }
+          : uploaded.url,
       [pf('createdAt')]: stamp(new Date(createdAt)),
       [pf('basedOnVersionId')]: input.basedOnVersionId ?? '',
     });

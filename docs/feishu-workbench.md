@@ -46,6 +46,10 @@ node packages/feishu-workbench/scripts/migrate-primary-fields.mjs --yes
 
 当前工作区已经执行过迁移：项目表第一列是「项目名称」，原型版本表第一列是「版本说明」。
 
+`文档链接`、`文件链接` 是**超链接字段**，插件写入时按字段类型自动写 `{ link, text }`（文本字段仍写字符串），读取时优先取 `link`。不要在界面上把它们改成纯文案，否则链接会丢；同步时会按文档 token 自动补回。
+
+演示数据：`node packages/feishu-workbench/scripts/seed-demo.mjs` 会写入 3 个「演示 ·」项目（各 2 条需求 + 1 个原型），`--remove` 清理。删除只清多维表格记录，飞书文档和云盘文件保留。
+
 重新授权只要一条命令（会起本地回调服务、打印授权链接，收到 code 后自动换 token 并写回配置）：
 
 ```sh
