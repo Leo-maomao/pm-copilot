@@ -299,6 +299,12 @@
   box-shadow: inset 0 0 0 1px var(--selected-border);
 }
 
+/* Avoid painting a second hover surface inside the row container. */
+.app--anime .side-item > .tree-row:hover {
+  background: transparent;
+  box-shadow: none;
+}
+
 .app--anime .side-item {
   border-radius: 12px;
 }

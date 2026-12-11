@@ -98,6 +98,11 @@
   background: var(--hover);
 }
 
+/* The row container owns the hover surface; nested buttons stay transparent. */
+.side-item > .tree-row:hover {
+  background: transparent;
+}
+
 .side-item.is-active {
   background: var(--selected);
 }
