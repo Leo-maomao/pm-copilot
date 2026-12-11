@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   parseStamp,
   planDateField,
+  planDocumentBackfill,
+  projectNameMap,
   statusOptions,
 } from '../scripts/migrate-view-fields.mjs';
 
@@ -35,4 +37,24 @@ test('statusOptions 汇总去重后的状态值', () => {
     { fields: {} },
   ];
   assert.deepEqual(statusOptions(records), ['已上线', '规划中', '进行中'].sort());
+});
+
+test('projectNameMap 与 planDocumentBackfill 回填项目名称', () => {
+  const names = projectNameMap([
+    { fields: { 项目标识: 'p1', 项目名称: '云栈商城' } },
+    { fields: { 项目标识: 'p2', 项目名称: '演示 · 会员中心' } },
+    { fields: { 项目标识: '', 项目名称: '无编号项目' } },
+  ]);
+  assert.equal(names.size, 2);
+  const pending = planDocumentBackfill(
+    [
+      { record_id: 'r1', fields: { 所属项目: 'p1' } },
+      { record_id: 'r2', fields: { 所属项目: 'p2', 项目名称: '演示 · 会员中心' } },
+      { record_id: 'r3', fields: { 所属项目: 'missing' } },
+    ],
+    names,
+  );
+  assert.deepEqual(pending, [
+    { recordId: 'r1', projectId: 'p1', name: '云栈商城' },
+  ]);
 });

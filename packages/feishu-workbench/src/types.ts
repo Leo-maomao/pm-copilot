@@ -33,6 +33,7 @@ export const fieldLabels: Record<TableKey, Record<string, string>> = {
   documents: {
     documentId: '文档标识',
     projectId: '所属项目',
+    projectName: '项目名称',
     title: '标题',
     category: '分类',
     status: '状态',
@@ -95,6 +96,7 @@ export const documentFields = [
   'title',
   'documentId',
   'projectId',
+  'projectName',
   'category',
   'status',
   'shareStatus',

@@ -6,6 +6,7 @@
  * 这两类字段此前都是以文本写入的，所以这里做一次幂等升级：
  *   1. 原型版本表补「创建日期」（日期类型），并用「创建时间」文本回填；
  *   2. 项目表、需求表的「状态」由文本改成单选，选项取现有值。
+ *   3. 需求表补「项目名称」，按「所属项目」的 projectId 从项目表回填。
  *
  * 用法：
  *   node packages/feishu-workbench/scripts/migrate-view-fields.mjs --dry-run
@@ -23,6 +24,8 @@ const SOURCE_FIELD = '创建时间';
 const DATE_FORMATTER = 'yyyy/MM/dd HH:mm';
 const STATUS_TABLES = ['projects', 'documents'];
 const STATUS_FIELD = '状态';
+const DOC_PROJECT_FIELD = '所属项目';
+const DOC_PROJECT_NAME_FIELD = '项目名称';
 
 function configPath() {
   return (
@@ -73,6 +76,29 @@ export function planDateField(fields) {
       : { status: 'convert', field: existing };
   }
   return { status: 'create' };
+}
+
+/** 项目标识 → 项目名称，供需求表回填使用。 */
+export function projectNameMap(projects) {
+  const map = new Map();
+  for (const record of projects) {
+    const id = String(record.fields?.['项目标识'] ?? '').trim();
+    const name = String(record.fields?.['项目名称'] ?? '').trim();
+    if (id && name) map.set(id, name);
+  }
+  return map;
+}
+
+/** 需要回填「项目名称」的需求记录。 */
+export function planDocumentBackfill(documents, names) {
+  return documents.flatMap((record) => {
+    const projectId = String(record.fields?.[DOC_PROJECT_FIELD] ?? '').trim();
+    const name = names.get(projectId);
+    const current = String(record.fields?.[DOC_PROJECT_NAME_FIELD] ?? '').trim();
+    return name && current !== name
+      ? [{ recordId: record.record_id, projectId, name }]
+      : [];
+  });
 }
 
 async function main() {
@@ -209,6 +235,53 @@ async function main() {
       }),
     });
     results.push({ table: key, status: 'converted', options });
+  }
+
+  // 3. 需求表：补「项目名称」并按所属项目回填
+  const docTable = config.tables?.documents;
+  const projectTable = config.tables?.projects;
+  if (docTable && projectTable) {
+    const docFields = await listFields(docTable);
+    const hasName = docFields.some(
+      (field) => field.field_name === DOC_PROJECT_NAME_FIELD,
+    );
+    const projects = await listRecords(projectTable);
+    const names = projectNameMap(projects);
+    const documents = await listRecords(docTable);
+    const pending = planDocumentBackfill(documents, names);
+    if (dryRun) {
+      results.push({
+        table: 'documents',
+        plan: hasName ? 'backfill' : 'create+backfill',
+        records: documents.length,
+        updatable: pending.length,
+        sample: pending.slice(0, 3),
+      });
+    } else {
+      if (!hasName) {
+        await call(`${base(docTable)}/fields`, {
+          method: 'POST',
+          body: JSON.stringify({
+            field_name: DOC_PROJECT_NAME_FIELD,
+            type: 1,
+          }),
+        });
+      }
+      for (const item of pending) {
+        await call(`${base(docTable)}/records/${item.recordId}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            fields: { [DOC_PROJECT_NAME_FIELD]: item.name },
+          }),
+        });
+      }
+      results.push({
+        table: 'documents',
+        plan: hasName ? 'backfill' : 'create+backfill',
+        records: documents.length,
+        updated: pending.length,
+      });
+    }
   }
 
   console.log(JSON.stringify(results, null, 2));

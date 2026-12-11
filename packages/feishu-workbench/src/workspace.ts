@@ -47,6 +47,8 @@ const id = () => randomUUID();
 type FieldName = ((key: string) => string) & {
   /** 字段类型，15 表示超链接字段 */
   type: (key: string) => number;
+  /** 该字段是否已存在于数据表，用于新增字段的兼容写入 */
+  has: (key: string) => boolean;
 };
 
 function fields(record: FeishuRecord): Record<string, unknown> {
@@ -219,6 +221,10 @@ export class FeishuWorkbench {
         const label = labels[key];
         return types.get(label ?? key) ?? 1;
       };
+      resolve.has = (key: string) => {
+        const label = labels[key];
+        return available.has(label ?? key);
+      };
       return resolve;
     })();
     this.fieldNames.set(table, resolving);
@@ -353,6 +359,8 @@ export class FeishuWorkbench {
     const record = await this.db.create(this.tables.documents, {
       [f('documentId')]: created.documentId,
       [f('projectId')]: projectRecord.projectId,
+      // 项目名称是跨表展示用的冗余字段，老库还没加这个字段时跳过
+      ...(f.has('projectName') ? { [f('projectName')]: projectRecord.name } : {}),
       [f('title')]: title,
       [f('category')]: input.category?.trim() || '需求文档',
       [f('status')]: input.status?.trim() || '规划中',
