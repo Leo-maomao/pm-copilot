@@ -93,8 +93,6 @@
 .doc-breadcrumb-title {
   flex: 0 1 auto;
   color: var(--ink);
-  font-size: 12px;
-  font-weight: 650;
 }
 
 .doc-breadcrumb-empty {
