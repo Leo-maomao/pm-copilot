@@ -128,7 +128,7 @@ const tools = [
   {
     name: 'feishu_relayout_document',
     description:
-      '把一篇需求文档重排为每个小节「左图右文」的两栏排版。图片从本机 asset_root 下按 Markdown 相对路径读取。会清空正文后重建。',
+      '把一篇需求文档重排为每个小节「图文穿插」的单栏排版。图片从本机 asset_root 下按 Markdown 相对路径读取。会清空正文后重建。',
     inputSchema: {
       type: 'object',
       required: ['document_id', 'markdown', 'asset_root'],

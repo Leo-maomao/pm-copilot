@@ -16,7 +16,7 @@ test('heading normalization removes numbering', () => {
   assert.equal(normalizeHeading(' 2.1 异常恢复 '), '异常恢复');
 });
 
-test('sections split by H2 and dedupe identical H3 headings', () => {
+test('sections split by H2 and keep H3 headings', () => {
   const markdown = `---
 title: "示例"
 ---
@@ -39,12 +39,12 @@ title: "示例"
   assert.equal(intro, '');
   assert.equal(sections.length, 2);
   assert.equal(sections[0].heading, '账户范围');
-  assert.ok(!sections[0].body.includes('### 一、账户范围'));
+  assert.ok(sections[0].body.includes('### 一、账户范围'));
   assert.ok(sections[0].body.includes('### 二、补充'));
   assert.equal(sections[1].heading, '计费说明');
 });
 
-test('normalized markdown keeps images and removes duplicate heading only once', () => {
+test('normalized markdown keeps images and subsection headings', () => {
   const markdown = `## 账户范围
 
 ![图](assets/a.png)
@@ -54,7 +54,7 @@ test('normalized markdown keeps images and removes duplicate heading only once',
 `;
   const normalized = normalizeRequirementMarkdown(markdown);
   assert.ok(normalized.includes('![图](assets/a.png)'));
-  assert.equal(normalized.match(/账户范围/g)?.length, 1);
+  assert.equal(normalized.match(/账户范围/g)?.length, 2);
   assert.ok(normalized.includes('1. 规则'));
 });
 
@@ -66,9 +66,9 @@ test('image sources decode URL encoded paths', () => {
 });
 
 test('image sizes keep aspect ratio inside the column', () => {
-  assert.deepEqual(fitImageSize(1600, 900), { width: 520, height: 293 });
+  assert.deepEqual(fitImageSize(1600, 900), { width: 720, height: 405 });
   assert.deepEqual(fitImageSize(900, 1600), { width: 506, height: 900 });
-  assert.deepEqual(fitImageSize(0, 0), { width: 520, height: 900 });
+  assert.deepEqual(fitImageSize(0, 0), { width: 720, height: 900 });
 });
 
 test('summary takes the first non-heading sentence', () => {

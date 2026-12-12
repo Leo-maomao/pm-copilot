@@ -21,7 +21,7 @@ export {
 export {
   type BuiltLayout,
   type BuiltLayoutInserted,
-  buildTwoColumnDocument,
+  buildInterleavedDocument,
   collectImageSources,
   fitImageSize,
   type ImageDisplaySize,
@@ -29,7 +29,7 @@ export {
   normalizeHeading,
   normalizeRequirementMarkdown,
   type RequirementSection,
-  replaceDocumentWithTwoColumnLayout,
+  replaceDocumentWithInterleavedLayout,
   splitRequirementSections,
 } from './layout.js';
 export {

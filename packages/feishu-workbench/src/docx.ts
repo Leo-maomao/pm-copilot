@@ -111,19 +111,34 @@ export function documentView(remote: RemoteDocument): DocumentView {
   // 两栏排版里正文挂在 grid_column 下，H2 是它的兄弟节点而不是祖先；
   // 这里按文档顺序补出「当前 H2 小节」，让检索结果仍能带上下文。
   const sectionByBlock = new Map<string, string>();
-  const walkSections = (ids: string[], initial: string): string => {
-    let section = initial;
+  const walkSections = (
+    ids: string[],
+    initialH2: string,
+    initialH3: string,
+  ): { h2: string; h3: string } => {
+    let h2 = initialH2;
+    let h3 = initialH3;
     for (const blockId of ids) {
       const block = byId.get(blockId);
       if (!block) continue;
       const kind = blockKind(block);
-      if (kind.type === 'heading2') section = blockText(block).trim();
-      sectionByBlock.set(blockId, section);
-      section = walkSections(blockChildren(block), section);
+      if (kind.type === 'heading2') {
+        h2 = blockText(block).trim();
+        h3 = '';
+      } else if (kind.type === 'heading3') {
+        h3 = blockText(block).trim();
+      }
+      sectionByBlock.set(
+        blockId,
+        [h2, h3].filter(Boolean).join(' / '),
+      );
+      const next = walkSections(blockChildren(block), h2, h3);
+      h2 = next.h2;
+      h3 = next.h3;
     }
-    return section;
+    return { h2, h3 };
   };
-  walkSections(remote.topLevel, '');
+  walkSections(remote.topLevel, '', '');
   const blocks: DocumentBlockView[] = [];
   for (const [blockId, block] of byId) {
     const parentId = text(block.parent_id);
@@ -134,17 +149,18 @@ export function documentView(remote: RemoteDocument): DocumentView {
     const kind = blockKind(block);
     const basePath = headingPath(block, byId);
     const section = sectionByBlock.get(blockId) ?? '';
+    const headingPathValue =
+      section && (!basePath || section.endsWith(basePath))
+        ? section
+        : section
+          ? `${section} / ${basePath}`
+          : basePath;
     blocks.push({
       blockId,
       parentId,
       type: kind.type,
       text: blockText(block),
-      headingPath:
-        section && !basePath.startsWith(section)
-          ? basePath
-            ? `${section} / ${basePath}`
-            : section
-          : basePath,
+      headingPath: headingPathValue,
       children: blockChildren(block),
       indexInParent: siblings.indexOf(blockId),
     });

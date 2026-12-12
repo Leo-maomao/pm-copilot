@@ -56,6 +56,37 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
+function inlineText(value: unknown): string {
+  return array((value as Fields | undefined)?.elements)
+    .map((raw) => {
+      const element = raw as Fields;
+      const run = (element.text_run ?? {}) as Fields;
+      if (typeof run.content === 'string') return run.content;
+      const mention = (element.mention_doc ?? {}) as Fields;
+      if (typeof mention.title === 'string') return mention.title;
+      return '';
+    })
+    .join('');
+}
+
+function blockText(block: Fields): string {
+  for (const key of [
+    'heading1',
+    'heading2',
+    'heading3',
+    'heading4',
+    'heading5',
+    'heading6',
+    'text',
+    'ordered',
+    'bullet',
+    'quote',
+  ]) {
+    if (block[key]) return inlineText(block[key]);
+  }
+  return '';
+}
+
 /** 「一、账户范围」→「账户范围」；「1. 启动」→「启动」；去掉空白。 */
 export function normalizeHeading(value: string): string {
   return value
@@ -66,10 +97,7 @@ export function normalizeHeading(value: string): string {
     .trim();
 }
 
-/**
- * 按 H2 切分需求正文。返回的 intro 是第一个 H2 之前的内容。
- * 子标题如果与 H2 完全同名（常见于旧版导出），会被去掉，避免正文里重复一遍标题。
- */
+/** 按 H2 切分需求正文；H3 原样保留，由排版函数决定是否重复渲染。 */
 export function splitRequirementSections(markdown: string): {
   intro: string;
   sections: RequirementSection[];
@@ -88,21 +116,6 @@ export function splitRequirementSections(markdown: string): {
     }
     if (current) current.body += `${line}\n`;
     else intro.push(line);
-  }
-
-  const headingKey = new Map(
-    sections.map((section) => [section.heading, normalizeHeading(section.heading)]),
-  );
-  for (const section of sections) {
-    const key = headingKey.get(section.heading);
-    if (!key) continue;
-    section.body = section.body
-      .split('\n')
-      .filter((line) => {
-        const child = /^###\s+(.+?)\s*$/.exec(line);
-        return !(child?.[1] && normalizeHeading(child[1]) === key);
-      })
-      .join('\n');
   }
 
   return {
@@ -132,11 +145,11 @@ export function collectImageSources(
   return images;
 }
 
-/** 在左栏宽度内等比缩放，横图优先占满宽度，长截图优先限制高度。 */
+/** 在文档正文宽度内等比缩放，横图优先占满宽度，长截图优先限制高度。 */
 export function fitImageSize(
   width: number,
   height: number,
-  maxWidth = 520,
+  maxWidth = 720,
   maxHeight = 900,
 ): ImageDisplaySize {
   if (!width || !height) return { width: maxWidth, height: maxHeight };
@@ -163,11 +176,20 @@ function tempId(prefix: string): string {
   return `tmp-${prefix}-${randomUUID()}`;
 }
 
+type Subsection = {
+  headingRoot: string;
+  roots: string[];
+  images: string[];
+  assigned: string[];
+};
+
 /**
- * 把需求 Markdown 组装成「H2 标题 + 两栏网格」的飞书 block 树：
- * 左栏放本节图片，右栏放本节正文。无图或只有图时保持原来的单栏结构。
+ * 把需求 Markdown 组装成「H2 → 图文穿插」的飞书 block 树：
+ * - 每个 H3 子需求前放对应的截图，图后紧跟这一节的说明；
+ * - 图片多于子需求时，多余图片按顺序分到靠后的子需求；
+ * - 没有 H3 的小节，图片和正文段落交替出现，不把图集中堆在开头。
  */
-export async function buildTwoColumnDocument(
+export async function buildInterleavedDocument(
   client: Feishu,
   markdown: string,
   options: {
@@ -188,7 +210,11 @@ export async function buildTwoColumnDocument(
     ]),
   );
   const alts = collectImageSources(normalized);
-  let altIndex = 0;
+  const altByBlock = new Map<string, string>();
+  const originalImages = converted.roots.filter((id) => imageIds.has(id));
+  originalImages.forEach((id, index) => {
+    altByBlock.set(id, alts[index]?.alt || '需求截图');
+  });
   const sizes = new Map<string, ImageDisplaySize>();
   for (const src of sources.values()) {
     const size = options.imageSize?.(src);
@@ -198,40 +224,24 @@ export async function buildTwoColumnDocument(
   const roots: string[] = [];
   const descendants: Fields[] = [];
   const images: LayoutImage[] = [];
-  const seenImages = new Set<string>();
-  const sections: Array<{ heading: string; body: string[] }> = [];
-  let intro: string[] = [];
+  const pushed = new Set<string>();
 
-  for (const root of converted.roots) {
-    const block = byId.get(root);
-    if (block?.heading2) {
-      sections.push({ heading: root, body: [] });
-      continue;
-    }
-    if (sections.length) sections.at(-1)?.body.push(root);
-    else intro.push(root);
-  }
-
-  const pushSubtree = (
-    rootId: string,
-    parentId: string,
-    overrides = new Map<string, string>(),
-  ) => {
+  const pushSubtree = (rootId: string, parentId: string): void => {
+    if (pushed.has(rootId)) return;
     const block = byId.get(rootId);
     if (!block) return;
+    pushed.add(rootId);
     const blockId = text(block.block_id);
     const src = sources.get(blockId) ?? '';
     const size = src ? sizes.get(src) : undefined;
-    if (block.image && !seenImages.has(blockId)) {
-      seenImages.add(blockId);
+    if (block.image) {
       images.push({
         tempId: blockId,
         src,
-        alt: alts[altIndex]?.alt || '需求截图',
-        width: size?.width ?? 520,
-        height: size?.height ?? 390,
+        alt: altByBlock.get(blockId) || '需求截图',
+        width: size?.width ?? 720,
+        height: size?.height ?? 480,
       });
-      altIndex++;
     }
     descendants.push({
       ...block,
@@ -245,64 +255,109 @@ export async function buildTwoColumnDocument(
             },
           }
         : {}),
-      parent_id: overrides.get(blockId) ?? parents.get(blockId) ?? parentId,
+      parent_id: parents.get(blockId) ?? parentId,
     });
     for (const child of array(block.children))
-      pushSubtree(text(child), blockId, overrides);
+      pushSubtree(text(child), blockId);
   };
 
-  for (const root of intro) {
-    roots.push(root);
-    pushSubtree(root, '');
-  }
+  const pushRoot = (rootId: string): void => {
+    roots.push(rootId);
+    pushSubtree(rootId, '');
+  };
 
-  for (const section of sections) {
-    roots.push(section.heading);
-    pushSubtree(section.heading, '');
-    const imageRoots = section.body.filter((id) => imageIds.has(id));
-    const textRoots = section.body.filter((id) => !imageIds.has(id));
+  const interleave = (imageRoots: string[], textRoots: string[]): void => {
+    const length = Math.max(imageRoots.length, textRoots.length);
+    for (let index = 0; index < length; index++) {
+      const image = imageRoots[index];
+      const body = textRoots[index];
+      if (image) pushRoot(image);
+      if (body) pushRoot(body);
+    }
+  };
 
-    if (imageRoots.length && textRoots.length) {
-      const gridId = tempId('grid');
-      const leftId = tempId('left');
-      const rightId = tempId('right');
-      descendants.push(
-        {
-          block_id: gridId,
-          block_type: 24,
-          grid: { column_size: 2 },
-          children: [leftId, rightId],
-        },
-        {
-          block_id: leftId,
-          block_type: 25,
-          grid_column: { width_ratio: 50 },
-          children: imageRoots,
-          parent_id: gridId,
-        },
-        {
-          block_id: rightId,
-          block_type: 25,
-          grid_column: { width_ratio: 50 },
-          children: textRoots,
-          parent_id: gridId,
-        },
+  const pushSection = (
+    headingRoot: string,
+    bodyRoots: string[],
+  ): void => {
+    const headingText = blockText(byId.get(headingRoot) ?? {}).trim();
+    pushRoot(headingRoot);
+
+    const leadingImages: string[] = [];
+    const leadingText: string[] = [];
+    const subsections: Subsection[] = [];
+    let current: Subsection | undefined;
+
+    for (const rootId of bodyRoots) {
+      const block = byId.get(rootId);
+      if (!block) continue;
+      if (block.heading3) {
+        current = {
+          headingRoot: rootId,
+          roots: [],
+          images: [],
+          assigned: [],
+        };
+        subsections.push(current);
+        continue;
+      }
+      if (block.image) {
+        if (current) current.images.push(rootId);
+        else leadingImages.push(rootId);
+        continue;
+      }
+      if (current) current.roots.push(rootId);
+      else leadingText.push(rootId);
+    }
+
+    if (!subsections.length) {
+      interleave(leadingImages, leadingText);
+      return;
+    }
+
+    leadingImages.forEach((imageId, index) => {
+      const target =
+        leadingImages.length <= subsections.length
+          ? index
+          : Math.floor((index * subsections.length) / leadingImages.length);
+      subsections[Math.min(target, subsections.length - 1)]?.assigned.push(
+        imageId,
       );
-      const overrides = new Map<string, string>([
-        ...imageRoots.map((blockId) => [blockId, leftId] as const),
-        ...textRoots.map((blockId) => [blockId, rightId] as const),
-      ]);
-      for (const blockId of section.body)
-        pushSubtree(blockId, '', overrides);
-      roots.push(gridId);
+    });
+
+    for (const rootId of leadingText) pushRoot(rootId);
+    for (const subsection of subsections) {
+      for (const imageId of [...subsection.assigned, ...subsection.images])
+        pushRoot(imageId);
+      const childHeading = blockText(byId.get(subsection.headingRoot) ?? {});
+      if (
+        !childHeading.trim() ||
+        normalizeHeading(childHeading) !== normalizeHeading(headingText)
+      ) {
+        pushRoot(subsection.headingRoot);
+      } else {
+        for (const child of array(byId.get(subsection.headingRoot)?.children))
+          pushRoot(text(child));
+      }
+      for (const rootId of subsection.roots) pushRoot(rootId);
+    }
+  };
+
+  let intro: string[] = [];
+  const sections: Array<{ headingRoot: string; body: string[] }> = [];
+  for (const rootId of converted.roots) {
+    const block = byId.get(rootId);
+    if (block?.heading2) {
+      sections.push({ headingRoot: rootId, body: [] });
       continue;
     }
-
-    for (const blockId of section.body) {
-      roots.push(blockId);
-      pushSubtree(blockId, '');
-    }
+    if (sections.length) sections.at(-1)?.body.push(rootId);
+    else intro.push(rootId);
   }
+
+  for (const rootId of intro) pushRoot(rootId);
+  for (const section of sections)
+    pushSection(section.headingRoot, section.body);
 
   if (!roots.length) throw new Error('文档没有可写入的内容');
   if (descendants.length > 3000)
@@ -311,9 +366,9 @@ export async function buildTwoColumnDocument(
 }
 
 /**
- * 清空文档正文并写入新的两栏排版。返回的图片 block 还需要调用方上传图片内容。
+ * 清空文档正文并写入新的图文穿插排版。返回的图片 block 还需要调用方上传图片内容。
  */
-export async function replaceDocumentWithTwoColumnLayout(
+export async function replaceDocumentWithInterleavedLayout(
   client: Feishu,
   documentId: string,
   markdown: string,
@@ -334,14 +389,11 @@ export async function replaceDocumentWithTwoColumnLayout(
         end,
         current.revision,
       ),
+      topLevel: current.topLevel.slice(end),
     };
-    const next = await loadDocumentView(client, documentId);
-    if (next.topLevel.length >= current.topLevel.length)
-      throw new Error('飞书正文删除未生效，已停止重排');
-    current = next;
   }
 
-  const built = await buildTwoColumnDocument(client, markdown, options);
+  const built = await buildInterleavedDocument(client, markdown, options);
   const inserted = await insertConverted(
     client,
     documentId,

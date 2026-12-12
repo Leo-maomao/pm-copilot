@@ -24,7 +24,7 @@ import {
   collectImageSources,
   fitImageSize,
   normalizeRequirementMarkdown,
-  replaceDocumentWithTwoColumnLayout,
+  replaceDocumentWithInterleavedLayout,
 } from './layout.js';
 import { Feishu } from './legacy/feishu.js';
 import type {
@@ -531,7 +531,7 @@ export class FeishuWorkbench {
   }
 
   /**
-   * 把一篇需求文档重排为「每个 H2 小节：左图右文」。
+   * 把一篇需求文档重排为「每个 H2 小节：图文穿插」。
    * 会清空正文后重建，图片从本机 assetRoot 下按 Markdown 里的相对路径读取。
    */
   async relayoutDocument(input: {
@@ -563,7 +563,7 @@ export class FeishuWorkbench {
         });
       }
 
-      const built = await replaceDocumentWithTwoColumnLayout(
+      const built = await replaceDocumentWithInterleavedLayout(
         this.client,
         binding.documentId,
         markdown,
