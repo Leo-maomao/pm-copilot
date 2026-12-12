@@ -947,6 +947,13 @@ export class FeishuWorkbench {
     const summary = latest ? `${latest.title} · ${latest.status}` : '';
     const f = await this.fieldName('projects');
     const patch: Record<string, unknown> = {};
+    // 项目卡片的「最近同步」要跟着文档/原型变化走，否则永远停在建项目那一刻
+    const latestSync =
+      latest && latest.lastSyncedAt > projectRecord.lastSyncedAt
+        ? latest.lastSyncedAt
+        : stamp();
+    if (latestSync !== projectRecord.lastSyncedAt)
+      patch[f('lastSyncedAt')] = latestSync;
     if (summary !== projectRecord.recentRequirement)
       patch[f('recentRequirement')] = summary;
     if (!projectRecord.ownerName) {
