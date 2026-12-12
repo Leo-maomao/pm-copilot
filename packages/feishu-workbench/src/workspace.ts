@@ -456,6 +456,14 @@ export class FeishuWorkbench {
     return loadDocumentView(this.client, documentId);
   }
 
+  /** 只重建某一篇文档的段落索引，不改正文。 */
+  async refreshDocumentIndex(documentId: string): Promise<DocumentRecord> {
+    const binding = await this.getDocument(documentId);
+    const view = await this.readDocument(binding.documentId);
+    await this.refreshChunks(binding.projectId, binding, view);
+    return binding;
+  }
+
   async updateDocument(input: {
     documentId: string;
     expectedRevision: number;

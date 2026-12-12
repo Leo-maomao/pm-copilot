@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   collectImageSources,
+  documentView,
   fitImageSize,
   normalizeHeading,
   normalizeRequirementMarkdown,
@@ -80,4 +81,69 @@ test('summary takes the first non-heading sentence', () => {
 2. 第二条。
 `;
   assert.equal(summarizeMarkdown(markdown), '“账户中心”为侧栏主标题。');
+});
+
+test('blocks inside a grid keep the section heading path', () => {
+  const blocks = [
+    {
+      block_id: 'root',
+      block_type: 1,
+      children: ['h2', 'grid'],
+      parent_id: '',
+    },
+    {
+      block_id: 'h2',
+      block_type: 4,
+      heading2: { elements: [{ text_run: { content: '账户范围' } }] },
+      children: [],
+      parent_id: 'root',
+    },
+    {
+      block_id: 'grid',
+      block_type: 24,
+      grid: { column_size: 2 },
+      children: ['left', 'right'],
+      parent_id: 'root',
+    },
+    {
+      block_id: 'left',
+      block_type: 25,
+      grid_column: { width_ratio: 50 },
+      children: ['img'],
+      parent_id: 'grid',
+    },
+    {
+      block_id: 'right',
+      block_type: 25,
+      grid_column: { width_ratio: 50 },
+      children: ['text'],
+      parent_id: 'grid',
+    },
+    {
+      block_id: 'img',
+      block_type: 27,
+      image: { token: '' },
+      children: [],
+      parent_id: 'left',
+    },
+    {
+      block_id: 'text',
+      block_type: 2,
+      text: { elements: [{ text_run: { content: '正文' } }] },
+      children: [],
+      parent_id: 'right',
+    },
+  ];
+  const view = documentView({
+    title: '示例',
+    revision: 2,
+    blocks,
+    rootId: 'root',
+    topLevel: ['h2', 'grid'],
+    hash: '',
+  });
+  assert.equal(
+    view.blocks.find((block) => block.blockId === 'text')?.headingPath,
+    '账户范围',
+  );
 });
