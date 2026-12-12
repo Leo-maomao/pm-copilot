@@ -267,21 +267,26 @@ export async function buildInterleavedDocument(
   };
 
   const interleave = (imageRoots: string[], textRoots: string[]): void => {
-    const length = Math.max(imageRoots.length, textRoots.length);
-    for (let index = 0; index < length; index++) {
-      const image = imageRoots[index];
-      const body = textRoots[index];
-      if (image) pushRoot(image);
-      if (body) pushRoot(body);
+    if (!imageRoots.length) {
+      for (const rootId of textRoots) pushRoot(rootId);
+      return;
+    }
+    const perImage = Math.max(1, Math.ceil(textRoots.length / imageRoots.length));
+    for (const [index, imageId] of imageRoots.entries()) {
+      pushRoot(imageId);
+      const slice = textRoots.slice(index * perImage, (index + 1) * perImage);
+      for (const rootId of slice) pushRoot(rootId);
     }
   };
 
   const pushSection = (
-    headingRoot: string,
+    headingRoot: string | undefined,
     bodyRoots: string[],
   ): void => {
-    const headingText = blockText(byId.get(headingRoot) ?? {}).trim();
-    pushRoot(headingRoot);
+    const headingText = headingRoot
+      ? blockText(byId.get(headingRoot) ?? {}).trim()
+      : '';
+    if (headingRoot) pushRoot(headingRoot);
 
     const leadingImages: string[] = [];
     const leadingText: string[] = [];
@@ -327,8 +332,6 @@ export async function buildInterleavedDocument(
 
     for (const rootId of leadingText) pushRoot(rootId);
     for (const subsection of subsections) {
-      for (const imageId of [...subsection.assigned, ...subsection.images])
-        pushRoot(imageId);
       const childHeading = blockText(byId.get(subsection.headingRoot) ?? {});
       if (
         !childHeading.trim() ||
@@ -339,7 +342,10 @@ export async function buildInterleavedDocument(
         for (const child of array(byId.get(subsection.headingRoot)?.children))
           pushRoot(text(child));
       }
-      for (const rootId of subsection.roots) pushRoot(rootId);
+      interleave(
+        [...subsection.assigned, ...subsection.images],
+        subsection.roots,
+      );
     }
   };
 
@@ -355,7 +361,14 @@ export async function buildInterleavedDocument(
     else intro.push(rootId);
   }
 
-  for (const rootId of intro) pushRoot(rootId);
+  const introHasH3 = intro.some((rootId) => byId.get(rootId)?.heading3);
+  if (introHasH3) {
+    pushSection(undefined, intro);
+  } else {
+    const introImages = intro.filter((id) => imageIds.has(id));
+    const introText = intro.filter((id) => !imageIds.has(id));
+    interleave(introImages, introText);
+  }
   for (const section of sections)
     pushSection(section.headingRoot, section.body);
 
