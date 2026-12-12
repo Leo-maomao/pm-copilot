@@ -469,13 +469,15 @@ export class FeishuWorkbench {
     const existing = (await this.records(this.tables.docChunks)).map((item) =>
       chunk(item, f),
     );
-    for (const item of existing)
-      if (item.documentId === binding.documentId)
-        await this.db.remove(this.tables.docChunks, item.recordId);
+    const stale = existing
+      .filter((item) => item.documentId === binding.documentId)
+      .map((item) => item.recordId);
+    if (stale.length) await this.db.batchDelete(this.tables.docChunks, stale);
     let ordinal = 0;
+    const rows: Record<string, unknown>[] = [];
     for (const block of view.blocks) {
       if (!block.text.trim()) continue;
-      await this.db.create(this.tables.docChunks, {
+      rows.push({
         [f('documentId')]: binding.documentId,
         [f('projectId')]: projectId,
         [f('blockId')]: block.blockId,
@@ -484,6 +486,7 @@ export class FeishuWorkbench {
         [f('ordinal')]: String(ordinal++),
       });
     }
+    if (rows.length) await this.db.batchCreate(this.tables.docChunks, rows);
   }
 
   async projectContext(input: {

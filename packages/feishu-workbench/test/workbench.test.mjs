@@ -325,6 +325,30 @@ test('bitable creates, lists, updates and deletes records', async () => {
   assert.equal((await table.list('tbl-demo')).length, 0);
 });
 
+test('bitable batch writes split at 500 records per call', async () => {
+  const calls = [];
+  const client = {
+    async json(resource, _query, method = 'GET', body) {
+      calls.push({ resource, method, body });
+      return {};
+    },
+  };
+  const table = new Bitable(client, 'bascn-demo');
+  const rows = Array.from({ length: 1200 }, (_, index) => ({ 序号: String(index) }));
+  await table.batchCreate('tbl-demo', rows);
+  await table.batchDelete('tbl-demo', rows.map((_, index) => `rec-${index}`));
+  const creates = calls.filter((call) => call.resource.endsWith('/batch_create'));
+  const deletes = calls.filter((call) => call.resource.endsWith('/batch_delete'));
+  assert.deepEqual(
+    creates.map((call) => call.body.records.length),
+    [500, 500, 200],
+  );
+  assert.deepEqual(
+    deletes.map((call) => call.body.records.length),
+    [500, 500, 200],
+  );
+});
+
 test('document sharing verifies tenant read-only permission', async () => {
   const calls = [];
   const client = {

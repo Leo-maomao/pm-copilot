@@ -98,6 +98,28 @@ export class Bitable {
     await this.client.json(`${this.path(tableId)}/${recordId}`, {}, 'DELETE');
   }
 
+  /** 批量创建记录（飞书单次上限 500 条），用于段落索引这类成百上千条的写入。 */
+  async batchCreate(
+    tableId: string,
+    rows: Record<string, unknown>[],
+  ): Promise<void> {
+    for (let index = 0; index < rows.length; index += 500) {
+      const batch = rows.slice(index, index + 500);
+      await this.client.json(`${this.path(tableId)}/batch_create`, {}, 'POST', {
+        records: batch.map((fields) => ({ fields })),
+      });
+    }
+  }
+
+  /** 批量删除记录（飞书单次上限 500 条）。 */
+  async batchDelete(tableId: string, recordIds: string[]): Promise<void> {
+    for (let index = 0; index < recordIds.length; index += 500) {
+      await this.client.json(`${this.path(tableId)}/batch_delete`, {}, 'POST', {
+        records: recordIds.slice(index, index + 500),
+      });
+    }
+  }
+
   async createTable(name: string, fields: string[]): Promise<string> {
     const data = await this.client.json(
       `bitable/v1/apps/${this.appToken}/tables`,
