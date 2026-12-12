@@ -707,6 +707,8 @@ export class FeishuWorkbench {
         documentId: binding.documentId,
         prototypeVersion: binding.prototypeVersion,
       });
+      // 插图也会刷新文档时间，项目卡片的「最近同步」要跟着走
+      await this.refreshProjectSummary(binding.projectId);
       return {
         view: result.view,
         illustration: illustration(record, ifld),
