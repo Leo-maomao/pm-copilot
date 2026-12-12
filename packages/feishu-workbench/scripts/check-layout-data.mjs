@@ -30,6 +30,18 @@ function configPath() {
   );
 }
 
+/** 把「2026-12-12 09:43」或 ISO 串转成可比较的毫秒值，无法解析按 0 处理。 */
+export function timeValue(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return 0;
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text)) {
+    const iso = Date.parse(text);
+    return Number.isFinite(iso) ? iso : 0;
+  }
+  const local = Date.parse(`${text.replace(' ', 'T')}:00+08:00`);
+  return Number.isFinite(local) ? local : 0;
+}
+
 /**
  * 纯函数：输入三张表的字段对象，输出统计与问题清单。
  * `fieldTypes` 可选，形如 `{ documents: { 状态: 3, 项目名称: 1 }, prototypes: { 创建日期: 5 } }`，
@@ -66,6 +78,25 @@ export function auditLayout({ projects, documents, prototypes, fieldTypes }) {
   }
 
   const prototypesByProject = new Map();
+  const latestDocSync = new Map();
+  for (const record of documents) {
+    const projectId = String(record.fields?.['所属项目'] ?? '').trim();
+    const at = timeValue(record.fields?.['最近同步']);
+    if (projectId && at > (latestDocSync.get(projectId) ?? 0))
+      latestDocSync.set(projectId, at);
+  }
+  for (const record of projects) {
+    const id = String(record.fields?.['项目标识'] ?? '').trim();
+    if (!id) continue;
+    const projectAt = timeValue(record.fields?.['最近同步']);
+    const docAt = latestDocSync.get(id) ?? 0;
+    if (projectAt && docAt > projectAt)
+      issues.push({
+        kind: 'project-sync-stale',
+        detail: `${String(record.fields?.['项目名称'] ?? id)}：需求已更新但项目同步时间没跟上`,
+      });
+  }
+
   for (const record of prototypes) {
     const projectId = String(record.fields?.['所属项目'] ?? '').trim();
     if (!projectId) {

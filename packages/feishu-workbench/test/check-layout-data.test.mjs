@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { auditLayout } from '../scripts/check-layout-data.mjs';
+import { auditLayout, timeValue } from '../scripts/check-layout-data.mjs';
 
 const project = (id, name = `项目-${id}`) => ({
   record_id: `rec-${id}`,
@@ -69,4 +69,32 @@ test('auditLayout 校验字段类型：状态必须单选、创建日期必须�
     'project-name-field-missing',
     'status-not-single-select',
   ]);
+});
+
+test('timeValue 兼容本地时间与 ISO 串', () => {
+  assert.equal(timeValue('2026-12-12 09:43'), Date.UTC(2026, 11, 12, 1, 43));
+  assert.equal(timeValue('2026-12-12T01:43:00.000Z'), Date.UTC(2026, 11, 12, 1, 43));
+  assert.equal(timeValue(''), 0);
+  assert.equal(timeValue('nope'), 0);
+});
+
+test('auditLayout 能发现项目同步时间落后于需求', () => {
+  const result = auditLayout({
+    projects: [
+      { record_id: 'p1', fields: { 项目标识: 'p1', 项目名称: '甲', 最近同步: '2026-12-10 10:00' } },
+      { record_id: 'p2', fields: { 项目标识: 'p2', 项目名称: '乙', 最近同步: '2026-12-12 10:00' } },
+    ],
+    documents: [
+      { record_id: 'd1', fields: { 标题: '需求一', 所属项目: 'p1', 项目名称: '甲', 状态: '进行中', 最近同步: '2026-12-12 09:00' } },
+      { record_id: 'd2', fields: { 标题: '需求二', 所属项目: 'p2', 项目名称: '乙', 状态: '进行中', 最近同步: '2026-12-12 09:30' } },
+    ],
+    prototypes: [proto('p1'), proto('p2')],
+  });
+  assert.equal(result.ok, false);
+  assert.deepEqual(
+    result.issues
+      .filter((issue) => issue.kind === 'project-sync-stale')
+      .map((issue) => issue.detail),
+    ['甲：需求已更新但项目同步时间没跟上'],
+  );
 });
