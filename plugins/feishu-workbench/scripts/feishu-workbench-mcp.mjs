@@ -126,6 +126,21 @@ const tools = [
     },
   },
   {
+    name: 'feishu_relayout_document',
+    description:
+      '把一篇需求文档重排为每个小节「左图右文」的两栏排版。图片从本机 asset_root 下按 Markdown 相对路径读取。会清空正文后重建。',
+    inputSchema: {
+      type: 'object',
+      required: ['document_id', 'markdown', 'asset_root'],
+      additionalProperties: false,
+      properties: {
+        document_id: { type: 'string' },
+        markdown: { type: 'string' },
+        asset_root: { type: 'string' },
+      },
+    },
+  },
+  {
     name: 'feishu_sync_prototype',
     description:
       '上传单文件 HTML 原型到项目云盘，登记版本；传入 document_id 时在飞书文档中创建或替换可交互 HTML 小组件块。',
@@ -337,6 +352,12 @@ async function callTool(name, args) {
       documentId: string(args.document_id, 'document_id'),
       expectedRevision: revision(args.expected_revision),
       edits: edits(args.edits),
+    });
+  if (name === 'feishu_relayout_document')
+    return instance.relayoutDocument({
+      documentId: string(args.document_id, 'document_id'),
+      markdown: string(args.markdown, 'markdown'),
+      assetRoot: string(args.asset_root, 'asset_root'),
     });
   if (name === 'feishu_sync_prototype')
     return instance.syncPrototype({

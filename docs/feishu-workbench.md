@@ -189,6 +189,7 @@ pnpm build:workbench
 | `feishu_create_requirement` | 创建飞书原生需求文档并登记 |
 | `feishu_read_document` | 读取文档修订和 block 树 |
 | `feishu_update_document` | 按 block 修改正文 |
+| `feishu_relayout_document` | 把一篇需求文档重排为每个小节「左图右文」 |
 | `feishu_sync_prototype` | 上传单文件 HTML 原型并维护文档内 HTML 小组件块 |
 | `feishu_insert_capture` | 上传截图并插入指定 block 后 |
 | `feishu_share_document` | 设置组织内获得链接只读 |
@@ -196,6 +197,33 @@ pnpm build:workbench
 | `feishu_bootstrap_workspace` | 首次创建多维表格和云盘目录 |
 
 `feishu_sync_workbench` 仍会在根目录维护《PM Copilot 工作台》文档，把总览生成为 HTML 小组件块，作为分享给外部的只读快照。日常使用请打开多维表格应用（侧边导航里的 `总览` 和项目页），那里是原生组件，不需要复制链接。
+
+### 需求文档排版
+
+真实需求文档统一采用「H2 小节 + 左图右文」：左栏放本节截图，右栏放这一节的 H3、列表和说明；没有图或没有正文的小节保持单栏。图片按原始比例缩放，横图最大 520px 宽，长截图最大 900px 高。重排会用原生 `grid` / `grid_column` block，不嵌入 HTML。
+
+批量重排：
+
+```sh
+# 先看计划
+node packages/feishu-workbench/scripts/relayout-requirements.mjs --dry-run
+# 全部重排
+node packages/feishu-workbench/scripts/relayout-requirements.mjs --yes
+# 只重排一个项目，或只跑前 N 篇
+node packages/feishu-workbench/scripts/relayout-requirements.mjs --yes --project SeaCraft
+node packages/feishu-workbench/scripts/relayout-requirements.mjs --yes --limit 5
+# 多进程分片（每个进程处理 1/4）
+node packages/feishu-workbench/scripts/relayout-requirements.mjs --yes --project "SeaArt 视频编辑器" --shard 0/4
+```
+
+重排会清空并重建正文，文档 ID、URL、分享权限不变；完成后自动刷新修订号、摘要、段落索引和项目最近同步。
+
+需求表的「摘要」字段由正文第一句生成，项目页卡片直接展示。新增或修改需求时插件会自动维护；老库可跑一次幂等回填：
+
+```sh
+node packages/feishu-workbench/scripts/ensure-summary-field.mjs --dry-run
+node packages/feishu-workbench/scripts/ensure-summary-field.mjs --yes
+```
 
 ## 边界
 

@@ -8,7 +8,7 @@ const project = (id, name = `项目-${id}`) => ({
 });
 const doc = (title, projectId, extra = {}) => ({
   record_id: `rec-${title}`,
-  fields: { 标题: title, 所属项目: projectId, 项目名称: `项目-${projectId}`, 状态: '进行中', ...extra },
+  fields: { 标题: title, 所属项目: projectId, 项目名称: `项目-${projectId}`, 状态: '进行中', 摘要: `${title}摘要`, ...extra },
 });
 const proto = (projectId, date = 1796898420000) => ({
   record_id: `proto-${projectId}-${date}`,
@@ -24,6 +24,7 @@ test('auditLayout 在数据齐顿时通过', () => {
   assert.equal(result.ok, true);
   assert.deepEqual(result.issues, []);
   assert.equal(result.stats.documentsWithProjectName, 1);
+  assert.equal(result.stats.documentsWithSummary, 1);
 });
 
 test('auditLayout 报告缺原型、缺项目名、未知状态与无日期', () => {
@@ -55,7 +56,7 @@ test('auditLayout 校验字段类型：状态必须单选、创建日期必须�
   };
   const ok = auditLayout({
     ...base,
-    fieldTypes: { documents: { 状态: 3, 项目名称: 1 }, prototypes: { 创建日期: 5 } },
+    fieldTypes: { documents: { 状态: 3, 项目名称: 1, 摘要: 1 }, prototypes: { 创建日期: 5 } },
   });
   assert.equal(ok.ok, true);
 
@@ -68,6 +69,7 @@ test('auditLayout 校验字段类型：状态必须单选、创建日期必须�
     'created-date-not-date',
     'project-name-field-missing',
     'status-not-single-select',
+    'summary-field-missing',
   ]);
 });
 

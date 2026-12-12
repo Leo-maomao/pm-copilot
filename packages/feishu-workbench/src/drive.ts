@@ -85,6 +85,83 @@ export async function fileUrl(client: Feishu, token: string): Promise<string> {
   return url;
 }
 
+function pngSize(bytes: Buffer): { width: number; height: number } | undefined {
+  if (bytes.length < 24) return undefined;
+  if (bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a')
+    return undefined;
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  return width && height ? { width, height } : undefined;
+}
+
+function gifSize(bytes: Buffer): { width: number; height: number } | undefined {
+  if (bytes.length < 10) return undefined;
+  const signature = bytes.toString('ascii', 0, 6);
+  if (signature !== 'GIF87a' && signature !== 'GIF89a') return undefined;
+  const width = bytes.readUInt16LE(6);
+  const height = bytes.readUInt16LE(8);
+  return width && height ? { width, height } : undefined;
+}
+
+function jpegSize(bytes: Buffer): { width: number; height: number } | undefined {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8)
+    return undefined;
+  let offset = 2;
+  while (offset + 9 < bytes.length) {
+    if (bytes[offset] !== 0xff) {
+      offset++;
+      continue;
+    }
+    const marker = bytes[offset + 1];
+    if (marker === undefined) return undefined;
+    const length = bytes.readUInt16BE(offset + 2);
+    if (length < 2) return undefined;
+    if (
+      (marker >= 0xc0 && marker <= 0xc3) ||
+      (marker >= 0xc5 && marker <= 0xc7) ||
+      (marker >= 0xc9 && marker <= 0xcb) ||
+      (marker >= 0xcd && marker <= 0xcf)
+    ) {
+      const height = bytes.readUInt16BE(offset + 5);
+      const width = bytes.readUInt16BE(offset + 7);
+      return width && height ? { width, height } : undefined;
+    }
+    offset += 2 + length;
+  }
+  return undefined;
+}
+
+function webpSize(bytes: Buffer): { width: number; height: number } | undefined {
+  if (bytes.length < 30) return undefined;
+  if (bytes.toString('ascii', 0, 4) !== 'RIFF') return undefined;
+  if (bytes.toString('ascii', 8, 12) !== 'WEBP') return undefined;
+  const kind = bytes.toString('ascii', 12, 16);
+  if (kind === 'VP8X') {
+    const width = 1 + bytes.readUIntLE(24, 3);
+    const height = 1 + bytes.readUIntLE(27, 3);
+    return width && height ? { width, height } : undefined;
+  }
+  if (kind === 'VP8 ') {
+    const width = bytes.readUInt16LE(26) & 0x3fff;
+    const height = bytes.readUInt16LE(28) & 0x3fff;
+    return width && height ? { width, height } : undefined;
+  }
+  if (kind === 'VP8L') {
+    const bits = bytes.readUInt32LE(21);
+    const width = (bits & 0x3fff) + 1;
+    const height = ((bits >> 14) & 0x3fff) + 1;
+    return width && height ? { width, height } : undefined;
+  }
+  return undefined;
+}
+
+/** 读取常见图片格式的像素尺寸；识别不了时返回 undefined，由调用方用默认比例。 */
+export function imageDimensions(
+  bytes: Buffer,
+): { width: number; height: number } | undefined {
+  return pngSize(bytes) ?? jpegSize(bytes) ?? gifSize(bytes) ?? webpSize(bytes);
+}
+
 export async function documentUrl(
   client: Feishu,
   documentId: string,

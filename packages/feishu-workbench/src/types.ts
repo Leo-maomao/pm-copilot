@@ -38,6 +38,7 @@ export const fieldLabels: Record<TableKey, Record<string, string>> = {
     category: '分类',
     status: '状态',
     shareStatus: '分享状态',
+    summary: '摘要',
     revision: '修订号',
     url: '文档链接',
     lastSyncedAt: '最近同步',
@@ -100,6 +101,7 @@ export const documentFields = [
   'category',
   'status',
   'shareStatus',
+  'summary',
   'revision',
   'url',
   'lastSyncedAt',
@@ -208,6 +210,8 @@ export interface DocumentRecord {
   category: string;
   status: string;
   shareStatus: 'private' | 'tenant_readable';
+  /** 需求正文第一句摘要，供项目页卡片和检索结果展示 */
+  summary: string;
   revision: number;
   url: string;
   lastSyncedAt: string;

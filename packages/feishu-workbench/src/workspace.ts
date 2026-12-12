@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { Bitable, bitableNumber, bitableText } from './bitable.js';
 import { saveConfig } from './config.js';
 import {
@@ -13,9 +15,17 @@ import {
   createDocument,
   createFolder,
   documentUrl,
+  imageDimensions,
   shareTenantReadOnly,
+  uploadDocxImage,
   uploadFile,
 } from './drive.js';
+import {
+  collectImageSources,
+  fitImageSize,
+  normalizeRequirementMarkdown,
+  replaceDocumentWithTwoColumnLayout,
+} from './layout.js';
 import { Feishu } from './legacy/feishu.js';
 import type {
   DocChunkRecord,
@@ -62,6 +72,50 @@ function fields(record: FeishuRecord): Record<string, unknown> {
   return record.fields;
 }
 
+/** 从 Markdown 中取第一句正文，作为需求卡片摘要。 */
+export function summarizeMarkdown(markdown: string, maxLength = 90): string {
+  const lines = markdown
+    .replace(/^---[\s\S]*?---\s*/, '')
+    .split('\n')
+    .map((line) => line.trim());
+  const first = lines.find(
+    (line) =>
+      line &&
+      !line.startsWith('#') &&
+      !line.startsWith('![') &&
+      !line.startsWith('|') &&
+      !line.startsWith('---'),
+  );
+  if (!first) return '';
+  return first
+    .replace(/^([-*+]|\d+\.)\s+/, '')
+    .replace(/[*_`[\]]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLength);
+}
+
+function documentSummary(view: DocumentView): string {
+  const byId = new Map(view.blocks.map((block) => [block.blockId, block]));
+  const walk = (ids: string[]): string => {
+    for (const id of ids) {
+      const block = byId.get(id);
+      if (!block) continue;
+      if (
+        (block.type === 'text' ||
+          block.type === 'ordered' ||
+          block.type === 'bullet') &&
+        block.text.trim()
+      )
+        return block.text.trim().slice(0, 90);
+      const nested = walk(block.children);
+      if (nested) return nested;
+    }
+    return '';
+  };
+  return walk(view.topLevel);
+}
+
 function project(record: FeishuRecord, f: FieldName): ProjectRecord {
   const value = fields(record);
   const text = (key: string) => bitableText(value[f(key)]);
@@ -97,6 +151,7 @@ function document(record: FeishuRecord, f: FieldName): DocumentRecord {
     category: text('category') || '需求文档',
     status: text('status') || '规划中',
     shareStatus,
+    summary: text('summary'),
     revision: bitableNumber(value[f('revision')]),
     url: text('url'),
     lastSyncedAt: text('lastSyncedAt'),
@@ -373,6 +428,9 @@ export class FeishuWorkbench {
       [f('category')]: input.category?.trim() || '需求文档',
       [f('status')]: input.status?.trim() || '规划中',
       [f('shareStatus')]: '仅自己可见',
+      ...(f.has('summary')
+        ? { [f('summary')]: summarizeMarkdown(input.markdown) }
+        : {}),
       [f('revision')]: String(view.revision),
       [f('url')]:
         f.type('url') === 15
@@ -416,6 +474,10 @@ export class FeishuWorkbench {
         [f('revision')]: String(view.revision),
         [f('lastSyncedAt')]: stamp(),
       };
+      if (f.has('summary')) {
+        const summary = documentSummary(view);
+        if (summary) patch[f('summary')] = summary;
+      }
       // 项目改名后，顺手把需求表的冗余项目名刷新成最新值
       if (f.has('projectName')) {
         try {
@@ -460,15 +522,137 @@ export class FeishuWorkbench {
     }
   }
 
+  /**
+   * 把一篇需求文档重排为「每个 H2 小节：左图右文」。
+   * 会清空正文后重建，图片从本机 assetRoot 下按 Markdown 里的相对路径读取。
+   */
+  async relayoutDocument(input: {
+    documentId: string;
+    markdown: string;
+    assetRoot: string;
+  }): Promise<DocumentRecord> {
+    const binding = await this.getDocument(input.documentId);
+    const markdown = normalizeRequirementMarkdown(input.markdown);
+    try {
+      const assets = new Map<
+        string,
+        {
+          bytes: Buffer;
+          mime: string;
+          name: string;
+          size: { width: number; height: number };
+        }
+      >();
+      for (const { src } of collectImageSources(markdown)) {
+        if (assets.has(src)) continue;
+        const bytes = await readFile(join(input.assetRoot, src));
+        const dimensions = imageDimensions(bytes) ?? { width: 4, height: 3 };
+        assets.set(src, {
+          bytes,
+          mime: imageMime(bytes, src),
+          name: basename(src),
+          size: fitImageSize(dimensions.width, dimensions.height),
+        });
+      }
+
+      const built = await replaceDocumentWithTwoColumnLayout(
+        this.client,
+        binding.documentId,
+        markdown,
+        {
+          imageSize: (src) => assets.get(src)?.size,
+        },
+      );
+      let revision = built.view.revision;
+      for (const image of built.images) {
+        if (!image.blockId)
+          throw new Error(`飞书未返回图片块：${image.src}`);
+        const asset = assets.get(image.src);
+        if (!asset) throw new Error(`找不到图片文件：${image.src}`);
+        const token = await uploadDocxImage(this.client, image.blockId, {
+          name: asset.name,
+          bytes: asset.bytes,
+          mime: asset.mime,
+        });
+        const data = await this.client.json(
+          `docx/v1/documents/${binding.documentId}/blocks/${image.blockId}`,
+          { document_revision_id: revision, client_token: randomUUID() },
+          'PATCH',
+          {
+            replace_image: {
+              token,
+              ...(image.alt ? { caption: { content: image.alt } } : {}),
+            },
+          },
+        );
+        const next =
+          typeof data.document_revision_id === 'number'
+            ? data.document_revision_id
+            : 0;
+        if (next !== revision + 1)
+          throw new Error('飞书正文在插入图片后未达到预期修订');
+        revision = next;
+      }
+
+      const view = await loadDocumentView(this.client, binding.documentId);
+      const f = await this.fieldName('documents');
+      const patch: Record<string, unknown> = {
+        [f('revision')]: String(view.revision),
+        [f('lastSyncedAt')]: stamp(),
+      };
+      if (f.has('summary'))
+        patch[f('summary')] = summarizeMarkdown(markdown);
+      if (f.has('projectName')) {
+        try {
+          const projectRecord = await this.getProject(binding.projectId);
+          if (projectRecord.name) patch[f('projectName')] = projectRecord.name;
+        } catch {
+          // 项目记录缺失时不影响正文重排
+        }
+      }
+      await this.db.update(this.tables.documents, binding.recordId, patch);
+      await this.refreshChunks(binding.projectId, binding, view);
+      await this.recordSync({
+        projectId: binding.projectId,
+        operation: 'relayout_document',
+        result: 'success',
+        documentId: binding.documentId,
+      });
+      await this.refreshProjectSummary(binding.projectId);
+      return await this.getDocument(binding.documentId);
+    } catch (error) {
+      await this.recordSync({
+        projectId: binding.projectId,
+        operation: 'relayout_document',
+        result: 'failed',
+        documentId: binding.documentId,
+        error: error instanceof Error ? error.message : '未知错误',
+      });
+      throw error;
+    }
+  }
+
   private async refreshChunks(
     projectId: string,
     binding: DocumentRecord,
     view: DocumentView,
   ): Promise<void> {
     const f = await this.fieldName('docChunks');
-    const existing = (await this.records(this.tables.docChunks)).map((item) =>
-      chunk(item, f),
-    );
+    let existing: DocChunkRecord[] = [];
+    try {
+      existing = (
+        await this.db.listByField(
+          this.tables.docChunks,
+          f('documentId'),
+          binding.documentId,
+        )
+      ).map((item) => chunk(item, f));
+    } catch {
+      // 筛选接口不可用时退回整表读取，保证索引仍然能刷新
+      existing = (await this.records(this.tables.docChunks)).map((item) =>
+        chunk(item, f),
+      );
+    }
     const stale = existing
       .filter((item) => item.documentId === binding.documentId)
       .map((item) => item.recordId);

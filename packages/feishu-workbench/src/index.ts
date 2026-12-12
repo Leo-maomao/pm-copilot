@@ -19,10 +19,25 @@ export {
   replaceHtmlBlock,
 } from './docx.js';
 export {
+  type BuiltLayout,
+  type BuiltLayoutInserted,
+  buildTwoColumnDocument,
+  collectImageSources,
+  fitImageSize,
+  type ImageDisplaySize,
+  type LayoutImage,
+  normalizeHeading,
+  normalizeRequirementMarkdown,
+  type RequirementSection,
+  replaceDocumentWithTwoColumnLayout,
+  splitRequirementSections,
+} from './layout.js';
+export {
   createDocument,
   createFolder,
   documentUrl,
   fileUrl,
+  imageDimensions,
   rootFolderToken,
   shareTenantReadOnly,
   uploadDocxImage,
@@ -45,4 +60,4 @@ export {
 } from './legacy/feishu.js';
 export * from './types.js';
 export { buildWorkbenchHtml } from './workbench-html.js';
-export { FeishuWorkbench } from './workspace.js';
+export { FeishuWorkbench, summarizeMarkdown } from './workspace.js';

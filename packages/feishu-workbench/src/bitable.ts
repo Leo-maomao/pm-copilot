@@ -70,6 +70,40 @@ export class Bitable {
     throw new Error('飞书多维表格记录过多，未读取不完整数据');
   }
 
+  /** 按单个字段等值筛选记录，避免为了刷新一篇文档而读取整张表。 */
+  async listByField(
+    tableId: string,
+    fieldName: string,
+    value: string,
+  ): Promise<FeishuRecord[]> {
+    const output: FeishuRecord[] = [];
+    const seen = new Set<string>();
+    let pageToken = '';
+    for (let page = 0; page < 20; page++) {
+      const data = await this.client.json(
+        `${this.path(tableId)}/search`,
+        { page_size: 500, ...(pageToken ? { page_token: pageToken } : {}) },
+        'POST',
+        {
+          filter: {
+            conjunction: 'and',
+            conditions: [
+              { field_name: fieldName, operator: 'is', value: [value] },
+            ],
+          },
+        },
+      );
+      output.push(...array(data.items).map(record));
+      if (data.has_more !== true) return output;
+      const next = typeof data.page_token === 'string' ? data.page_token : '';
+      if (!next || seen.has(next))
+        throw new Error('飞书多维表格筛选分页未完整返回');
+      seen.add(next);
+      pageToken = next;
+    }
+    throw new Error('单篇文档的段落索引过多，未读取不完整数据');
+  }
+
   async create(
     tableId: string,
     fields: Record<string, unknown>,

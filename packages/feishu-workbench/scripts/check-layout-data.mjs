@@ -59,6 +59,8 @@ export function auditLayout({ projects, documents, prototypes, fieldTypes }) {
       });
     if (docTypes['项目名称'] === undefined)
       issues.push({ kind: 'project-name-field-missing', detail: '需求表缺少「项目名称」字段' });
+    if (docTypes['摘要'] === undefined)
+      issues.push({ kind: 'summary-field-missing', detail: '需求表缺少「摘要」字段' });
     if (protoTypes['创建日期'] !== undefined && protoTypes['创建日期'] !== 5)
       issues.push({
         kind: 'created-date-not-date',
@@ -124,11 +126,14 @@ export function auditLayout({ projects, documents, prototypes, fieldTypes }) {
     const title = String(record.fields?.['标题'] ?? '').trim();
     const projectId = String(record.fields?.['所属项目'] ?? '').trim();
     const projectName = String(record.fields?.['项目名称'] ?? '').trim();
+    const summary = String(record.fields?.['摘要'] ?? '').trim();
     const status = String(record.fields?.['状态'] ?? '').trim();
     if (projectId && !projectIds.has(projectId))
       issues.push({ kind: 'document-unknown-project', detail: title || record.record_id });
     if (!projectName)
       issues.push({ kind: 'document-missing-project-name', detail: title || record.record_id });
+    if (!summary)
+      issues.push({ kind: 'document-missing-summary', detail: title || record.record_id });
     if (!STATUSES.includes(status))
       issues.push({ kind: 'document-unknown-status', detail: `${title}: ${status || '(空)'}` });
   }
@@ -141,6 +146,9 @@ export function auditLayout({ projects, documents, prototypes, fieldTypes }) {
       prototypes: prototypes.length,
       documentsWithProjectName: documents.filter(
         (record) => String(record.fields?.['项目名称'] ?? '').trim(),
+      ).length,
+      documentsWithSummary: documents.filter(
+        (record) => String(record.fields?.['摘要'] ?? '').trim(),
       ).length,
     },
     issues,
@@ -174,7 +182,7 @@ async function main() {
     console.log(JSON.stringify(result, null, 2));
   } else {
     console.log(
-      `项目 ${result.stats.projects} · 需求 ${result.stats.documents} · 原型版本 ${result.stats.prototypes} · 带项目名称的需求 ${result.stats.documentsWithProjectName}`,
+      `项目 ${result.stats.projects} · 需求 ${result.stats.documents} · 原型版本 ${result.stats.prototypes} · 带项目名称 ${result.stats.documentsWithProjectName} · 带摘要 ${result.stats.documentsWithSummary}`,
     );
     if (result.ok) console.log('数据完整，工作台依赖的字段都齐了。');
     else for (const issue of result.issues) console.log(`- ${issue.kind}: ${issue.detail}`);

@@ -644,8 +644,9 @@ test('feishu-workbench MCP exposes the documented tools', async () => {
     },
   ]);
   const tools = responses.find((item) => item.id === 2)?.result?.tools ?? [];
-  assert.equal(tools.length, 12);
+  assert.equal(tools.length, 13);
   assert.ok(tools.some((tool) => tool.name === 'feishu_update_document'));
+  assert.ok(tools.some((tool) => tool.name === 'feishu_relayout_document'));
   assert.ok(tools.some((tool) => tool.name === 'feishu_sync_prototype'));
   assert.ok(tools.some((tool) => tool.name === 'feishu_sync_workbench'));
 });

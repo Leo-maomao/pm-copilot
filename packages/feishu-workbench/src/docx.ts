@@ -4,7 +4,7 @@ import type { Feishu, Fields, RemoteDocument } from './legacy/feishu.js';
 import { readDocument } from './legacy/feishu.js';
 import type { DocumentBlockView, DocumentEdit, DocumentView } from './types.js';
 
-type Converted = {
+export type Converted = {
   roots: string[];
   blocks: Fields[];
   imageRoots: Map<string, string>;
@@ -69,6 +69,8 @@ function blockKind(block: Fields): {
   if (block.add_ons) return { type: 'add_ons' };
   if (block.image) return { type: 'image' };
   if (block.table) return { type: 'table' };
+  if (block.grid) return { type: 'grid' };
+  if (block.grid_column) return { type: 'grid_column' };
   if (block.divider) return { type: 'divider' };
   if (block.quote_container) return { type: 'quote_container' };
   return { type: 'unknown' };
@@ -140,7 +142,7 @@ export async function loadDocumentView(
   return documentView(await readDocument(client, documentId));
 }
 
-async function convertMarkdown(
+export async function convertMarkdown(
   client: Feishu,
   markdown: string,
 ): Promise<Converted> {
@@ -179,14 +181,18 @@ async function convertMarkdown(
   return { roots, blocks, imageRoots };
 }
 
-async function insertConverted(
+export async function insertConverted(
   client: Feishu,
   documentId: string,
   parentId: string,
   index: number,
   current: number,
   converted: Converted,
-): Promise<{ revision: number; ids: string[] }> {
+): Promise<{
+  revision: number;
+  ids: string[];
+  relations: Map<string, string>;
+}> {
   const data = await client.json(
     `docx/v1/documents/${documentId}/blocks/${parentId}/descendant`,
     { document_revision_id: current, client_token: randomUUID() },
@@ -201,13 +207,36 @@ async function insertConverted(
   if (next !== current + 1)
     throw new Error('飞书正文在插入期间发生变化，已停止写入');
   const mapped = new Map(
-    array(data.block_id_relations).map((raw) => [
-      text(object(raw).temporary_block_id),
-      object(raw).block_id,
-    ]),
+    array(data.block_id_relations).map(
+      (raw) =>
+        [
+          text(object(raw).temporary_block_id),
+          text(object(raw).block_id),
+        ] as const,
+    ),
   );
   const ids = converted.roots.map((root) => id(mapped.get(root)));
-  return { revision: next, ids };
+  return { revision: next, ids, relations: mapped };
+}
+
+export async function deleteChildrenRange(
+  client: Feishu,
+  documentId: string,
+  parentId: string,
+  startIndex: number,
+  endIndex: number,
+  current: number,
+): Promise<number> {
+  const data = await client.json(
+    `docx/v1/documents/${documentId}/blocks/${parentId}/children/batch_delete`,
+    { document_revision_id: current, client_token: randomUUID() },
+    'DELETE',
+    { start_index: startIndex, end_index: endIndex },
+  );
+  const next = revision(data.document_revision_id);
+  if (next !== current + 1)
+    throw new Error('飞书正文在删除期间发生变化，已停止写入');
+  return next;
 }
 
 async function deleteChild(
@@ -217,16 +246,14 @@ async function deleteChild(
   index: number,
   current: number,
 ): Promise<number> {
-  const data = await client.json(
-    `docx/v1/documents/${documentId}/blocks/${parentId}/children/batch_delete`,
-    { document_revision_id: current, client_token: randomUUID() },
-    'DELETE',
-    { start_index: index, end_index: index + 1 },
+  return deleteChildrenRange(
+    client,
+    documentId,
+    parentId,
+    index,
+    index + 1,
+    current,
   );
-  const next = revision(data.document_revision_id);
-  if (next !== current + 1)
-    throw new Error('飞书正文在删除期间发生变化，已停止写入');
-  return next;
 }
 
 function resolve(view: DocumentView, blockId: string): DocumentBlockView {
