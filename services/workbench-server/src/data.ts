@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { constants } from 'node:fs';
 import {
   lstat,
   mkdir,
+  open,
   readdir,
   readFile,
   rename,
@@ -13,6 +15,7 @@ import { basename, join } from 'node:path';
 import type {
   Conversation,
   Doc,
+  HtmlPrototype,
   Page,
   Project,
   Prototype,
@@ -29,6 +32,16 @@ export const safeId = (value: unknown): value is string =>
 export const safeAsset = (value: unknown): value is string =>
   typeof value === 'string' &&
   /^[a-z0-9][a-z0-9_-]{0,124}\.(png|jpg|jpeg|webp|gif)$/.test(value);
+const frameDimension = (value: unknown) => {
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < 280 ||
+    value > 2400
+  )
+    throw new Error('无效的高保真原型尺寸');
+  return value;
+};
 export const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 export const object = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -219,6 +232,31 @@ export function projectLink(s: unknown) {
   return url.href;
 }
 
+function parseHtmlPrototype(raw: unknown): HtmlPrototype {
+  const value = object(raw);
+  function frame(data: Record<string, unknown>) {
+    return {
+      width: frameDimension(data.width),
+      height: frameDimension(data.height),
+      label: str(data.label, 80).trim(),
+      revision: ident(data.revision),
+    };
+  }
+  const surfaces =
+    value.surfaces === undefined
+      ? undefined
+      : list(value.surfaces, 8).map((rawSurface) => {
+          const surface = object(rawSurface);
+          return { id: ident(surface.id), ...frame(surface) };
+        });
+  if (surfaces)
+    sameSet(
+      surfaces.map((surface) => surface.id),
+      'HTML 原型端',
+    );
+  return { ...frame(value), ...(surfaces ? { surfaces } : {}) };
+}
+
 function safeMetadata(d: ProjectDisk, slug: string): ProjectDisk {
   if (d.id !== slug) throw new Error('项目目录和标识不一致');
   const docs = list(d.documents, 1000) as ProjectDisk['documents'];
@@ -264,6 +302,9 @@ function safeMetadata(d: ProjectDisk, slug: string): ProjectDisk {
       prototype: parsePrototype(h.prototype),
     };
   });
+  const htmlPrototype = d.htmlPrototype
+    ? parseHtmlPrototype(d.htmlPrototype)
+    : undefined;
   return {
     id: slug,
     name: str(d.name, 180),
@@ -282,6 +323,7 @@ function safeMetadata(d: ProjectDisk, slug: string): ProjectDisk {
       : {}),
     documents: docs,
     prototype: parsePrototype(d.prototype),
+    ...(htmlPrototype ? { htmlPrototype } : {}),
     history,
   };
 }
@@ -588,5 +630,51 @@ export class Store {
     }
     await requireRealDirectory(dir);
     return readFile(path);
+  }
+  async prototypeHtml(
+    projectId: string,
+    surfaceId: string | null,
+  ): Promise<Buffer> {
+    const metadata = this.get(ident(projectId)).htmlPrototype;
+    if (
+      !metadata ||
+      (surfaceId !== null &&
+        (!safeId(surfaceId) ||
+          !metadata.surfaces?.some((surface) => surface.id === surfaceId)))
+    )
+      throw new Error('没有高保真原型');
+    const dir = join(this.dataRoot, 'projects', projectId);
+    await this.checkProjectDirectories(projectId);
+    await requireRealDirectory(dir);
+    const path = join(
+      dir,
+      surfaceId === null ? 'prototype.html' : `prototype-${surfaceId}.html`,
+    );
+    const maxBytes = 12 * 1024 * 1024;
+    const handle = await open(
+      path,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+    try {
+      const info = await handle.stat();
+      if (!info.isFile() || info.nlink !== 1 || info.size > maxBytes)
+        throw new Error('高保真原型文件无效');
+      const bytes = Buffer.alloc(info.size + 1);
+      let offset = 0;
+      while (offset < bytes.length) {
+        const { bytesRead } = await handle.read(
+          bytes,
+          offset,
+          bytes.length - offset,
+          offset,
+        );
+        if (bytesRead === 0) break;
+        offset += bytesRead;
+      }
+      if (offset !== info.size) throw new Error('高保真原型文件已变化');
+      return bytes.subarray(0, offset);
+    } finally {
+      await handle.close();
+    }
   }
 }

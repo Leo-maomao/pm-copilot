@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import {
+  link,
   mkdtemp,
   readFile,
   rename,
   rm,
   symlink,
+  truncate,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,8 +19,9 @@ import { Store, withBody } from '../dist/data.js';
 import { demoProjects } from '../dist/samples.js';
 import { parseProposal } from '../dist/workflow.js';
 
-async function launch(t, environment = {}) {
+async function launch(t, environment = {}, seed) {
   const root = await mkdtemp(join(tmpdir(), 'pm-workbench-test-'));
+  if (seed) await seed(root);
   const child = spawn(process.execPath, ['dist/server.js'], {
     cwd: new URL('../', import.meta.url),
     env: {
@@ -804,4 +807,223 @@ test('workbench persists Markdown and prototype separately from local chat state
   const next = new Store(root);
   await next.init(false);
   assert.equal(next.get('shop').conversations[0].id, 'shop-initial');
+});
+
+test('static HTML prototypes are exposed only through their project route', async (t) => {
+  const { get, snapshot } = await launch(
+    t,
+    { PM_WORKBENCH_DEMO: '0' },
+    async (root) => {
+      const store = new Store(root);
+      await store.init(false);
+      await store.save({
+        id: 'html-demo',
+        name: 'HTML 原型项目',
+        description: '',
+        categories: ['需求文档'],
+        documents: [],
+        conversations: [],
+        prototype: { revision: 'empty', surfaces: [] },
+        htmlPrototype: {
+          width: 375,
+          height: 812,
+          label: 'HTML Demo',
+          revision: 'html-v1',
+        },
+        history: [],
+      });
+      await writeFile(
+        join(root, 'workspace', 'projects', 'html-demo', 'prototype.html'),
+        '<!doctype html><html><body>html-prototype-marker</body></html>',
+      );
+    },
+  );
+  const project = (await snapshot()).projects.find(
+    (item) => item.id === 'html-demo',
+  );
+  assert.deepEqual(project.htmlPrototype, {
+    width: 375,
+    height: 812,
+    label: 'HTML Demo',
+    revision: 'html-v1',
+  });
+  const response = await get('/api/projects/html-demo/prototype');
+  assert.equal(response.status, 200);
+  assert.match(
+    response.headers.get('content-security-policy') ?? '',
+    /connect-src 'none'/,
+  );
+  assert.match(await response.text(), /html-prototype-marker/);
+  assert.equal(
+    (await get('/api/projects/html-demo/prototype?surface=admin')).status,
+    404,
+  );
+  assert.equal((await get('/api/projects/missing/prototype')).status, 404);
+});
+
+test('static HTML prototype surfaces use declared, isolated project files', async (t) => {
+  const surfaces = [
+    {
+      id: 'admin',
+      width: 1280,
+      height: 800,
+      label: '后台',
+      revision: 'admin-v1',
+    },
+    {
+      id: 'not-ready',
+      width: 1280,
+      height: 800,
+      label: '待提供',
+      revision: 'v1',
+    },
+    {
+      id: 'symlink',
+      width: 1280,
+      height: 800,
+      label: '符号链接',
+      revision: 'v1',
+    },
+    {
+      id: 'hardlink',
+      width: 1280,
+      height: 800,
+      label: '硬链接',
+      revision: 'v1',
+    },
+    {
+      id: 'too-large',
+      width: 1280,
+      height: 800,
+      label: '过大文件',
+      revision: 'v1',
+    },
+  ];
+  const { get, snapshot } = await launch(
+    t,
+    { PM_WORKBENCH_DEMO: '0' },
+    async (root) => {
+      const store = new Store(root);
+      await store.init(false);
+      const project = {
+        id: 'multi-html',
+        name: '多端项目',
+        description: '',
+        documents: [],
+        conversations: [],
+        prototype: { revision: 'empty', surfaces: [] },
+        history: [],
+      };
+      await store.save({
+        ...project,
+        htmlPrototype: {
+          width: 1440,
+          height: 900,
+          label: '前台',
+          revision: 'front-v1',
+          surfaces,
+        },
+      });
+      await store.save({ ...project, id: 'without-metadata' });
+      const dir = join(root, 'workspace', 'projects', 'multi-html');
+      const privateFixture = join(root, 'outside-fixture.html');
+      await writeFile(privateFixture, 'not for preview');
+      await writeFile(join(dir, 'prototype.html'), 'front-preview');
+      await writeFile(join(dir, 'prototype-admin.html'), 'admin-preview');
+      await writeFile(join(dir, 'prototype-unlisted.html'), 'unlisted-html');
+      await writeFile(join(dir, 'prototype-too-large.html'), '');
+      await truncate(
+        join(dir, 'prototype-too-large.html'),
+        12 * 1024 * 1024 + 1,
+      );
+      await symlink(privateFixture, join(dir, 'prototype-symlink.html'));
+      await link(privateFixture, join(dir, 'prototype-hardlink.html'));
+      await writeFile(
+        join(
+          root,
+          'workspace',
+          'projects',
+          'without-metadata',
+          'prototype.html',
+        ),
+        'not declared',
+      );
+    },
+  );
+  const project = (await snapshot()).projects.find(
+    (p) => p.id === 'multi-html',
+  );
+  assert.deepEqual(project.htmlPrototype.surfaces, surfaces);
+  const endpoint = '/api/projects/multi-html/prototype';
+  const front = await get(endpoint);
+  const admin = await get(`${endpoint}?surface=admin&v=admin-v1`);
+  assert.equal(front.status, 200);
+  assert.equal(admin.status, 200);
+  assert.equal(await front.text(), 'front-preview');
+  assert.equal(await admin.text(), 'admin-preview');
+  const policy = admin.headers.get('content-security-policy') ?? '';
+  assert.equal(policy, front.headers.get('content-security-policy'));
+  assert.match(policy, /(?:^|; )sandbox allow-scripts(?:;|$)/);
+  assert.match(policy, /connect-src 'none'/);
+  assert.match(policy, /frame-ancestors 'self'/);
+  for (const surface of [
+    '',
+    'admin&surface=not-ready',
+    '..%2Foutside-fixture',
+    'unlisted',
+    'not-ready',
+    'symlink',
+    'hardlink',
+    'too-large',
+  ]) {
+    const response = await get(`${endpoint}?surface=${surface}`);
+    assert.equal(response.status, 404, `unexpected surface: ${surface}`);
+    assert.deepEqual(await response.json(), { error: '没有高保真原型' });
+  }
+  assert.equal(
+    (await get('/api/projects/without-metadata/prototype')).status,
+    404,
+  );
+  assert.equal(
+    (
+      await get(`${endpoint}?surface=admin`, {
+        headers: { 'Sec-Fetch-Site': 'cross-site' },
+      })
+    ).status,
+    403,
+  );
+});
+
+test('static HTML prototype surface metadata rejects duplicate IDs and invalid frames', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'pm-workbench-surfaces-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = new Store(root);
+  await store.init(false);
+  const frame = { width: 800, height: 600, label: '后台', revision: 'v1' };
+  const surface = { ...frame, id: 'admin' };
+  for (const surfaces of [
+    [surface, surface],
+    [{ ...surface, id: '../admin' }],
+    [{ ...surface, width: 0 }],
+    [{ ...surface, label: ' ' }],
+    [{ ...surface, revision: 'v1/invalid' }],
+    Array.from({ length: 9 }, (_, i) => ({ ...surface, id: `p-${i}` })),
+    null,
+  ]) {
+    await assert.rejects(
+      () =>
+        store.save({
+          id: 'invalid',
+          name: '无效项目',
+          description: '',
+          documents: [],
+          conversations: [],
+          prototype: { revision: 'empty', surfaces: [] },
+          htmlPrototype: { ...frame, surfaces },
+          history: [],
+        }),
+      /HTML 原型端|无效|缺失|过长/,
+    );
+  }
+  assert.deepEqual(store.projects, []);
 });

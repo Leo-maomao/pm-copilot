@@ -35,7 +35,11 @@ import {
   type Jump,
   useDocumentEdits,
 } from './document-pane';
-import { type PreviewSnapshot, PrototypePane } from './prototype';
+import {
+  HtmlPrototypePane,
+  type PreviewSnapshot,
+  PrototypePane,
+} from './prototype';
 import { Sidebar } from './sidebar';
 import {
   apiConversation,
@@ -983,26 +987,40 @@ export function App() {
               onChange={(value) => changeLayout({ right: value })}
             />
           )}
-          <PrototypePane
-            key={projectId}
-            project={project}
-            view={view}
-            onView={changeView}
-            onCollapse={
-              canCollapsePanel(layout, 'prototype')
-                ? () => collapse('prototype', true)
-                : undefined
-            }
-            onReference={(prototypeRef) => reference({ prototypeRef })}
-            onCapture={capturePreview}
-            captureDisabledReason={
-              !doc
-                ? '请先打开要插入配图的文档'
-                : !imageInsertionAvailable
-                  ? '当前文档正文不可插入图片'
+          {project?.htmlPrototype ? (
+            <HtmlPrototypePane
+              key={projectId}
+              project={project}
+              surfaceId={view.htmlSurfaceId}
+              onSurfaceChange={(htmlSurfaceId) => changeView({ htmlSurfaceId })}
+              onCollapse={
+                canCollapsePanel(layout, 'prototype')
+                  ? () => collapse('prototype', true)
                   : undefined
-            }
-          />
+              }
+            />
+          ) : (
+            <PrototypePane
+              key={projectId}
+              project={project}
+              view={view}
+              onView={changeView}
+              onCollapse={
+                canCollapsePanel(layout, 'prototype')
+                  ? () => collapse('prototype', true)
+                  : undefined
+              }
+              onReference={(prototypeRef) => reference({ prototypeRef })}
+              onCapture={capturePreview}
+              captureDisabledReason={
+                !doc
+                  ? '请先打开要插入配图的文档'
+                  : !imageInsertionAvailable
+                    ? '当前文档正文不可插入图片'
+                    : undefined
+              }
+            />
+          )}
           {!mobile && !focus && layout.hidden.prototype && (
             <div className="collapsed-right">
               <button

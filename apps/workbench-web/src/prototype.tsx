@@ -4,6 +4,8 @@ import {
   Expand,
   FileText,
   LoaderCircle,
+  Maximize2,
+  Minimize2,
   Monitor,
   PanelRightClose,
   Smartphone,
@@ -647,5 +649,141 @@ function PreviewTabs({
         </button>
       ))}
     </fieldset>
+  );
+}
+
+interface HtmlPrototypeProps {
+  project: Project;
+  surfaceId?: string | undefined;
+  onSurfaceChange: (id: string) => void;
+  onCollapse?: (() => void) | undefined;
+  focused?: boolean | undefined;
+  onToggleFocus?: (() => void) | undefined;
+}
+
+/**
+ * Offline prototypes are self-contained HTML documents stored beside the
+ * project. They render in an opaque sandbox: scripts may run, but they cannot
+ * read the workbench origin, call the local API, or navigate the parent page.
+ */
+export function HtmlPrototypePane({
+  project,
+  surfaceId,
+  onSurfaceChange,
+  onCollapse,
+  focused = false,
+  onToggleFocus,
+}: HtmlPrototypeProps) {
+  const defaultFrame = project.htmlPrototype;
+  const surfaces = defaultFrame?.surfaces ?? [];
+  const selected = surfaces.find((surface) => surface.id === surfaceId);
+  const html = selected ?? defaultFrame;
+  const frameWidth = html?.width;
+  const frameHeight = html?.height;
+  const stage = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    if (!focused || !onToggleFocus) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      onToggleFocus?.();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [focused, onToggleFocus]);
+  useLayoutEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    function update() {
+      if (!element || !frameWidth || !frameHeight) return;
+      const rect = element.getBoundingClientRect();
+      const width = Math.max(1, rect.width - 24);
+      const height = Math.max(1, rect.height - 24);
+      setScale(Math.min(1, width / frameWidth, height / frameHeight));
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    update();
+    return () => observer.disconnect();
+  }, [frameWidth, frameHeight]);
+  if (!html || !defaultFrame) return null;
+  const Device = html.width < 600 ? Smartphone : Monitor;
+  const width = html.width * scale;
+  const height = html.height * scale;
+  const query = new URLSearchParams({ v: html.revision });
+  if (selected) query.set('surface', selected.id);
+  return (
+    <section
+      className="prototype pane html-prototype"
+      id="panel-prototype"
+      aria-label="静态交互原型"
+    >
+      <header className="pane-header prototype-header">
+        <div className="prototype-context">
+          {surfaces.length ? (
+            <SelectMenu
+              className="prototype-surface-choice"
+              label="原型端"
+              value={selected?.id ?? ''}
+              valueLabel={html.label}
+              icon={<Device size={13} aria-hidden="true" />}
+              options={[
+                { value: '', label: defaultFrame.label },
+                ...surfaces.map(({ id, label }) => ({ value: id, label })),
+              ]}
+              onChange={onSurfaceChange}
+            />
+          ) : (
+            <div className="prototype-surface-single">
+              <Device size={13} aria-hidden="true" />
+              <span>{html.label}</span>
+            </div>
+          )}
+          <span className="html-prototype-badge">离线原型</span>
+        </div>
+        <div className="icon-row">
+          {onToggleFocus && (
+            <IconButton
+              label={focused ? '退出全屏' : '全屏'}
+              title={focused ? '退出全屏' : '全屏'}
+              onClick={onToggleFocus}
+            >
+              {focused ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </IconButton>
+          )}
+          {!focused && (
+            <IconButton
+              label="折叠原型栏"
+              title="收起"
+              onClick={onCollapse}
+              disabled={!onCollapse}
+              data-panel-collapse
+              aria-controls="panel-prototype"
+              aria-expanded="true"
+            >
+              <PanelRightClose size={16} />
+            </IconButton>
+          )}
+        </div>
+      </header>
+      <div className="prototype-board html-prototype-board" ref={stage}>
+        <div className="html-prototype-stage">
+          <div className="html-prototype-scaler" style={{ width, height }}>
+            <iframe
+              key={query.toString()}
+              title={`${project.name} · ${html.label}`}
+              src={`/api/projects/${encodeURIComponent(project.id)}/prototype?${query}`}
+              sandbox="allow-scripts"
+              style={{
+                width: html.width,
+                height: html.height,
+                transform: `scale(${scale})`,
+              }}
+            />
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }

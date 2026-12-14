@@ -79,6 +79,18 @@ export interface Prototype {
   revision: string;
   surfaces: Surface[];
 }
+interface HtmlPrototypeFrame {
+  width: number;
+  height: number;
+  label: string;
+  revision: string;
+}
+export interface HtmlPrototypeSurface extends HtmlPrototypeFrame {
+  id: string;
+}
+export interface HtmlPrototype extends HtmlPrototypeFrame {
+  surfaces?: HtmlPrototypeSurface[];
+}
 export interface Project {
   id: string;
   name: string;
@@ -89,6 +101,7 @@ export interface Project {
   documents: Doc[];
   conversations: Conversation[];
   prototype: Prototype;
+  htmlPrototype?: HtmlPrototype;
   history: { id: string; at: string; label: string; prototype: Prototype }[];
   index?: { id: string; url: string };
 }

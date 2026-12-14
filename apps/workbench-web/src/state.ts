@@ -7,6 +7,7 @@ export interface ProjectView {
   documentId?: string | undefined;
   conversationId?: string | undefined;
   surfaceId?: string | undefined;
+  htmlSurfaceId?: string | undefined;
   pageId?: string | undefined;
   previewState?: string | undefined;
   historyId?: string | undefined;

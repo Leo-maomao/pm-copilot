@@ -32,6 +32,7 @@ import {
   repositoryLink,
   Store,
   safeAsset,
+  safeId,
   str,
   withBody,
 } from './data.js';
@@ -962,6 +963,30 @@ const server = createServer(async (req, res) => {
       } finally {
         syncing = false;
       }
+    }
+    if (
+      method === 'GET' &&
+      parts.length === 4 &&
+      parts[1] === 'projects' &&
+      parts[3] === 'prototype'
+    ) {
+      const projectId = ident(parts[2]);
+      const surfaces = url.searchParams.getAll('surface');
+      const surfaceId = surfaces[0] ?? null;
+      if (surfaces.length > 1 || (surfaceId !== null && !safeId(surfaceId)))
+        reject(404, '没有高保真原型');
+      const html = await store
+        .prototypeHtml(projectId, surfaceId)
+        .catch(() => reject(404, '没有高保真原型'));
+      res.writeHead(200, {
+        'Content-Type': type['.html'] ?? 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Frame-Options': 'SAMEORIGIN',
+        'Content-Security-Policy':
+          "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+      });
+      res.end(html);
+      return;
     }
     if (parts[1] !== 'projects') return reject(404, '未找到接口');
     if (method === 'POST' && parts.length === 2) {
