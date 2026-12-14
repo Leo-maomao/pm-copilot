@@ -40,17 +40,3 @@ apps/workbench-web ──同源 HTTP──> services/workbench-server
 会话运行时通过独立 Codex CLI app-server 的 stdio RPC 接入显式配置的 Responses 网关。运行时只获得应用提供的上下文，不获得通用命令、文件或网络工具。飞书和 Git 能力分别由工作台服务端受限适配器承载，并按其 ADR 规定验证资源归属、私有状态、数据范围和用户触发边界。
 
 工作台当前的产品行为和试用限制见[产品决策](./workbench-product.md)与[工作台试用](./workbench.md)。AI 的开发前/交付检查、代码边界、复用、UI/交互和验证要求见[工作台开发约束](./workbench-development-constraints.md)。
-
-## Codex + 飞书原生工作台
-
-```text
-Codex 对话
-└── plugins/feishu-workbench (stdio MCP)
-        │
-        ├── packages/feishu-workbench → 飞书 Docx / Drive / Bitable OpenAPI
-        └── 飞书原生文档 + 多维表格 + 云盘
-```
-
-飞书原生工作台不在本机运行常驻 H5 或 AI 服务。Codex 负责对话和生成，插件只把明确确认的结果写回飞书。需求正文保存在飞书文档，项目索引、段落检索、原型版本和同步回执保存在多维表格，原型 HTML 和截图保存在云盘。插件令牌保存在本机用户配置中，不进入仓库；默认只在用户要求同步时执行外部写入。
-
-入口形态是多维表格应用模式（`总览` + 每个项目一页），不是文档里的 HTML 面板。数据模型、插件边界和原型/block 写入决策见 [ADR 0043](./decisions/0043-feishu-native-workspace-data.md)、[ADR 0044](./decisions/0044-codex-feishu-workbench-plugin.md) 和 [ADR 0045](./decisions/0045-feishu-prototype-and-block-write.md)；应用模式入口见 [ADR 0046](./decisions/0046-feishu-base-app-workbench-entry.md)，纯原生组件改版见 [ADR 0048](./decisions/0048-feishu-native-component-dashboard.md)，需求表冗余项目名见 [ADR 0049](./decisions/0049-feishu-document-project-name.md)。使用说明见[飞书原生工作台](./feishu-workbench.md)。
