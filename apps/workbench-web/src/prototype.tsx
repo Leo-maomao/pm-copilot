@@ -740,7 +740,6 @@ export function HtmlPrototypePane({
               <span>{html.label}</span>
             </div>
           )}
-          <span className="html-prototype-badge">离线原型</span>
         </div>
         <div className="icon-row">
           {onToggleFocus && (
