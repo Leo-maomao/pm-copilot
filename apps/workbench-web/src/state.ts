@@ -37,8 +37,9 @@ export interface Preferences {
   wallpaperOpacity?: number | undefined;
 }
 
-const storageKey = 'pm-copilot.workbench.view.v3';
-const previousStorageKey = 'pm-copilot.workbench.view.v2';
+const storageKey = 'pm-copilot.workbench.view.v4';
+const previousStorageKey = 'pm-copilot.workbench.view.v3';
+const legacyStorageKey = 'pm-copilot.workbench.view.v2';
 const emptyView: ProjectView = { folderVisibility: {} };
 export const layoutBounds = {
   leftMin: 176,
@@ -84,12 +85,17 @@ export function resolveLayoutColumns(
   return { left, right, rightMax };
 }
 
-/** Fit the initial three-column proportions to the available desktop width. */
+/** Fit the initial layout to the available desktop width, favoring the prototype pane. */
 export function defaultLayoutForViewport(viewport: number): Layout {
   const width = Number.isFinite(viewport) && viewport > 0 ? viewport : 1440;
+  const left = clamp(Math.round(width * 0.13), 248, 260);
   return {
-    left: clamp(Math.round(width * 0.13), 248, 260),
-    right: clamp(Math.round(width * 0.42), 440, 1040),
+    left,
+    right: clamp(
+      width - left - layoutBounds.documentMin,
+      layoutBounds.rightMin,
+      layoutBounds.rightMax,
+    ),
     docPercent: 60,
     hidden: {},
   };
@@ -114,7 +120,10 @@ export function loadPreferences(): Preferences {
   try {
     const current = localStorage.getItem(storageKey);
     const stored = JSON.parse(
-      current ?? localStorage.getItem(previousStorageKey) ?? 'null',
+      current ??
+        localStorage.getItem(previousStorageKey) ??
+        localStorage.getItem(legacyStorageKey) ??
+        'null',
     ) as Preferences | null;
     if (stored?.projects && stored.layout?.hidden) {
       // The storage key changed with the new three-column defaults. Keep the
