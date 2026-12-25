@@ -1112,6 +1112,57 @@ test('workspace refresh reads external Codex writes and prototype revisions from
   );
 });
 
+test('projects can associate Codex projects and write the mapping into their workbench directory', async (t) => {
+  const { write, project, root } = await launch(t);
+  const response = await write(
+    '/api/projects/shop',
+    {
+      name: '云栈商城',
+      codexProjects: ['示例产品', '示例产品 Agent', ' 示例产品 '],
+    },
+    'PUT',
+  );
+  assert.equal(response.status, 200);
+  const updated = (await response.json()).projects.find((p) => p.id === 'shop');
+  assert.deepEqual(updated.codexProjects, ['示例产品', '示例产品 Agent']);
+  const directory = await (async () => {
+    const { Store } = await import('../dist/data.js');
+    const store = new Store(root);
+    await store.init(false);
+    return store.dataRoot;
+  })();
+  const guide = await readFile(
+    join(directory, 'projects', 'shop', 'AGENTS.md'),
+    'utf8',
+  );
+  assert.match(guide, /示例产品 Agent/);
+  assert.match(guide, /docs\/<文档ID>\.md/);
+  const codexManifest = await readFile(
+    join(directory, 'projects', 'shop', 'CODEX.md'),
+    'utf8',
+  );
+  assert.match(codexManifest, /订单退款 · 一期: docs\/refund\.md/);
+  assert.equal((await project()).codexProjects.length, 2);
+  const metadata = await readFile(
+    join(directory, 'projects', 'shop', 'project.json'),
+    'utf8',
+  );
+  assert.match(metadata, /示例产品 Agent/);
+  assert.doesNotMatch(guide, /Users\/|\\Users\\/);
+  const conflict = await write(
+    '/api/projects/shop',
+    { name: '云栈商城', codexProjects: ['示例应用'] },
+    'PUT',
+  );
+  assert.equal(conflict.status, 200);
+  const duplicate = await write(
+    '/api/projects/booking',
+    { name: '拾光预约', codexProjects: ['示例应用'] },
+    'PUT',
+  );
+  assert.equal(duplicate.status, 409);
+});
+
 test('legacy publication fields are dropped from stored project files on startup', async (t) => {
   const { snapshot } = await launch(t, {}, async (root) => {
     const dir = join(root, 'workspace', 'projects', 'legacy');

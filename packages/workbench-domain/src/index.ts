@@ -65,6 +65,8 @@ export interface Project {
   categories?: string[];
   repository?: string;
   links?: string[];
+  /** Local Codex project names that write into this workbench project. */
+  codexProjects?: string[];
   documents: Doc[];
   prototype: Prototype;
   htmlPrototype?: HtmlPrototype;

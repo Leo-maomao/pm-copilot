@@ -388,3 +388,14 @@
   white-space: nowrap;
   font-size: 12px;
 }
+
+.side-codex-badge {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--accent-strong);
+  background: #ffffff80;
+  font-size: 10px;
+  line-height: 1.4;
+}

@@ -139,6 +139,16 @@ export function Sidebar({
               icon={<FolderKanban size={16} aria-hidden="true" />}
               active={item.id === project?.id}
               onSelect={() => onProject(item.id)}
+              status={
+                item.codexProjects?.length ? (
+                  <span
+                    className="side-codex-badge"
+                    title={item.codexProjects.join('、')}
+                  >
+                    Codex
+                  </span>
+                ) : null
+              }
               actions={
                 readOnly ? null : (
                   <>
