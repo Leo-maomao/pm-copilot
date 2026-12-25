@@ -2,6 +2,7 @@
 
 - 状态：已接受
 - 日期：2026-12-10
+- 2026-12-25 更新：会话输入和发送/回复气泡已由 [ADR 0016](./0016-workbench-remove-conversation-runtime.md) 移除；工作区结构保留资料栏、文档和原型。
 - 2026-12-11 更新：会话消息阅读列与历史展开由 [ADR 0010](./0010-workbench-ephemeral-chat-bubbles.md) 取代；DSH 用户气泡组件继续用于发送气泡。
 
 ## 背景

@@ -642,7 +642,7 @@ export async function syncGit(
     return {
       message:
         pushed || !sameFiles(local, merged.files)
-          ? '项目资料已同步到已核实的私有仓库；会话和本机配置未同步。'
+          ? '项目资料已同步到已核实的私有仓库；本机配置未同步。'
           : '没有需要同步的项目资料。',
     };
   } finally {

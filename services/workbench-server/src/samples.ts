@@ -244,31 +244,9 @@ export function demoProjects(): Project[] {
         makeDoc(
           '会员商业化方案',
           '商业化方案',
-          '# 会员商业化方案\n\n从会员权益和复购路径着手。该方案仅用于演示文档与会话独立查看。\n',
+          '# 会员商业化方案\n\n从会员权益和复购路径着手。该方案仅用于演示文档独立查看。\n',
           'shop-business',
         ),
-      ],
-      conversations: [
-        {
-          id: 'shop-initial',
-          title: '退款流程改版',
-          documentId: 'refund',
-          status: 'idle',
-          messages: [
-            {
-              id: 'shop-opening',
-              role: 'assistant',
-              at: stamp,
-              text: '先确认订单流程的现状，再加退款。',
-            },
-          ],
-        },
-        {
-          id: 'shop-review',
-          title: '产品规划与评审',
-          status: 'idle',
-          messages: [],
-        },
       ],
       prototype: shopPrototype(true),
       history: [
@@ -291,21 +269,6 @@ export function demoProjects(): Project[] {
           '# 拾光预约\n\n为一家摄影工作室提供自助预约。用户可选择服务、门店和时段。首期不接支付。\n',
           'booking-overview',
         ),
-      ],
-      conversations: [
-        {
-          id: 'booking-initial',
-          title: '梳理第一版预约流程',
-          status: 'idle',
-          messages: [
-            {
-              id: 'booking-opening',
-              role: 'assistant',
-              at: stamp,
-              text: '先定摄影预约的首版范围。',
-            },
-          ],
-        },
       ],
       prototype: { revision: 'empty', surfaces: [] },
       history: [],

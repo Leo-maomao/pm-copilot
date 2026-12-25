@@ -99,15 +99,6 @@ export function renderPreview(
     let lastClicked = null;
     document.addEventListener('click',(e)=>{
       if (${embedded} && window.parent !== window) {
-        if (e.altKey) {
-          const node=e.target.closest('a,button,label,td,.details>div,.cards>div,h1,p');
-          if(node){
-            e.preventDefault();
-            const text=node.textContent.trim().slice(0,120);
-            if(text)window.parent.postMessage({type:'pm-workbench-select',text,pageId:${JSON.stringify(page.id).replace(/</g, '\\u003c')}},'*');
-            return;
-          }
-        }
         const anchor=e.target.closest('a[data-page]');
         if(anchor){
           e.preventDefault();

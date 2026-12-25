@@ -2,6 +2,7 @@
 
 - 状态：已接受
 - 日期：2026-12-10
+- 2026-12-25 更新：会话停靠、会话删除和会话相关说明已由 [ADR 0016](./0016-workbench-remove-conversation-runtime.md) 移除；原型截图与附件边界继续有效。
 - 2026-12-11 更新：会话记录的展开式阅读由 [ADR 0010](./0010-workbench-ephemeral-chat-bubbles.md) 取代，其余决策继续有效。
 - 2026-12-24 更新：服务端截图优先使用 Playwright 自带的 Chromium；macOS 上不再以无头模式启动系统 Chrome，避免无窗口实例占用用户日常 Chrome。
 

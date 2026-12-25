@@ -1,10 +1,4 @@
-import type {
-  Conversation,
-  Doc,
-  Project,
-  QuestionAnswer,
-  Workspace,
-} from '@pm-copilot/workbench-domain';
+import type { Doc, Project, Workspace } from '@pm-copilot/workbench-domain';
 import { projectCategories } from '@pm-copilot/workbench-domain';
 import {
   AppWindow,
@@ -12,7 +6,6 @@ import {
   FileText,
   FolderOpen,
   Layers3,
-  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightOpen,
@@ -26,7 +19,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { type ChatInput, ChatPane } from './chat-pane';
 import { copyText } from './clipboard';
 import { Divider, IconButton, Modal } from './controls';
 import { type DialogMode, WorkspaceDialog } from './dialogs';
@@ -39,7 +31,6 @@ import {
 import { HtmlPrototypePane, PrototypePane } from './prototype';
 import { Sidebar } from './sidebar';
 import {
-  apiConversation,
   apiDocument,
   apiProject,
   canCollapsePanel,
@@ -58,18 +49,15 @@ import {
   showError,
 } from './state';
 
-const emptyInput: ChatInput = { text: '' };
-const disabledConnections = { agent: false, git: false };
+const disabledConnections = { git: false };
 const panelNames = {
   files: '项目',
   document: '文档',
-  chat: '会话',
   prototype: '原型',
 };
 const panelIcons = {
   files: FolderOpen,
   document: FileText,
-  chat: MessageSquare,
   prototype: AppWindow,
 };
 const panels = Object.keys(panelNames) as Panel[];
@@ -78,12 +66,7 @@ const minRailWidth = 176;
 type ManagementDialog =
   | { mode: 'edit-project' | 'delete-project'; project: Project }
   | { mode: 'delete-document'; project: Project; doc: Doc }
-  | { mode: 'delete-category'; project: Project; category: string }
-  | {
-      mode: 'delete-conversation';
-      project: Project;
-      conversation: Conversation;
-    };
+  | { mode: 'delete-category'; project: Project; category: string };
 
 export function App() {
   const [workspace, setWorkspace] = useState<Workspace>();
@@ -102,18 +85,12 @@ export function App() {
     Exclude<DialogMode, ManagementDialog['mode']> | ManagementDialog | null
   >(null);
   const [newDocumentKey, setNewDocumentKey] = useState<string>();
-  const [composerFocus, setComposerFocus] = useState(0);
   const [jump, setJump] = useState<Jump>();
-  const [drafts, setDrafts] = useState<Record<string, ChatInput>>({});
-  const [sendErrors, setSendErrors] = useState<Record<string, string>>({});
-  const [sending, setSending] = useState<Record<string, boolean>>({});
   const [viewport, setViewport] = useState(() => window.innerWidth);
   const latestRequest = useRef(0);
   const mutations = useRef(0);
-  const submittingMessages = useRef(new Set<string>());
   const projectSelection = useRef<string | undefined>(undefined);
   const [deepLink, setDeepLink] = useState(readDeepLink);
-  const creatingConversation = useRef(new Set<string>());
   const creatingDocument = useRef(new Set<string>());
   const filesToggle = useRef<HTMLButtonElement>(null);
   const documentPane = useRef<DocumentPaneHandle>(null);
@@ -167,29 +144,8 @@ export function App() {
       return title ? [[document.id, title]] : [];
     }),
   );
-  const chat =
-    project?.conversations.find((item) => item.id === view.conversationId) ??
-    project?.conversations[0];
-  const chatKey = chat?.id ?? projectId ?? '';
-  const input = drafts[chatKey] ?? emptyInput;
-  const models = workspace?.models?.available ?? [];
-  const selectedModel = models.some((model) => model.id === input.model)
-    ? (input.model ?? '')
-    : (workspace?.models?.default ?? '');
-  const selectedModelInfo = models.find((model) => model.id === selectedModel);
-  const selectedEffort = selectedModelInfo?.efforts.some(
-    (effort) => effort.id === input.effort,
-  )
-    ? (input.effort ?? '')
-    : (selectedModelInfo?.defaultEffort ?? '');
-  const anyRunning = Boolean(
-    workspace?.projects.some((item) =>
-      item.conversations.some((item) => item.status === 'running'),
-    ),
-  );
   const mobile = viewport <= 760;
   const connections = workspace?.connections ?? disabledConnections;
-  const demo = Boolean(project && isDemo(project));
   const layout = preferences.layout;
   const leftMax = Math.max(minRailWidth, Math.min(350, viewport - 670));
   const left = layout.hidden.files
@@ -307,13 +263,6 @@ export function App() {
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
   }, []);
-  useEffect(() => {
-    if (!anyRunning) return;
-    const timer = window.setInterval(() => {
-      if (mutations.current === 0) void refresh();
-    }, 900);
-    return () => window.clearInterval(timer);
-  }, [anyRunning, refresh]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(''), 4200);
@@ -456,12 +405,6 @@ export function App() {
     }
   }
 
-  function confirmConversationDeletion(id: string) {
-    const target = project?.conversations.find((item) => item.id === id);
-    if (project && target)
-      setDialog({ mode: 'delete-conversation', project, conversation: target });
-  }
-
   function confirmCategoryDeletion(category: string) {
     if (project) setDialog({ mode: 'delete-category', project, category });
   }
@@ -530,19 +473,6 @@ export function App() {
           },
         };
       });
-      const chatIds = [
-        targetProjectId,
-        ...(project?.conversations.map((chat) => chat.id) ?? []),
-      ];
-      setDrafts((previous) => {
-        const next = { ...previous };
-        for (const key of chatIds) {
-          const draft = next[key];
-          if (draft?.documentId && removed.has(draft.documentId))
-            next[key] = { ...draft, documentId: undefined };
-        }
-        return next;
-      });
     }
     const folderVisibility = { ...view.folderVisibility };
     delete folderVisibility[name];
@@ -574,32 +504,10 @@ export function App() {
           },
         };
       });
-      const chatIds = [
-        target.id,
-        ...target.conversations.map((chat) => chat.id),
-      ];
-      setDrafts((previous) => {
-        const next = { ...previous };
-        for (const key of chatIds) {
-          const draft = next[key];
-          if (draft?.documentId === id)
-            next[key] = { ...draft, documentId: undefined };
-        }
-        return next;
-      });
       setNotice('文档已删除');
     } else if (management.mode === 'delete-project') {
       const next = await mutate(apiProject(target.id), undefined, 'DELETE');
       clearDocumentViews((key) => key.startsWith(`${target.id}/`));
-      const chatIds = new Set([
-        target.id,
-        ...target.conversations.map((chat) => chat.id),
-      ]);
-      setDrafts((previous) =>
-        Object.fromEntries(
-          Object.entries(previous).filter(([key]) => !chatIds.has(key)),
-        ),
-      );
       if (target.id === projectId) setJump(undefined);
       if (projectSelection.current === target.id)
         projectSelection.current = undefined;
@@ -618,167 +526,11 @@ export function App() {
         };
       });
       setNotice('项目已删除');
-    } else if (management.mode === 'delete-conversation') {
-      const chatId = management.conversation.id;
-      await mutate(apiConversation(target.id, chatId), undefined, 'DELETE');
-      setDrafts((previous) => {
-        const next = { ...previous };
-        delete next[chatId];
-        return next;
-      });
-      setSendErrors((previous) => {
-        const next = { ...previous };
-        delete next[chatId];
-        return next;
-      });
-      setPreferences((previous) => {
-        const view = getProjectView(previous, target.id);
-        if (view.conversationId !== chatId) return previous;
-        return {
-          ...previous,
-          projects: {
-            ...previous.projects,
-            [target.id]: { ...view, conversationId: undefined },
-          },
-        };
-      });
-      setNotice('会话已删除');
     } else if (management.mode === 'delete-category') {
       const documentIds = target.documents
         .filter((item) => item.category === management.category)
         .map((item) => item.id);
       await deleteCategory(management.category, target.id, documentIds);
-    }
-  }
-
-  function setInput(update: Partial<ChatInput>) {
-    setDrafts((previous) => ({
-      ...previous,
-      [chatKey]: { ...(previous[chatKey] ?? emptyInput), ...update },
-    }));
-    if (sendErrors[chatKey])
-      setSendErrors((previous) => ({ ...previous, [chatKey]: '' }));
-  }
-
-  async function newConversation(
-    target?: string | undefined,
-    documentId?: string | undefined,
-    projectBefore = project,
-  ) {
-    if (!target) return undefined;
-    const before = new Set(projectBefore?.conversations.map((item) => item.id));
-    const result = await mutate(
-      `${apiProject(target)}/conversations`,
-      documentId ? { documentId } : {},
-    );
-    const created = result.projects
-      .find((item) => item.id === target)
-      ?.conversations.find((item) => !before.has(item.id));
-    if (created) {
-      changeView({ conversationId: created.id }, target);
-      setDrafts((previous) => ({
-        ...previous,
-        [created.id]: {
-          text: '',
-          ...(selectedModel ? { model: selectedModel } : {}),
-          ...(selectedEffort ? { effort: selectedEffort } : {}),
-        },
-      }));
-    }
-    return created;
-  }
-
-  async function sendMessage(answer?: {
-    text: string;
-    answer: QuestionAnswer;
-  }) {
-    const text = (answer?.text ?? input.text).trim();
-    if (!projectId || !text || submittingMessages.current.has(chatKey))
-      return false;
-    submittingMessages.current.add(chatKey);
-    setSending((previous) => ({ ...previous, [chatKey]: true }));
-    setSendErrors((previous) => ({ ...previous, [chatKey]: '' }));
-    let destination = chat?.id;
-    try {
-      if (!destination) {
-        destination = (await newConversation(projectId, undefined, project))
-          ?.id;
-        if (destination) {
-          const createdKey = destination;
-          setSending((previous) => ({ ...previous, [createdKey]: true }));
-        }
-      }
-      if (!destination) throw new Error('无法创建会话。');
-      await mutate(`${apiConversation(projectId, destination)}/messages`, {
-        ...(answer ?? input),
-        model:
-          chat?.status === 'running' ? undefined : selectedModel || undefined,
-        effort:
-          chat?.status === 'running' ? undefined : selectedEffort || undefined,
-        text,
-      });
-      const deliveredKey = destination;
-      const nextDraft = {
-        text: '',
-        model: selectedModel,
-        effort: selectedEffort,
-      };
-      setDrafts((previous) => {
-        if (answer || previous[chatKey] !== input) return previous;
-        if (chatKey !== deliveredKey && previous[deliveredKey])
-          return { ...previous, [chatKey]: nextDraft };
-        return {
-          ...previous,
-          [chatKey]: nextDraft,
-          [deliveredKey]: nextDraft,
-        };
-      });
-      return true;
-    } catch (error) {
-      const failedKey = destination ?? chatKey;
-      if (!answer)
-        setDrafts((previous) =>
-          previous[failedKey] ? previous : { ...previous, [failedKey]: input },
-        );
-      setSendErrors((previous) => ({
-        ...previous,
-        [failedKey]: showError(error),
-      }));
-      return false;
-    } finally {
-      submittingMessages.current.delete(chatKey);
-      const finishedKey = destination ?? chatKey;
-      setSending((previous) => ({
-        ...previous,
-        [chatKey]: false,
-        [finishedKey]: false,
-      }));
-    }
-  }
-
-  async function createConversation(
-    documentId?: string | undefined,
-    text?: string,
-  ) {
-    if (!projectId || creatingConversation.current.has(projectId)) return;
-    creatingConversation.current.add(projectId);
-    projectSelection.current = projectId;
-    try {
-      const created = await newConversation(projectId, documentId);
-      if (!created) return;
-      if (text)
-        setDrafts((previous) => ({
-          ...previous,
-          [created.id]: { text, documentId },
-        }));
-      if (projectSelection.current === projectId) {
-        showPanel('document');
-        setComposerFocus((previous) => previous + 1);
-      }
-    } catch (error) {
-      setNotice(showError(error));
-    } finally {
-      creatingConversation.current.delete(projectId);
     }
   }
 
@@ -824,12 +576,6 @@ export function App() {
     }
   }
 
-  function reference(update: Partial<ChatInput>) {
-    setInput(update);
-    if (mobile) showPanel('chat');
-    setComposerFocus((previous) => previous + 1);
-  }
-
   const wallpaperOpacity = preferences.wallpaperOpacity ?? 100;
   const columnStyle = {
     '--left': `${left}px`,
@@ -840,28 +586,26 @@ export function App() {
 
   const visible = (panel: Panel) =>
     !layout.hidden[panel] && (!focus || focus === panel);
-  const centerVisible = visible('document') || (!readOnly && visible('chat'));
+  const centerVisible = visible('document');
   const centerPresent = centerVisible || (!mobile && !focus);
   return (
     <div className="app app--anime" style={columnStyle}>
       {mobile && (
         <nav className="mobile-tabs" aria-label="工作区面板">
-          {panels
-            .filter((panel) => !(readOnly && panel === 'chat'))
-            .map((panel) => {
-              const PanelIcon = panelIcons[panel];
-              return (
-                <button
-                  type="button"
-                  key={panel}
-                  aria-current={mobilePanel === panel ? 'page' : undefined}
-                  onClick={() => showPanel(panel)}
-                >
-                  <PanelIcon size={15} />
-                  {panelNames[panel]}
-                </button>
-              );
-            })}
+          {panels.map((panel) => {
+            const PanelIcon = panelIcons[panel];
+            return (
+              <button
+                type="button"
+                key={panel}
+                aria-current={mobilePanel === panel ? 'page' : undefined}
+                onClick={() => showPanel(panel)}
+              >
+                <PanelIcon size={15} />
+                {panelNames[panel]}
+              </button>
+            );
+          })}
         </nav>
       )}
       {problem && (
@@ -884,7 +628,6 @@ export function App() {
           data-files={visible('files')}
           data-center={centerPresent}
           data-document={visible('document')}
-          data-chat={centerVisible}
           data-prototype={visible('prototype')}
         >
           {!mobile && !focus && layout.hidden.files && (
@@ -931,7 +674,6 @@ export function App() {
                 documentId={doc?.id}
                 documents={project?.documents ?? []}
                 documentTitles={documentTitles}
-                conversationId={chat?.id}
                 readOnly={readOnly}
                 wallpaperOpacity={wallpaperOpacity}
                 onWallpaperOpacity={(value) =>
@@ -952,11 +694,6 @@ export function App() {
                 onMoveDocument={moveDocument}
                 onRenameCategory={renameCategory}
                 onDeleteCategory={confirmCategoryDeletion}
-                onConversation={(id) => {
-                  changeView({ conversationId: id });
-                  showPanel('document');
-                }}
-                onDeleteConversation={confirmConversationDeletion}
                 onFolder={(category, open) =>
                   changeView({
                     folderVisibility: {
@@ -967,15 +704,6 @@ export function App() {
                 }
                 onNewProject={() => setDialog('project')}
                 onNewDocument={() => void createDocument()}
-                onNewConversation={() => createConversation()}
-                onRenameConversation={async (id, title) => {
-                  if (!projectId) throw new Error('未找到项目');
-                  await mutate(
-                    apiConversation(projectId, id),
-                    { title },
-                    'PUT',
-                  );
-                }}
                 onError={setNotice}
               />
             </div>
@@ -1035,49 +763,6 @@ export function App() {
               onNewDocument={() => void createDocument()}
               onNotice={setNotice}
             />
-            {!readOnly && (
-              <ChatPane
-                chat={chat}
-                active={Boolean(projectId)}
-                documents={project?.documents ?? []}
-                input={input}
-                focusRequest={composerFocus}
-                status={
-                  connections.agent
-                    ? 'connected'
-                    : demo
-                      ? 'demo'
-                      : 'unavailable'
-                }
-                models={models}
-                selectedModel={selectedModel}
-                selectedEffort={selectedEffort}
-                error={sendErrors[chatKey]}
-                sending={Boolean(sending[chatKey])}
-                onInput={setInput}
-                onSend={() => void sendMessage()}
-                onAnswer={(text, answer) => sendMessage({ text, answer })}
-                onStop={() => {
-                  if (projectId && chat)
-                    void mutate(
-                      `${apiConversation(projectId, chat.id)}/stop`,
-                      {},
-                    ).catch((error) => setNotice(showError(error)));
-                }}
-                onNew={
-                  !visible('files') || mobile
-                    ? () => createConversation()
-                    : undefined
-                }
-                onJump={(id, section) => openDocument(id, section, true)}
-                onError={(error) =>
-                  setSendErrors((previous) => ({
-                    ...previous,
-                    [chatKey]: error,
-                  }))
-                }
-              />
-            )}
           </div>
           {visible('prototype') && !mobile && centerVisible && (
             <Divider
@@ -1123,7 +808,6 @@ export function App() {
                   ? () => collapse('prototype', true)
                   : undefined
               }
-              onReference={(prototypeRef) => reference({ prototypeRef })}
               focused={focus === 'prototype'}
               onToggleFocus={
                 mobile
@@ -1195,17 +879,12 @@ export function App() {
         <WorkspaceDialog
           key={
             management
-              ? `${management.mode}:${management.project.id}:${'doc' in management ? management.doc.id : 'conversation' in management ? management.conversation.id : 'category' in management ? management.category : ''}`
+              ? `${management.mode}:${management.project.id}:${'doc' in management ? management.doc.id : 'category' in management ? management.category : ''}`
               : dialogMode
           }
           mode={dialogMode}
           project={management?.project ?? project}
           doc={management && 'doc' in management ? management.doc : doc}
-          conversation={
-            management && 'conversation' in management
-              ? management.conversation
-              : undefined
-          }
           category={
             management && 'category' in management
               ? management.category
@@ -1225,7 +904,6 @@ export function App() {
             const created = next.projects.find((item) => !prior.has(item.id));
             if (created) {
               openProject(created.id);
-              showPanel('chat');
             }
             setNotice('项目已创建');
           }}
@@ -1237,8 +915,4 @@ export function App() {
       )}
     </div>
   );
-}
-
-function isDemo(project: Project) {
-  return project.id === 'shop' || project.id === 'booking';
 }

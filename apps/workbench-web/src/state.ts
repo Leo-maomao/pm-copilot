@@ -1,11 +1,10 @@
 import type { Workspace } from '@pm-copilot/workbench-domain';
 
-export type Panel = 'files' | 'document' | 'chat' | 'prototype';
-const workPanels = ['document', 'chat', 'prototype'] as const;
+export type Panel = 'files' | 'document' | 'prototype';
+const workPanels = ['document', 'prototype'] as const;
 
 export interface ProjectView {
   documentId?: string | undefined;
-  conversationId?: string | undefined;
   surfaceId?: string | undefined;
   htmlSurfaceId?: string | undefined;
   pageId?: string | undefined;
@@ -71,12 +70,11 @@ export function loadPreferences(): Preferences {
       const layout = current
         ? {
             ...stored.layout,
-            // The conversation is now a dock inside the document workspace.
-            hidden: { ...stored.layout.hidden, chat: false },
+            hidden: { ...stored.layout.hidden },
           }
         : {
             ...defaultLayout,
-            hidden: { ...stored.layout.hidden, chat: false },
+            hidden: { ...stored.layout.hidden },
           };
       if (workPanels.every((panel) => stored.layout.hidden[panel])) {
         // Older versions could save a workspace with only its navigation open.
@@ -154,10 +152,6 @@ export function apiProject(projectId: string) {
 
 export function apiDocument(projectId: string, docId: string) {
   return `${apiProject(projectId)}/documents/${encodeURIComponent(docId)}`;
-}
-
-export function apiConversation(projectId: string, conversationId: string) {
-  return `${apiProject(projectId)}/conversations/${encodeURIComponent(conversationId)}`;
 }
 
 const readPositionKey = 'pm-copilot.workbench.reading.v1';

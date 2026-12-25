@@ -1,19 +1,16 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import {
   createServer,
   type IncomingMessage,
   type ServerResponse,
 } from 'node:http';
-import { homedir, networkInterfaces, tmpdir } from 'node:os';
+import { homedir, networkInterfaces } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  type Conversation,
   type Doc,
-  type Message,
   type Project,
   projectCategories,
-  questionContent,
   type Workspace,
   type WorkspaceSummary,
 } from '@pm-copilot/workbench-domain';
@@ -26,9 +23,7 @@ import {
   ident,
   list,
   makeDoc,
-  now,
   object,
-  type ProjectAsset,
   projectLink,
   readProjects,
   repositoryLink,
@@ -45,18 +40,6 @@ import {
   renderPreview,
   stateForPreview,
 } from './preview.js';
-import { readPublicRepository } from './repository.js';
-import { runAgent, runtimeAvailable, runtimeModels } from './runtime.js';
-import {
-  applyProposal,
-  type Illustration,
-  illustrationMarker,
-  parseProposal,
-  projectBase,
-  promptFor,
-  simulate,
-  validateIllustrations,
-} from './workflow.js';
 
 const portRaw = process.env.PM_WORKBENCH_PORT ?? '57402';
 if (!/^\d{1,5}$/.test(portRaw) || Number(portRaw) > 65535)
@@ -99,30 +82,6 @@ class HttpError extends Error {
 const reject = (status: number, message: string): never => {
   throw new HttpError(status, message);
 };
-const message = (
-  role: Message['role'],
-  text: string,
-  links?: Message['links'],
-): Message => ({
-  id: id(),
-  role,
-  text,
-  at: now(),
-  ...(links?.length ? { links } : {}),
-});
-const active = new Map<
-  string,
-  {
-    chatId: string;
-    abort: AbortController;
-    steer?: (value: string) => Promise<void>;
-    latest?: string;
-    version: number;
-    model?: string;
-    effort?: string;
-  }
->();
-const pending = new Map<string, Promise<void>>();
 const projectLock = new Set<string>();
 const captureLimit = 2;
 let capturesRunning = 0;
@@ -153,20 +112,15 @@ function workspaceVersion() {
   ).slice(0, 24);
 }
 function workspace(notice?: string): Workspace {
-  const models = runtimeModels();
   return {
-    projects: store.projects.map((p) => ({
-      ...p,
-      conversations: p.conversations.map(({ sessionId: _session, ...c }) => c),
-    })),
-    connections: { agent: Boolean(models), ...integrationStatus() },
+    projects: store.projects,
+    connections: integrationStatus(),
     version: workspaceVersion(),
     lanOrigins: lanOrigins(),
-    ...(models ? { models } : {}),
     ...(notice ? { notice } : {}),
   };
 }
-/** What another machine on the LAN may read: no chats, AI or machine config. */
+/** What another machine on the LAN may read: no machine config or private links. */
 function sharedWorkspace(): Workspace {
   return {
     readOnly: true,
@@ -189,7 +143,6 @@ function sharedWorkspace(): Workspace {
           ? { managedIllustrations: d.managedIllustrations }
           : {}),
       })),
-      conversations: [],
       prototype: p.prototype,
       ...(p.htmlPrototype ? { htmlPrototype: p.htmlPrototype } : {}),
       history: [],
@@ -205,7 +158,6 @@ function directory(): WorkspaceSummary {
       description: p.description,
       ...(p.categories ? { categories: p.categories } : {}),
       documents: p.documents.map(({ body: _body, ...d }) => d),
-      conversations: [],
       prototype: p.prototype,
       ...(p.htmlPrototype ? { htmlPrototype: p.htmlPrototype } : {}),
       history: [],
@@ -271,15 +223,6 @@ function findDoc(p: Project, key: string) {
 function findProject(key: string) {
   return store.projects.find((p) => p.id === key) ?? reject(404, '未找到项目');
 }
-function findChat(p: Project, key: string) {
-  return p.conversations.find((c) => c.id === key) ?? reject(404, '未找到会话');
-}
-function withChat(p: Project, c: Conversation) {
-  return {
-    ...p,
-    conversations: p.conversations.map((old) => (old.id === c.id ? c : old)),
-  };
-}
 function replaceDoc(p: Project, doc: Doc) {
   return {
     ...p,
@@ -292,8 +235,20 @@ function requireWrite(p: Project) {
 }
 function requireIdleProject(p: Project) {
   requireWrite(p);
-  if (pending.has(p.id)) reject(409, '请等此项目的 AI 任务结束再执行');
 }
+interface CaptureTransient {
+  width: number;
+  height: number;
+  scrollX: number;
+  scrollY: number;
+  tableX: number;
+  navX: number;
+  fields: string[];
+  clicked: number[];
+  lastClicked: number | null;
+  clip: { x: number; y: number; width: number; height: number };
+}
+
 interface CaptureTransient {
   width: number;
   height: number;
@@ -498,43 +453,6 @@ async function withCapturePage<T>(run: (page: Page) => Promise<T>) {
     release();
   }
 }
-function managedAsset(
-  doc: Doc,
-  placement: string,
-  bytes: Buffer,
-): ProjectAsset {
-  const prefix = hash(JSON.stringify([doc.id, placement, hash(bytes)]));
-  return { filename: `preview-${prefix.slice(0, 24)}.png`, bytes };
-}
-
-async function decorate(p: Project, request: Illustration) {
-  const doc = findDoc(p, request.documentId);
-  const { surfaceId, pageId, state, placement } = request;
-  const bytes = await screenshot(p, surfaceId, pageId, state);
-  const asset = managedAsset(doc, placement, bytes);
-  const body = doc.body.replace(
-    illustrationMarker(placement),
-    `![原型演示](assets/${asset.filename})`,
-  );
-  const managedIllustrations = [
-    ...(doc.managedIllustrations ?? []).filter(
-      (x) => x.placement !== placement,
-    ),
-    {
-      surfaceId,
-      pageId,
-      state,
-      filename: asset.filename,
-      prototypeRevision: p.prototype.revision,
-      placement,
-    },
-  ];
-  return {
-    project: replaceDoc(p, withBody({ ...doc, managedIllustrations }, body)),
-    asset,
-  };
-}
-
 function imageUpload(value: unknown, max: number) {
   const input = str(value, Math.ceil(max * 1.4) + 100);
   const m = /^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/=]+)$/.exec(
@@ -560,243 +478,6 @@ function imageUpload(value: unknown, max: number) {
   return { data, kind };
 }
 
-/**
- * Reference images in one message. How many a model accepts is a property of
- * the model, not something the workbench can know, so only the per-image and
- * whole-request limits are enforced here.
- */
-function imageUploads(value: unknown, max: number) {
-  return list(value, 20).map((entry) => imageUpload(entry, max));
-}
-
-type JobInput = {
-  text: string;
-  model?: string;
-  effort?: string;
-  reference?: string;
-  documentId?: string;
-  images?: { data: Buffer; kind: string }[];
-};
-function schedule(projectId: string, chatId: string, input: JobInput) {
-  const models = runtimeModels();
-  const model = input.model ?? models?.default;
-  const modelInfo = models?.available.find((item) => item.id === model);
-  const effort = input.effort ?? modelInfo?.defaultEffort;
-  input = {
-    ...input,
-    ...(model ? { model } : {}),
-    ...(effort ? { effort } : {}),
-  };
-  const run = async () => {
-    let scratch: string | undefined;
-    const box: {
-      chatId: string;
-      abort: AbortController;
-      steer?: (value: string) => Promise<void>;
-      latest?: string;
-      version: number;
-      model?: string;
-      effort?: string;
-    } = {
-      chatId,
-      abort: new AbortController(),
-      version: 0,
-      ...(input.model ? { model: input.model } : {}),
-      ...(input.effort ? { effort: input.effort } : {}),
-    };
-    active.set(projectId, box);
-    const controller = box.abort;
-    const timeout = setTimeout(() => controller.abort(), 240_000);
-    let agentSession: string | undefined;
-    try {
-      let base = store.get(projectId);
-      const chat = findChat(base, chatId);
-      if (chat.status !== 'running') return;
-      const baseToken = projectBase(base);
-      let proposal: ReturnType<typeof simulate>;
-      let acceptedVersion = box.version;
-      const doc = base.documents.find(
-        (d) => d.id === (input.documentId ?? chat.documentId),
-      );
-      if (runtimeAvailable()) {
-        scratch = await mkdtemp(join(tmpdir(), 'pm-workbench-agent-'));
-        const imagePaths: string[] = [];
-        for (const [index, image] of (input.images ?? []).entries()) {
-          const path = join(scratch, `attachment-${index}.${image.kind}`);
-          await writeFile(path, image.data, { mode: 0o600, flag: 'wx' });
-          imagePaths.push(path);
-        }
-        const explicit = /参考|借鉴|对照|引用/.test(input.text)
-          ? store.projects
-              .filter((p) => p.id !== base.id && input.text.includes(p.name))
-              .slice(0, 3)
-          : [];
-        const repository =
-          base.repository ??
-          base.links?.find((link) => {
-            const url = new URL(link);
-            return url.hostname === 'github.com';
-          });
-        const repo =
-          repository && /仓库|代码|现状|还原|产品架构/.test(input.text)
-            ? await readPublicRepository(repository)
-            : undefined;
-        for (;;) {
-          const version = box.version;
-          const text = box.latest
-            ? `${input.text}\n用户最新纠正：${box.latest}`
-            : input.text;
-          const result = await runAgent({
-            cwd: scratch,
-            ...(input.model ? { model: input.model } : {}),
-            ...(input.effort ? { effort: input.effort } : {}),
-            prompt: promptFor(
-              base,
-              chat,
-              text,
-              input.reference,
-              input.documentId,
-              explicit,
-              repo,
-            ),
-            signal: controller.signal,
-            ...(imagePaths.length ? { imagePaths } : {}),
-            ...((agentSession ?? chat.sessionId)
-              ? { sessionId: (agentSession ?? chat.sessionId) as string }
-              : {}),
-            onSession: (value) => {
-              agentSession = value;
-            },
-            onSteer: (steer) => {
-              box.steer = async (value: string) => {
-                await steer(
-                  `用户纠正（覆盖之前同项指示），最终只输出修正后的方案 JSON：${value}`,
-                );
-              };
-            },
-          });
-          delete box.steer;
-          if (version !== box.version) continue;
-          proposal = parseProposal(result, base);
-          acceptedVersion = version;
-          break;
-        }
-      } else {
-        await new Promise((resolve) => setTimeout(resolve, 400));
-        proposal = simulate(base, chat, box.latest ?? input.text, doc);
-        acceptedVersion = box.version;
-      }
-      if (controller.signal.aborted) return;
-      if (proposal.question && runtimeAvailable()) {
-        delete proposal.prototype;
-        delete proposal.documents;
-        delete proposal.illustrations;
-        delete proposal.baseline;
-      }
-      validateIllustrations(proposal);
-      let next = applyProposal(base, proposal);
-      const assets: ProjectAsset[] = [];
-      for (const { surfaceId, pageId, state } of proposal.illustrations ?? []) {
-        illustrationScene(base, surfaceId, pageId, state);
-        illustrationScene(next, surfaceId, pageId, state);
-      }
-      for (const illustration of proposal.illustrations ?? []) {
-        if (controller.signal.aborted) return;
-        const result = await decorate(next, illustration);
-        next = result.project;
-        assets.push(result.asset);
-      }
-      await store.exclusive(async () => {
-        if (controller.signal.aborted) return;
-        base = store.get(projectId);
-        if (projectBase(base) !== baseToken)
-          throw new Error('执行期间工作稿已变化，本次未覆盖，请重试');
-        const current = findChat(base, chatId);
-        if (current.status !== 'running') return;
-        if (acceptedVersion !== box.version) {
-          schedule(projectId, chatId, {
-            ...input,
-            text: `${input.text}\n用户最新纠正：${box.latest ?? ''}`.slice(
-              0,
-              20000,
-            ),
-          });
-          return;
-        }
-        next = withChat(
-          { ...next, conversations: base.conversations },
-          {
-            ...current,
-            ...(agentSession ? { sessionId: agentSession } : {}),
-            status: proposal.question ? 'waiting' : 'idle',
-            messages: [
-              ...current.messages,
-              {
-                ...message('assistant', proposal.reply, proposal.links),
-                ...(typeof proposal.question === 'object'
-                  ? { question: proposal.question }
-                  : {}),
-              },
-            ],
-          },
-        );
-        await store.save(next, assets);
-      });
-    } catch (e) {
-      await store
-        .exclusive(async () => {
-          const p = store.get(projectId);
-          const chat = findChat(p, chatId);
-          if (chat.status !== 'running') return;
-          const detail = controller.signal.aborted
-            ? '执行已中止或超时'
-            : errorMessage(e);
-          await store.saveDevice(
-            withChat(p, {
-              ...chat,
-              status: 'failed',
-              messages: [
-                ...chat.messages,
-                message('assistant', `未应用这次 AI 改动：${detail}`),
-              ],
-            }),
-          );
-        })
-        .catch(() => {});
-    } finally {
-      clearTimeout(timeout);
-      if (scratch)
-        await rm(scratch, { recursive: true, force: true }).catch(() => {});
-      if (active.get(projectId) === box) active.delete(projectId);
-      // A turn canceled by a timeout may return without throwing.
-      if (controller.signal.aborted)
-        await store
-          .exclusive(async () => {
-            const p = store.get(projectId);
-            const c = findChat(p, chatId);
-            if (c.status === 'running')
-              await store.saveDevice(
-                withChat(p, {
-                  ...c,
-                  status: 'failed',
-                  messages: [
-                    ...c.messages,
-                    message('assistant', '任务已停止或超时，未应用改动。'),
-                  ],
-                }),
-              );
-          })
-          .catch(() => {});
-    }
-  };
-  const job = (pending.get(projectId) ?? Promise.resolve()).then(run);
-  pending.set(projectId, job);
-  void job
-    .finally(() => {
-      if (pending.get(projectId) === job) pending.delete(projectId);
-    })
-    .catch(() => {});
-}
 function errorMessage(e: unknown) {
   return (e instanceof Error ? e.message : '未知错误')
     .replaceAll(store.root, '[工作目录]')
@@ -921,8 +602,7 @@ const server = createServer(async (req, res) => {
     }
     if (method === 'POST' && parts.length === 2 && parts[1] === 'sync') {
       await params(req);
-      if (syncing || pending.size || projectLock.size)
-        reject(409, '请等当前任务结束再同步');
+      if (syncing || projectLock.size) reject(409, '请等当前任务结束再同步');
       syncing = true;
       try {
         const result = await store.exclusive(async () => {
@@ -1006,7 +686,6 @@ const server = createServer(async (req, res) => {
         prototype: { revision: 'empty', surfaces: [] },
         history: [],
         documents: [],
-        conversations: [],
       };
       await store.exclusive(() => store.save(project));
       return send(res, workspace());
@@ -1071,8 +750,7 @@ const server = createServer(async (req, res) => {
       return send(res, workspace());
     }
     const topic = parts[3],
-      key = parts[4],
-      action = parts[5];
+      key = parts[4];
     if (parts.length === 4 && topic === 'categories') {
       const b = await params(req);
       if (method === 'PUT') {
@@ -1112,191 +790,6 @@ const server = createServer(async (req, res) => {
         );
         return send(res, workspace());
       }
-    }
-    if (method === 'POST' && parts.length === 4 && topic === 'conversations') {
-      const b = await params(req);
-      await store.exclusive(async () => {
-        const p = store.get(projectId);
-        requireWrite(p);
-        const doc = b.documentId ? findDoc(p, ident(b.documentId)) : undefined;
-        const c: Conversation = {
-          id: id(),
-          title: b.title ? str(b.title, 150) : '新会话',
-          ...(doc ? { documentId: doc.id } : {}),
-          status: 'idle',
-          messages: [],
-        };
-        await store.saveDevice({
-          ...p,
-          conversations: [...p.conversations, c],
-        });
-      });
-      return send(res, workspace());
-    }
-    if (method === 'PUT' && parts.length === 5 && topic === 'conversations') {
-      const b = await params(req);
-      const title = str(b.title, 150).trim();
-      const chatId = ident(key);
-      await store.exclusive(async () => {
-        const p = store.get(projectId);
-        requireWrite(p);
-        const chat = findChat(p, chatId);
-        await store.saveDevice(
-          withChat(p, { ...chat, title, titleEdited: true }),
-        );
-      });
-      return send(res, workspace());
-    }
-    if (
-      method === 'DELETE' &&
-      parts.length === 5 &&
-      topic === 'conversations'
-    ) {
-      const chatId = ident(key);
-      await store.exclusive(() =>
-        exclusiveProject(projectId, async (p) => {
-          const chat = findChat(p, chatId);
-          if (chat.status === 'running')
-            reject(409, '请先停止这条会话中的任务，再删除会话');
-          await store.saveDevice({
-            ...p,
-            conversations: p.conversations.filter((item) => item.id !== chatId),
-          });
-        }),
-      );
-      return send(res, workspace());
-    }
-    if (
-      method === 'POST' &&
-      parts.length === 6 &&
-      topic === 'conversations' &&
-      action === 'messages'
-    ) {
-      const b = await params(req);
-      const text = str(b.text, 20000);
-      const chatId = ident(key);
-      const answer = b.answer === undefined ? undefined : object(b.answer);
-      const answerTo = answer ? ident(answer.messageId) : undefined;
-      const selectedOption =
-        answer?.option === undefined ? undefined : str(answer.option, 2000);
-      const models = runtimeModels();
-      const requestedModel = b.model === undefined ? models?.default : b.model;
-      const modelInfo =
-        typeof requestedModel === 'string'
-          ? models?.available.find((item) => item.id === requestedModel)
-          : undefined;
-      if (b.model !== undefined && (typeof b.model !== 'string' || !modelInfo))
-        reject(400, '所选模型不可用。');
-      const effort =
-        b.effort === undefined
-          ? modelInfo?.defaultEffort
-          : typeof b.effort === 'string'
-            ? b.effort
-            : undefined;
-      if (
-        b.effort !== undefined &&
-        (!effort || !modelInfo?.efforts.some((item) => item.id === effort))
-      )
-        reject(400, '所选推理强度不可用。');
-      const payload: JobInput = {
-        text,
-        ...(modelInfo ? { model: modelInfo.id } : {}),
-        ...(typeof effort === 'string' ? { effort } : {}),
-        ...(b.documentId ? { documentId: ident(b.documentId) } : {}),
-        ...(b.prototypeRef ? { reference: str(b.prototypeRef, 1600) } : {}),
-        ...(b.images !== undefined
-          ? { images: imageUploads(b.images, Math.floor(3.9 * 1024 * 1024)) }
-          : b.image
-            ? { images: [imageUpload(b.image, Math.floor(3.9 * 1024 * 1024))] }
-            : {}),
-      };
-      let correction = false;
-      await store.exclusive(async () => {
-        const p = store.get(projectId);
-        requireWrite(p);
-        const c = findChat(p, chatId);
-        if (answerTo) {
-          const pending = c.messages.at(-1);
-          if (
-            c.status !== 'waiting' ||
-            pending?.role !== 'assistant' ||
-            pending.id !== answerTo
-          )
-            reject(409, '这个问题已被回答或更新，请刷新后查看当前问题。');
-          if (
-            selectedOption !== undefined &&
-            (!pending ||
-              !questionContent(pending).question?.options.includes(
-                selectedOption,
-              ) ||
-              text !== selectedOption)
-          )
-            reject(400, '所选回答不在当前问题的选项中。');
-        }
-        if (payload.documentId) findDoc(p, payload.documentId);
-        const job = active.get(projectId);
-        if (c.status === 'running') {
-          if (job?.chatId !== chatId)
-            reject(409, '这条会话正在等待执行，请稍后再补充');
-          if (payload.images?.length) reject(409, '运行中的会话只支持补充文字');
-          if (b.model !== undefined && payload.model !== job?.model)
-            reject(409, '运行中的会话不能切换模型。');
-          if (b.effort !== undefined && payload.effort !== job?.effort)
-            reject(409, '运行中的会话不能切换推理强度。');
-          if (job) {
-            job.latest = text;
-            job.version++;
-            void job.steer?.(text.slice(0, 4800)).catch(() => {});
-          }
-          correction = true;
-        }
-        await store.saveDevice(
-          withChat(p, {
-            ...c,
-            title:
-              !c.titleEdited && c.title === '新会话'
-                ? text.slice(0, 42)
-                : c.title,
-            status: 'running',
-            messages: [
-              ...c.messages,
-              {
-                ...message('user', text),
-                ...(answerTo ? { answerTo } : {}),
-              },
-            ],
-          }),
-        );
-        if (!correction) schedule(projectId, chatId, payload);
-      });
-      return send(res, workspace());
-    }
-    if (
-      method === 'POST' &&
-      parts.length === 6 &&
-      topic === 'conversations' &&
-      action === 'stop'
-    ) {
-      await params(req);
-      const chatId = ident(key);
-      await store.exclusive(async () => {
-        const p = store.get(projectId);
-        const c = findChat(p, chatId);
-        const job = active.get(projectId);
-        if (job?.chatId === chatId) job.abort.abort();
-        if (c.status === 'running' || c.status === 'waiting')
-          await store.saveDevice(
-            withChat(p, {
-              ...c,
-              status: 'idle',
-              messages: [
-                ...c.messages,
-                message('assistant', '已停止，保留当前工作稿。'),
-              ],
-            }),
-          );
-      });
-      return send(res, workspace());
     }
     if (method === 'POST' && parts.length === 4 && topic === 'documents') {
       const b = await params(req);

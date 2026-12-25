@@ -1,6 +1,5 @@
 import { Input, Textarea } from '@pm-copilot/ui';
 import {
-  type Conversation,
   type Doc,
   type Project,
   projectCategories,
@@ -23,7 +22,6 @@ export type DialogMode =
   | 'delete-project'
   | 'delete-document'
   | 'delete-category'
-  | 'delete-conversation'
   | 'sync';
 
 interface DialogProps {
@@ -31,7 +29,6 @@ interface DialogProps {
   project?: Project | undefined;
   doc?: Doc | undefined;
   category?: string | undefined;
-  conversation?: Conversation | undefined;
   connections: Workspace['connections'];
   onClose: () => void;
   onProject: (payload: {
@@ -48,7 +45,6 @@ const labels: Record<DialogMode, string> = {
   'delete-project': '删除项目',
   'delete-document': '删除文档',
   'delete-category': '删除目录',
-  'delete-conversation': '删除会话',
   sync: '同步设计资料',
 };
 
@@ -57,7 +53,6 @@ export function WorkspaceDialog({
   project,
   doc,
   category,
-  conversation,
   connections,
   onClose,
   onProject,
@@ -71,10 +66,7 @@ export function WorkspaceDialog({
   const projectNameField = useRef<HTMLInputElement>(null);
   const deleteCancelButton = useRef<HTMLButtonElement>(null);
   const projectForm = mode === 'project' || mode === 'edit-project';
-  const deleteForm =
-    mode === 'delete-project' ||
-    mode === 'delete-document' ||
-    mode === 'delete-conversation';
+  const deleteForm = mode === 'delete-project' || mode === 'delete-document';
 
   async function submit(task: () => Promise<void>, close = true) {
     if (pending.current) return;
@@ -151,7 +143,6 @@ export function WorkspaceDialog({
     );
   } else if (deleteForm) {
     const deletingProject = mode === 'delete-project';
-    const deletingConversation = mode === 'delete-conversation';
     content = (
       <form
         className="modal-body form-stack"
@@ -162,14 +153,10 @@ export function WorkspaceDialog({
       >
         <p className="delete-summary">
           删除「
-          {deletingProject
-            ? project?.name
-            : deletingConversation
-              ? conversation?.title
-              : doc?.title}
+          {deletingProject ? project?.name : doc?.title}
           」？
           {deletingProject
-            ? '项目资料、会话和原型会一并删除，且无法撤销。'
+            ? '项目资料和原型会一并删除，且无法撤销。'
             : '此操作无法撤销。'}
         </p>
         <FormEnd
@@ -232,7 +219,7 @@ export function WorkspaceDialog({
           <GitBranch size={17} />
           <span>
             {connections?.git
-              ? '同步项目资料和原型，不包含会话和凭据。'
+              ? '同步项目资料和原型，不包含凭据。'
               : '没有已验证的私有仓库，项目资料不会上传。'}
           </span>
         </div>

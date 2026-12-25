@@ -446,14 +446,6 @@ button,
   gap: 12px;
   color: var(--muted);
 }
-.running-dot {
-  width: 7px;
-  height: 7px;
-  display: inline-block;
-  background: #537c60;
-  border-radius: 50%;
-  flex: 0 0 7px;
-}
 .pane {
   min-height: 0;
   min-width: 0;
@@ -499,10 +491,6 @@ button,
 .document-pane {
   flex: 1 1 var(--doc-height);
   min-height: min(120px, 28vh);
-}
-.chat-pane {
-  flex: 0 0 auto;
-  min-height: 0;
 }
 .badge {
   display: inline-flex;
@@ -881,7 +869,6 @@ input:not([type="file"], [type="checkbox"]),
 .workspace[data-files="false"] > .sidebar,
 .workspace[data-center="false"] > .workspace-center,
 .workspace[data-document="false"] .document-pane,
-.workspace[data-chat="false"] .chat-pane,
 .workspace[data-prototype="false"] > .prototype {
   display: none;
 }
@@ -932,10 +919,6 @@ input:not([type="file"], [type="checkbox"]),
   .workspace[data-mobile-panel="files"] .prototype,
   .workspace[data-mobile-panel="document"] .sidebar,
   .workspace[data-mobile-panel="document"] .prototype,
-  .workspace[data-mobile-panel="document"] .chat-pane,
-  .workspace[data-mobile-panel="chat"] .sidebar,
-  .workspace[data-mobile-panel="chat"] .prototype,
-  .workspace[data-mobile-panel="chat"] .document-pane,
   .workspace[data-mobile-panel="prototype"] .sidebar,
   .workspace[data-mobile-panel="prototype"] .workspace-center {
     display: none;
