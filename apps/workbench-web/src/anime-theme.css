@@ -616,7 +616,7 @@
 .app--anime .document-article {
   position: relative;
   width: calc(100% - 32px);
-  max-width: 820px;
+  max-width: 940px;
   margin: 8px auto 30px;
   padding: clamp(28px, 5.4cqi, 48px) clamp(24px, 5.8cqi, 58px) 56px;
   overflow: hidden;

@@ -163,7 +163,7 @@
 }
 
 .document-article {
-  max-width: 832px;
+  max-width: 940px;
   margin-inline: auto;
   padding: clamp(25px, 6cqi, 55px) clamp(18px, 6cqi, 56px) 54px;
 }

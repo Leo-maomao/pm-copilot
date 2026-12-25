@@ -39,13 +39,30 @@ export interface Preferences {
 
 const storageKey = 'pm-copilot.workbench.view.v2';
 const previousStorageKey = 'pm-copilot.workbench.view.v1';
-const defaultLayout: Layout = {
-  left: 255,
-  right: 420,
-  docPercent: 60,
-  hidden: {},
-};
+export const layoutBounds = {
+  leftMin: 176,
+  leftMax: 320,
+  rightMin: 380,
+  rightMax: 680,
+  documentMin: 600,
+} as const;
+const legacyDefaultLayout = { left: 255, right: 420 };
 const emptyView: ProjectView = { folderVisibility: {} };
+
+function clamp(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, value));
+}
+
+/** Fit the initial three-column proportions to the available desktop width. */
+export function defaultLayoutForViewport(viewport: number): Layout {
+  const width = Number.isFinite(viewport) && viewport > 0 ? viewport : 1440;
+  return {
+    left: clamp(Math.round(width * 0.13), 248, 260),
+    right: clamp(Math.round(width * 0.32), 420, 680),
+    docPercent: 60,
+    hidden: {},
+  };
+}
 
 export const defaultWallpaperOpacity = 50;
 
@@ -56,8 +73,11 @@ export function clampWallpaperOpacity(value: unknown) {
 }
 
 export function loadPreferences(): Preferences {
+  const initial = defaultLayoutForViewport(
+    typeof window === 'undefined' ? 1440 : window.innerWidth,
+  );
   const defaults = {
-    layout: defaultLayout,
+    layout: initial,
     projects: {},
     wallpaperOpacity: defaultWallpaperOpacity,
   };
@@ -67,13 +87,17 @@ export function loadPreferences(): Preferences {
       current ?? localStorage.getItem(previousStorageKey) ?? 'null',
     ) as Preferences | null;
     if (stored?.projects && stored.layout?.hidden) {
-      const layout = current
+      // Migrate the previous fixed defaults while keeping custom drag widths.
+      const storedDefault =
+        stored.layout.left === legacyDefaultLayout.left &&
+        stored.layout.right === legacyDefaultLayout.right;
+      const layout = storedDefault
         ? {
-            ...stored.layout,
+            ...initial,
             hidden: { ...stored.layout.hidden },
           }
         : {
-            ...defaultLayout,
+            ...stored.layout,
             hidden: { ...stored.layout.hidden },
           };
       if (workPanels.every((panel) => stored.layout.hidden[panel])) {
