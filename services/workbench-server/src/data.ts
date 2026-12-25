@@ -12,14 +12,16 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import type {
-  Doc,
-  HtmlPrototype,
-  Page,
-  Project,
-  Prototype,
+import {
+  categories,
+  type Doc,
+  type HtmlPrototype,
+  normalizePrototypeRoute,
+  type Page,
+  type Project,
+  type Prototype,
+  projectCategories,
 } from '@pm-copilot/workbench-domain';
-import { categories, projectCategories } from '@pm-copilot/workbench-domain';
 import { demoProjects } from './samples.js';
 
 export const id = () => randomUUID();
@@ -148,7 +150,14 @@ export function withBody(doc: Doc, body: string): Doc {
     ...doc,
     body,
     revision: hash(
-      json([body, doc.status, doc.priority, doc.title, doc.category]),
+      json([
+        body,
+        doc.status,
+        doc.priority,
+        doc.title,
+        doc.category,
+        doc.prototypeRoute,
+      ]),
     ).slice(0, 24),
   };
 }
@@ -250,6 +259,12 @@ function parseHtmlPrototype(raw: unknown): HtmlPrototype {
   return { ...frame(value), ...(surfaces ? { surfaces } : {}) };
 }
 
+function docPrototypeRoute(value: unknown): Doc['prototypeRoute'] {
+  if (value === undefined || value === null) return undefined;
+  const route = normalizePrototypeRoute(value);
+  if (!route) throw new Error('需求原型路由无效');
+  return route;
+}
 function safeMetadata(d: ProjectDisk, slug: string): ProjectDisk {
   if (d.id !== slug) throw new Error('项目目录和标识不一致');
   const docs = list(d.documents, 1000) as ProjectDisk['documents'];
@@ -307,7 +322,11 @@ function safeMetadata(d: ProjectDisk, slug: string): ProjectDisk {
           ],
         }
       : {}),
-    documents: docs,
+    documents: docs.map((doc) => {
+      const route = docPrototypeRoute(doc.prototypeRoute);
+      const { prototypeRoute: _prototypeRoute, ...rest } = doc;
+      return route ? { ...rest, prototypeRoute: route } : rest;
+    }),
     prototype: parsePrototype(d.prototype),
     ...(htmlPrototype ? { htmlPrototype } : {}),
     history,
@@ -609,6 +628,8 @@ ${source}
 修改需求正文只改对应 Markdown 文件；文档 ID 和文件名不要改。新增文档时在 \`project.json\` 的 documents 中登记稳定 ID、标题、分类、状态和优先级，并创建同名 \`docs/<文档ID>.md\`。
 
 修改 HTML 原型时只改当前项目的原型文件，并同步递增 \`project.json\` 中对应端或默认端的 \`revision\`。不要修改其他项目或工作台代码。
+
+需求文档可以在 \`project.json\` 的对应文档项中记录 \`prototypeRoute\`，用于打开该需求时默认定位原型：结构化原型写 \`surfaceId\` / \`pageId\` / \`state\`，HTML 原型写 \`surfaceId\`（可选）和内部路径 \`route\`（如 \`/membership\` 或 \`#/access-users\`）。一个项目共用一套原型，不要为单份需求复制原型；HTML 原型通过 \`window.__workbenchRoute\`（路径型同时兼容 \`window.__protoRoute\`）读取路由。
 
 刷新工作台页面会重新读取本目录；写入前检查目标文件，避免覆盖用户在工作台里尚未保存的修改。
 `;

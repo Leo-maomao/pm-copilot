@@ -8,6 +8,56 @@ export const categories = [
   '业务规则与决策',
 ] as const;
 export type Category = string;
+export interface DocPrototypeRoute {
+  surfaceId?: string;
+  pageId?: string;
+  route?: string;
+  state?: string;
+}
+/**
+ * A requirement route points into the project's own prototype. It is either a
+ * structured surface/page/state, an HTML route, or both (surface plus route).
+ * External URLs, scheme-relative URLs and control characters are rejected.
+ */
+export function normalizePrototypeRoute(
+  value: unknown,
+): DocPrototypeRoute | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const input = value as Record<string, unknown>;
+  const text = (entry: unknown, max: number) =>
+    typeof entry === 'string' && entry.trim() && entry.length <= max
+      ? entry.trim()
+      : undefined;
+  const ident = (entry: unknown) =>
+    typeof entry === 'string' && /^[a-z0-9][a-z0-9_-]{0,95}$/.test(entry)
+      ? entry
+      : undefined;
+  const route = text(input.route, 500);
+  if (route !== undefined) {
+    const unsafe = [...route].some((character) => {
+      const code = character.charCodeAt(0);
+      return code < 32 || code === 127 || character === '\\';
+    });
+    if (!/^[/#]/.test(route) || route.startsWith('//') || unsafe)
+      return undefined;
+  }
+  const result: DocPrototypeRoute = {};
+  const surfaceId =
+    input.surfaceId === undefined ? undefined : ident(input.surfaceId);
+  const pageId = input.pageId === undefined ? undefined : ident(input.pageId);
+  const state = input.state === undefined ? undefined : text(input.state, 80);
+  if (input.surfaceId !== undefined && surfaceId === undefined)
+    return undefined;
+  if (input.pageId !== undefined && pageId === undefined) return undefined;
+  if (input.state !== undefined && state === undefined) return undefined;
+  if (input.route !== undefined && route === undefined) return undefined;
+  if (surfaceId !== undefined) result.surfaceId = surfaceId;
+  if (pageId !== undefined) result.pageId = pageId;
+  if (state !== undefined) result.state = state;
+  if (route !== undefined) result.route = route;
+  return Object.keys(result).length ? result : undefined;
+}
 export interface Doc {
   id: string;
   title: string;
@@ -16,6 +66,8 @@ export interface Doc {
   revision: string;
   status: string;
   priority: string;
+  /** Default prototype location opened when this requirement is selected. */
+  prototypeRoute?: DocPrototypeRoute;
   managedIllustrations?: {
     surfaceId: string;
     pageId: string;

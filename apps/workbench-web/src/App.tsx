@@ -138,6 +138,7 @@ export function App() {
     project?.documents[0];
   const docId = doc?.id;
   const docCategory = doc?.category;
+  const docRoute = doc?.prototypeRoute;
   const documentTitles = Object.fromEntries(
     (project?.documents ?? []).flatMap((document) => {
       const title =
@@ -686,6 +687,13 @@ export function App() {
                 onDownloadSkill={() => {
                   window.location.href = '/api/skill.zip';
                 }}
+                onDownloadAuthorSkill={
+                  readOnly
+                    ? undefined
+                    : () => {
+                        window.location.href = '/api/author-skill.zip';
+                      }
+                }
                 onProject={openProject}
                 onEditProject={(id) => manageProject(id, 'edit-project')}
                 onDeleteProject={(id) => manageProject(id, 'delete-project')}
@@ -763,6 +771,43 @@ export function App() {
               onReadPosition={() => saveReadPositions(positions)}
               onNewDocument={() => void createDocument()}
               onNotice={setNotice}
+              prototypeSurfaces={project?.prototype.surfaces.map((surface) => ({
+                id: surface.id,
+                name: surface.name,
+                pages: surface.pages.map((page) => ({
+                  id: page.id,
+                  title: page.title,
+                  states: page.states,
+                })),
+              }))}
+              htmlPrototypeSurfaces={
+                project?.htmlPrototype
+                  ? [
+                      {
+                        id: '',
+                        name: project.htmlPrototype.label,
+                      },
+                      ...(project.htmlPrototype.surfaces ?? []).map(
+                        (surface) => ({
+                          id: surface.id,
+                          name: surface.label,
+                        }),
+                      ),
+                    ]
+                  : undefined
+              }
+              onPrototypeRoute={(prototypeRoute) => {
+                if (!project || !projectId || !doc) return;
+                void edits
+                  .updateMetadata(
+                    projectId,
+                    doc,
+                    prototypeRoute === undefined
+                      ? { prototypeRoute: null }
+                      : { prototypeRoute },
+                  )
+                  .catch((error: unknown) => setNotice(showError(error)));
+              }}
             />
           </div>
           {!mobile && centerVisible && (
@@ -779,9 +824,12 @@ export function App() {
           )}
           {project?.htmlPrototype ? (
             <HtmlPrototypePane
-              key={projectId}
+              key={`${projectId}:${docId ?? ''}:${docRoute?.surfaceId ?? ''}:${docRoute?.route ?? ''}`}
               project={project}
               surfaceId={view.htmlSurfaceId}
+              routeSurfaceId={docRoute?.surfaceId}
+              route={docRoute?.route}
+              docId={docId}
               onSurfaceChange={(htmlSurfaceId) => changeView({ htmlSurfaceId })}
               focused={focus === 'prototype'}
               onToggleFocus={
@@ -795,9 +843,13 @@ export function App() {
             />
           ) : (
             <PrototypePane
-              key={projectId}
+              key={`${projectId}:${docId ?? ''}`}
               project={project}
               view={view}
+              routeSurfaceId={docRoute?.surfaceId}
+              routePageId={docRoute?.pageId}
+              routeState={docRoute?.state}
+              routeDocId={docId}
               onView={changeView}
               focused={focus === 'prototype'}
               onToggleFocus={
