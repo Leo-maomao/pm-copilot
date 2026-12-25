@@ -2,14 +2,14 @@
 
 本规范约束 AI 对仓库中 AI 产品工作台的开发和维护。每次修改工作台前先阅读本规范、[架构说明](./architecture.md#ai-产品工作台)、[已确认产品决策](./workbench-product.md)以及本次变更涉及的 ADR；遵循仓库根目录 `AGENTS.md` 的通用要求。本文不约束工作台生成的需求、原型或其他业务内容。
 
-UI 方向的调研、设计拆解和视觉验收遵循[工作台 UI 实现与复核流程](./workbench-visual-workflow.md)。Token、区域几何、接缝、控件状态和公共验收清单以[工作台界面设计规范](./workbench-design-system.md)为准。正式视觉由 [ADR 0040](./decisions/0040-workbench-anime-wallpaper-theme.md) 确认，组件仍使用现有共享基础控件。
+UI 方向的调研、设计拆解和视觉验收遵循[工作台 UI 实现与复核流程](./workbench-visual-workflow.md)。Token、区域几何、接缝、控件状态和公共验收清单以[工作台界面设计规范](./workbench-design-system.md)为准。正式视觉由 [ADR 0007](./decisions/0007-workbench-anime-wallpaper-theme.md) 确认，组件仍使用现有共享基础控件。
 
 ## 开发前
 
 - 用一两句话确认用户目标、要改变的结果及不在本次范围内的事项。涉及行为或设计决策时，先在任务上下文中复述已有事实、决策与待确认取舍，不自行将建议写成产品规则。
 - 定位 `apps/workbench-web`、`services/workbench-server`、`packages/workbench-domain` 中的现有入口、调用链和相关测试；搜索可复用实现并阅读关联 ADR。实现多个层次时，沿真实数据/API 流程追踪，不只改页面表象。
 - 确认影响范围和验收方法。至少列出正常路径、失败或边界状态，以及需要更新或新增的验证。
-- 新依赖、持久格式、权限、监听地址、网络能力、跨包契约和正式技术选型先补充 `docs/decisions/` ADR。视觉调整遵循 ADR 0040 已确认的 DSH 结构与半透明壁纸主题；替换整体视觉或引入组件库仍需新的用户决策和 ADR。
+- 新依赖、持久格式、权限、监听地址、网络能力、跨包契约和正式技术选型先补充 `docs/decisions/` ADR。视觉调整遵循 ADR 0007 已确认的 DSH 结构与半透明壁纸主题；替换整体视觉或引入组件库仍需新的用户决策和 ADR。
 
 ## 平台与系统边界
 

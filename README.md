@@ -13,4 +13,4 @@ pnpm workbench
 - 技术边界见 [架构概览](./docs/architecture.md#ai-产品工作台)，工程约束见 [AGENTS.md](./AGENTS.md)。
 - 外部连接（模型、Git）通过可信的本机环境变量显式配置，不写进会话、截图或文档。
 
-旧需求管理器、统一需求库与写库插件已移除，见 [决策 0057](./docs/decisions/0057-workbench-replaces-requirement-manager.md)。旧需求库目录与旧配置已清理。
+本机相关的素材与设置（模型目录、背景图、网关凭据）都在仓库外，见[本机配置](./docs/local-config.md)。

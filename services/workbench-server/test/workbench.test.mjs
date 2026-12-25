@@ -31,7 +31,6 @@ async function launch(t, environment = {}, seed) {
       PM_WORKBENCH_PORT: '0',
       PM_WORKBENCH_DEMO: '1',
       PM_WORKBENCH_CODEX_ENABLED: '0',
-      PM_WORKBENCH_FEISHU_USER_TOKEN: '',
       PM_WORKBENCH_GITHUB_TOKEN: '',
       ...environment,
     },

@@ -5,7 +5,7 @@
 ## 范围和现状
 
 - 工作台本身是桌面 Web 应用，当前验证目标为 1440 × 900、1280 × 800 和工作区面板收窄时的状态。业务原型仍可表达其他目标设备。
-- 正式视觉已经由 [ADR 0040](./decisions/0040-workbench-anime-wallpaper-theme.md) 确认：采用 DSH 式三栏工作区与半透明壁纸主题。旧的独立演示应用、候选页面和 Everforest 皮肤不再维护。
+- 正式视觉已经由 [ADR 0007](./decisions/0007-workbench-anime-wallpaper-theme.md) 确认：采用 DSH 式三栏工作区与半透明壁纸主题。旧的独立演示应用、候选页面和 Everforest 皮肤不再维护。
 - Ego Browser 是工作台视觉检查的浏览器入口。检查直接针对 `apps/workbench-web` 的真实页面和业务状态，不使用独立 Demo 代替正式工作台。
 
 ## 正式界面的状态与复核边界
