@@ -1,0 +1,1117 @@
+.app--anime,
+.select-menu-list[data-theme="anime"] {
+  --ink: #332b3f;
+  --muted: #584b60;
+  --quiet: #67576c;
+  --line: #ebe0e2;
+  --soft-line: #f6edef;
+  --panel: #fffaf6;
+  --sidebar: #272339;
+  --canvas: #f7eef2;
+  --hover: #f7e9ef;
+  --selected: #ffffff70;
+  --selected-border: #ffffffa8;
+  --tint: #fff1f5;
+  --accent: #bd6a90;
+  --accent-strong: #984a70;
+  --signal: #d78ca8;
+  --focus-ring: #89395f;
+  --ui-control-focus: var(--focus-ring);
+  --ui-control-border: var(--control-border);
+  --ui-control-background: var(--glass-control);
+  --ui-control-radius: 10px;
+  --control-border: #997b8b;
+  --control-radius: 10px;
+  --control-hover-border: #85516a;
+  --control-selected-ink: var(--ink);
+  --control-disabled-ink: #746472;
+  --control-disabled: #f2e9ed;
+  --action-fill: #9a4d70;
+  --action-hover: #813957;
+  --error: #a63850;
+  --radius: 16px;
+  --radius-sm: 10px;
+  --menu-shadow: 0 18px 52px #41324826, 0 2px 9px #41324814;
+  --glass-alpha: 52%;
+  --glass-layer: rgb(255 250 247 / var(--glass-alpha));
+  --glass-control: transparent;
+  --glass-border: rgb(255 255 255 / 42%);
+  --glass-blur-soft: blur(3px) saturate(1.02);
+  --wb-icon-ink: var(--muted);
+  --wb-icon-hover-ink: var(--accent-strong);
+  --wb-icon-hover-surface: var(--selected);
+}
+
+.app--anime {
+  isolation: isolate;
+  color: var(--ink);
+  background-color: #f5e9ef;
+}
+
+.app--anime::before,
+.app--anime::after {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background: url("/api/wallpaper") center / cover no-repeat;
+  content: "";
+  opacity: var(--wallpaper-opacity, 1);
+  pointer-events: none;
+}
+
+.app--anime::before {
+  filter: blur(24px);
+}
+
+.app--anime::after {
+  --wallpaper-ratio: calc(20 / 9);
+  background-size: contain;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 4%,
+    #000 96%,
+    transparent
+  );
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: min(100vw, 100vh * var(--wallpaper-ratio))
+    min(100vh, 100vw / var(--wallpaper-ratio));
+}
+
+@media (max-aspect-ratio: 20 / 9) {
+  .app--anime::after {
+    mask-image: linear-gradient(transparent, #000 5%, #000 95%, transparent);
+  }
+}
+
+.app--anime button,
+.app--anime input,
+.app--anime textarea,
+.app--anime select {
+  letter-spacing: 0;
+}
+
+.app--anime *,
+.select-menu-list[data-theme="anime"],
+.select-menu-list[data-theme="anime"] * {
+  scrollbar-width: none;
+}
+
+.app--anime *::-webkit-scrollbar,
+.select-menu-list[data-theme="anime"]::-webkit-scrollbar,
+.select-menu-list[data-theme="anime"] *::-webkit-scrollbar {
+  display: none;
+}
+
+.select-menu-list[data-theme="anime"] {
+  padding: 6px;
+  border: 1px solid rgb(255 255 255 / 68%);
+  border-radius: var(--wb-radius-surface);
+  background:
+    radial-gradient(
+      120% 140% at 14% 0%,
+      rgb(255 255 255 / 78%) 0%,
+      rgb(255 255 255 / 0%) 54%
+    ),
+    linear-gradient(
+      135deg,
+      rgb(255 252 254 / 72%) 0%,
+      rgb(255 242 248 / 60%) 48%,
+      rgb(244 226 238 / 64%) 100%
+    );
+  box-shadow:
+    0 22px 52px rgb(64 44 66 / 22%),
+    0 2px 10px rgb(64 44 66 / 10%),
+    inset 0 1px 0 rgb(255 255 255 / 92%),
+    inset 0 -18px 30px rgb(173 120 149 / 12%);
+  --liquid-glass-backdrop: blur(22px) saturate(1.35);
+  backdrop-filter: var(--liquid-glass-backdrop);
+}
+
+.select-menu-list[data-theme="anime"] > [role="option"] {
+  min-height: var(--wb-control, 30px);
+  padding: 5px 9px;
+  border-radius: 8px;
+  color: var(--ink);
+}
+
+.select-menu-list[data-theme="anime"]
+  > [role="option"][data-highlighted="true"] {
+  color: var(--accent-strong);
+  background: rgb(255 255 255 / 50%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 66%);
+}
+
+.select-menu-list[data-theme="anime"] > [role="option"][data-selected="true"] {
+  color: var(--accent-strong);
+  background: rgb(255 255 255 / 72%);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 88%),
+    0 1px 3px rgb(71 41 60 / 8%);
+  font-weight: 650;
+}
+
+.select-menu-list[data-theme="anime"]
+  > [role="option"][data-selected="true"][data-highlighted="true"] {
+  background: rgb(255 255 255 / 78%);
+}
+
+.app--anime
+  :is(.ui-input:not(.ui-input--borderless), .ui-textarea, .ui-select) {
+  min-height: var(--wb-control, 30px);
+}
+
+.app--anime :is(button, a, input, textarea, [role="separator"]):focus-visible {
+  outline-color: var(--focus-ring);
+}
+
+.app--anime .app-header {
+  flex: none;
+  min-height: 48px;
+  height: 48px;
+  background: transparent;
+  border-bottom: 0;
+  backdrop-filter: none;
+}
+
+.app--anime .app-identity {
+  position: relative;
+  gap: 10px;
+  padding-inline: var(--wb-gutter);
+  overflow: hidden;
+  color: var(--ink);
+}
+
+.app--anime .app-header[data-rail="true"] .app-identity {
+  flex-basis: var(--left);
+  border-right: 0;
+  background: transparent;
+}
+
+.app--anime .brand-copy {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.app--anime .brand-text {
+  font-size: 15px;
+  font-weight: 720;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+}
+
+.brand-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: auto;
+}
+
+.app--anime .brand-actions .icon-button {
+  width: var(--wb-action, 28px);
+  height: var(--wb-action, 28px);
+}
+
+.app--anime .brand-sub {
+  color: #d9bcc8;
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: 0.11em;
+}
+
+.app--anime .header-stage {
+  gap: 16px;
+  padding-inline: 20px;
+  border-bottom: 0;
+  background: transparent;
+  justify-content: flex-end;
+}
+
+.app--anime .header-project {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  margin-right: auto;
+}
+
+.app--anime .header-project > span {
+  color: var(--quiet);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.app--anime .active-project {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 680;
+}
+
+.app--anime .header-state {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 10px;
+  border: 1px solid #eadce2;
+  border-radius: 999px;
+  color: #7b5969;
+  background: #fbf1f3;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.app--anime .header-state i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ca7a98;
+  box-shadow: 0 0 0 3px #e8cbcc55;
+}
+
+.app--anime .workspace {
+  background: var(--glass-layer);
+  backdrop-filter: var(--glass-blur-soft);
+}
+
+.app--anime .workspace-center {
+  position: relative;
+  padding-bottom: 0;
+}
+
+.app--anime :is(.left-column, .collapsed-left) {
+  background: transparent;
+}
+
+.app--anime .sidebar {
+  --focus-ring: #ffeaf4;
+  --sidebar-hover: var(--selected);
+  position: relative;
+  overflow: hidden;
+  color: var(--ink);
+  border-right: 0;
+  background: transparent;
+}
+
+.app--anime .sidebar-sections {
+  position: relative;
+  z-index: 1;
+  padding: 13px 10px 11px;
+}
+
+.app--anime .side-section + .side-section {
+  margin-block-start: 0;
+  padding-top: 7px;
+  border-top: 1px solid transparent;
+}
+
+.app--anime .side-section .side-list {
+  scrollbar-color: #80677b transparent;
+}
+
+.app--anime .side-heading {
+  min-height: 30px;
+  padding-left: 10px;
+}
+
+.app--anime .side-heading h2 {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.app--anime .side-list {
+  padding-block: 3px 2px;
+}
+
+.app--anime .tree-row {
+  min-height: 34px;
+  gap: 9px;
+  padding-inline: 10px;
+  border-radius: 12px;
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.app--anime .tree-row svg {
+  color: var(--muted);
+}
+
+.app--anime .tree-row:not(.side-item-open):hover {
+  color: var(--ink);
+  background: var(--sidebar-hover);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
+}
+
+.app--anime :is(.side-item:is(:hover, .is-active), .glass-container) {
+  color: var(--ink);
+  border: 0;
+  border-radius: var(--wb-radius-row);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
+  backdrop-filter: none;
+}
+
+/* Avoid painting a second hover surface inside the row container. */
+.app--anime .side-item > .tree-row:hover {
+  background: transparent;
+  box-shadow: none;
+}
+
+.app--anime .side-item {
+  border-radius: 12px;
+}
+
+.app--anime .side-item + .side-item {
+  margin-top: 3px;
+}
+
+.app--anime .side-item .side-item-open {
+  font-weight: 400;
+}
+
+.app--anime .side-item-actions > .icon-button {
+  width: var(--wb-action, 28px);
+  height: var(--wb-action, 28px);
+}
+
+.app--anime .folder-count {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--muted);
+  background: #ffffff80;
+  font-size: 9px;
+}
+
+.app--anime .folder-content {
+  margin: 2px 0 3px 15px;
+  padding-left: 6px;
+  border-left-color: #d9c5cd;
+}
+
+.app--anime .side-share,
+.app--anime .side-link,
+.app--anime .side-empty {
+  color: var(--muted);
+}
+
+.app--anime .side-share {
+  color: var(--accent-strong);
+}
+
+.app--anime .side-chat-edit input {
+  color: var(--ink);
+  border-color: var(--control-border);
+  background: #ffffff9c;
+}
+
+.app--anime .side-chat-edit-actions {
+  color: var(--muted);
+}
+
+.app--anime .divider {
+  background: transparent;
+}
+
+.app--anime .divider:hover,
+.app--anime .divider:focus-visible,
+.app--anime .divider:active {
+  background: var(--signal);
+}
+
+.app--anime .pane {
+  background: transparent;
+}
+
+.app--anime .document-pane {
+  background: transparent;
+}
+
+.app--anime .pane-header {
+  height: var(--wb-pane-header, 48px);
+  min-height: var(--wb-pane-header, 48px);
+  padding-inline: var(--wb-gutter, 16px);
+  border-bottom-color: transparent;
+  background: transparent;
+}
+
+.app--anime .pane-title {
+  color: var(--muted);
+}
+
+.app--anime .pane-title > svg {
+  color: var(--accent);
+}
+
+.app--anime .pane-title h2 {
+  font-size: 12px;
+  font-weight: 680;
+}
+
+.app--anime .icon-button {
+  color: var(--wb-icon-ink);
+  border-radius: var(--wb-radius-control);
+}
+
+.app--anime .icon-button:hover:not(:disabled) {
+  color: var(--wb-icon-hover-ink);
+  background: var(--wb-icon-hover-surface);
+}
+
+.app--anime
+  .icon-button:is(
+    .is-active,
+    [aria-pressed="true"],
+    [aria-expanded="true"]:not([data-panel-collapse])
+  ):not(:disabled) {
+  color: var(--control-selected-ink);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
+}
+
+.app--anime .primary-button,
+.app--anime .secondary-button {
+  min-height: var(--wb-control, 30px);
+  padding-inline: 12px;
+  border-radius: var(--wb-radius-control);
+  font-size: 11px;
+  font-weight: 620;
+}
+
+.app--anime .primary-button:where(:not(.danger-button)) {
+  border-color: transparent;
+  background: var(--action-fill);
+  box-shadow: 0 6px 16px #8c3b5f26;
+}
+
+.app--anime .primary-button:where(:not(.danger-button)):hover:not(:disabled) {
+  background: var(--action-hover);
+}
+
+.app--anime .secondary-button {
+  border-color: transparent;
+  background: linear-gradient(
+    135deg,
+    rgb(255 255 255 / 22%),
+    rgb(189 106 144 / 14%)
+  );
+  box-shadow:
+    inset 0 0 0 1px #ffffffdb,
+    inset 0 -6px 12px #5a324605,
+    0 5px 18px #3c1e320f;
+  backdrop-filter: blur(18px) saturate(1.5) brightness(0.96);
+}
+
+.app--anime .secondary-button:hover:not(:disabled) {
+  border-color: transparent;
+  background: linear-gradient(
+    135deg,
+    rgb(255 255 255 / 32%),
+    rgb(189 106 144 / 18%)
+  );
+  box-shadow:
+    inset 0 0 0 1px #fffffff5,
+    inset 0 -6px 12px #5a324608,
+    0 7px 22px #3c1e3217;
+}
+
+.app--anime :is(.primary-button, .secondary-button):disabled {
+  opacity: 1;
+  color: var(--control-disabled-ink);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--control-disabled) 42%, transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+}
+
+.app--anime .secondary-button.doc-publish-button {
+  min-height: var(--wb-row);
+  height: var(--wb-row);
+  padding-inline: 10px;
+  gap: 9px;
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.app--anime
+  .secondary-button:is(.doc-publish-button, .sidebar-skill):not(:disabled) {
+  background: rgb(255 255 255 / 40%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 62%);
+}
+
+.app--anime
+  .secondary-button:is(.doc-publish-button, .sidebar-skill):hover:not(
+    :disabled
+  ) {
+  background: rgb(255 255 255 / 72%);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 92%),
+    0 4px 14px #4d2e3f14;
+}
+
+.app--anime .secondary-button.doc-publish-button[data-saving="true"] {
+  opacity: 1;
+  color: var(--ink);
+  border: 0;
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
+}
+
+.app--anime .primary-button.doc-publish-button[data-saving="true"] {
+  opacity: 1;
+  color: white;
+  border-color: transparent;
+  background: var(--action-fill);
+  box-shadow: 0 6px 16px #8c3b5f26;
+}
+
+.app--anime .collapsed-panel {
+  color: var(--ink);
+  border-color: var(--control-border);
+  background: var(--panel);
+}
+
+.app--anime .collapsed-panel:hover {
+  border-color: var(--control-hover-border);
+  background: var(--hover);
+}
+
+.app--anime :is(.collapsed-left, .collapsed-right) {
+  --focus-ring: #ffeaf4;
+}
+
+.app--anime
+  :is(.collapsed-left, .collapsed-right)
+  :is(.icon-button, .collapsed-panel) {
+  color: var(--wb-icon-ink);
+  border: 0;
+  background: transparent;
+}
+
+.app--anime
+  :is(.collapsed-left, .collapsed-right)
+  :is(.icon-button, .collapsed-panel):hover {
+  color: var(--wb-icon-hover-ink);
+  background: var(--wb-icon-hover-surface);
+}
+
+.app--anime .document-scroll {
+  padding-bottom: 24px;
+  background: transparent;
+  scrollbar-color: color-mix(in srgb, var(--quiet) 22%, transparent) transparent;
+}
+
+.app--anime .document-article {
+  position: relative;
+  width: calc(100% - 32px);
+  max-width: 820px;
+  margin: 8px auto 30px;
+  padding: clamp(28px, 5.4cqi, 48px) clamp(24px, 5.8cqi, 58px) 56px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.app--anime .document-article::before {
+  display: none;
+}
+
+.app--anime .document-article .ui-input.document-title-input {
+  color: #34293e;
+  font-size: clamp(25px, 4.8cqi, 34px);
+  font-weight: 760;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.app--anime .doc-body {
+  margin-top: clamp(24px, 3.8cqi, 32px);
+}
+
+.app--anime .doc-body .markdown,
+.app--anime .doc-rich-body {
+  color: #45394b;
+  font-size: 14.5px;
+  line-height: 1.82;
+}
+
+.app--anime .doc-body .markdown > :is(h1, h2, h3, h4, h5, h6):first-child {
+  margin-top: 0;
+}
+
+.app--anime .doc-body .markdown h1 {
+  margin: 1.5em 0 0.6em;
+  color: #3f2d44;
+  font-size: 24px;
+  font-weight: 760;
+  line-height: 1.3;
+}
+
+.app--anime .doc-body .markdown h2 {
+  margin: 1.6em 0 0.55em;
+  color: #4d3347;
+  font-size: 19px;
+  font-weight: 720;
+  line-height: 1.4;
+}
+
+.app--anime .doc-body .markdown h3 {
+  margin: 1.35em 0 0.4em;
+  color: #54394f;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.app--anime .doc-body .markdown h4 {
+  margin: 1.2em 0 0.35em;
+  color: #5b4157;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.app--anime .doc-body .markdown h5 {
+  margin: 1.1em 0 0.3em;
+  color: #6a5066;
+  font-size: 14px;
+  font-weight: 660;
+  line-height: 1.5;
+}
+
+.app--anime .doc-body .markdown h6 {
+  margin: 1.1em 0 0.3em;
+  color: #7a6176;
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.app--anime .doc-body .markdown :is(td, th) {
+  border-color: #e9dde1;
+  padding: 8px 10px;
+}
+
+.app--anime .doc-body .markdown th {
+  color: #513649;
+  background: #fdf0f3;
+  font-weight: 680;
+}
+
+.app--anime .doc-body .markdown blockquote {
+  border-left-color: #c9829e;
+  border-radius: 0 10px 10px 0;
+  color: #6d5368;
+  background: #fcf1f3;
+}
+
+.app--anime .doc-body .markdown code {
+  color: #8b4a67;
+  background: #fdf0f2;
+}
+
+.app--anime .doc-source-actions :is(a, button) {
+  color: var(--muted);
+}
+
+.app--anime .doc-formatting {
+  min-height: var(--wb-tool-rail, 40px);
+  border-bottom-color: transparent;
+  background: transparent;
+}
+
+.app--anime .chat-pane {
+  flex: none;
+  min-height: 0;
+  background: transparent;
+}
+
+.app--anime .chat-pane .composer-wrap {
+  max-width: 820px;
+  padding-block: 4px 8px;
+}
+
+.app--anime .dsh-user-bubble {
+  max-width: 100%;
+  padding: 10px 16px;
+  border-radius: 20px 20px 7px 20px;
+  color: #fff9fd;
+  background: #45374f;
+  box-shadow:
+    0 9px 24px #39243a20,
+    inset 0 1px 0 #ffffff1f;
+  font-size: 14px;
+  line-height: 1.72;
+  overflow-wrap: anywhere;
+}
+
+.app--anime .chat-attachment {
+  border-color: #e8d5dd;
+  border-radius: 999px;
+  background: var(--glass-control);
+}
+
+.app--anime .chat-reply-body .markdown {
+  color: #463244;
+}
+
+.app--anime .chat-reply-body .markdown :is(h2, h3, h4, h5, h6) {
+  color: #4c3448;
+}
+
+.app--anime .chat-reply-body .markdown blockquote {
+  border-left-color: #c68ba3;
+  border-radius: 0 8px 8px 0;
+  background: #fdf0f3;
+}
+
+.app--anime .chat-reply-body .markdown code {
+  color: #8b4a67;
+  background: #fdf0f2;
+}
+
+.app--anime .chat-flight-bubble {
+  padding: 0;
+  color: #35243f;
+  background:
+    radial-gradient(
+      120% 140% at 16% 0%,
+      rgb(255 255 255 / 62%) 0%,
+      rgb(255 255 255 / 12%) 40%,
+      transparent 68%
+    ),
+    linear-gradient(
+      135deg,
+      rgb(255 252 254 / 28%) 0%,
+      rgb(255 238 247 / 14%) 50%,
+      rgb(247 214 231 / 24%) 100%
+    );
+  border: 1px solid rgb(255 255 255 / 60%);
+  box-shadow:
+    0 22px 50px #4a2d4222,
+    0 0 0 1px #8b5e7814,
+    inset 0 1px 0 #ffffffd6,
+    inset 0 -18px 30px #ad78951a;
+}
+
+.app--anime .chat-flight-bubble.is-bursting {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.app--anime .composer {
+  padding: 8px 10px 7px;
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  background: transparent;
+  box-shadow:
+    0 10px 28px #52304612,
+    inset 0 1px 0 #ffffff5c;
+  --liquid-glass-backdrop: blur(16px) saturate(1.55) brightness(1.03);
+  backdrop-filter: var(--liquid-glass-backdrop);
+}
+
+.app--anime .composer:focus-within {
+  border-color: var(--selected-border);
+  box-shadow:
+    0 10px 28px #52304612,
+    inset 0 1px 0 #ffffff5c;
+}
+
+.app--anime .composer textarea {
+  min-height: 36px;
+  padding: 8px 10px 4px;
+  color: #3e3144;
+  font-size: 14px;
+  line-height: 24px;
+}
+
+.app--anime .composer textarea::placeholder {
+  color: var(--muted);
+}
+
+.app--anime .composer-toolbar {
+  min-height: 30px;
+}
+
+.app--anime .composer-toolbar .send-button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--action-fill);
+  box-shadow: 0 6px 16px #8c3c602e;
+}
+
+.app--anime .composer-toolbar .send-button:not(:disabled):hover {
+  background: var(--action-hover);
+}
+
+.app--anime .composer-toolbar .send-button:disabled {
+  opacity: 1;
+  color: var(--control-disabled-ink);
+  background: var(--control-disabled);
+  box-shadow: none;
+}
+
+.app--anime .reference-chip {
+  border-color: #e8d6de;
+  border-radius: 999px;
+  color: #875d76;
+  background: var(--glass-control);
+}
+
+.app--anime .prototype {
+  background: transparent;
+}
+
+.app--anime .prototype-board {
+  background: transparent;
+}
+
+.app--anime .prototype-empty {
+  color: #887582;
+}
+
+.app--anime .empty-mark {
+  color: #a57087;
+  background: #f8e7ea;
+}
+
+.app--anime .network-banner {
+  color: #8c3d55;
+  border-bottom-color: #e6d4db;
+  background: #fdf2f3;
+}
+
+.app--anime .toast {
+  border-color: #e6d5dc;
+  border-radius: 14px;
+  background: #fffdf9;
+  box-shadow:
+    0 16px 42px #43303a24,
+    0 2px 8px #43303a12;
+}
+
+.app--anime .modal {
+  border: 1px solid rgb(255 255 255 / 72%);
+  border-radius: 22px;
+  background:
+    radial-gradient(
+      120% 140% at 14% 0%,
+      rgb(255 255 255 / 82%) 0%,
+      rgb(255 255 255 / 0%) 56%
+    ),
+    linear-gradient(
+      135deg,
+      rgb(255 252 254 / 92%) 0%,
+      rgb(255 246 250 / 84%) 48%,
+      rgb(247 233 241 / 88%) 100%
+    );
+  box-shadow:
+    0 30px 90px rgb(45 28 48 / 34%),
+    0 4px 16px rgb(45 28 48 / 14%),
+    inset 0 1px 0 rgb(255 255 255 / 95%),
+    inset 0 -26px 52px rgb(173 120 149 / 9%);
+  --liquid-glass-backdrop: blur(30px) saturate(1.3);
+  backdrop-filter: var(--liquid-glass-backdrop);
+}
+
+.app--anime .modal::backdrop {
+  background:
+    radial-gradient(90% 90% at 50% 18%, rgb(255 245 250 / 12%), transparent 62%),
+    rgb(33 27 44 / 48%);
+  backdrop-filter: blur(10px) saturate(0.9);
+}
+
+.app--anime .modal-header {
+  padding: 14px 16px 12px 20px;
+  border-bottom: 0;
+  background: transparent;
+}
+
+.app--anime .modal .modal-header h2 {
+  color: #3c2c42;
+  font-size: 16px;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+}
+
+.app--anime .modal-header .icon-button {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+
+.app--anime .modal-header .icon-button:hover:not(:disabled) {
+  color: var(--accent-strong);
+  background: rgb(255 255 255 / 48%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 70%);
+}
+
+.app--anime .modal-body {
+  padding: 18px 20px 20px;
+}
+
+.app--anime .modal :is(.primary-button, .secondary-button) {
+  min-height: 32px;
+  padding-inline: 14px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.app--anime .modal .secondary-button {
+  border: 1px solid rgb(91 72 90 / 16%);
+  background: rgb(255 255 255 / 48%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 72%);
+  backdrop-filter: none;
+}
+
+.app--anime .modal .secondary-button:hover:not(:disabled) {
+  border-color: rgb(152 74 112 / 28%);
+  background: rgb(255 255 255 / 68%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 82%);
+}
+
+.app--anime .modal .primary-button:where(:not(.danger-button)) {
+  border: 1px solid rgb(143 65 98 / 18%);
+  background: linear-gradient(180deg, #b05c80 0%, #92425f 100%);
+  box-shadow:
+    0 6px 16px rgb(140 59 95 / 14%),
+    inset 0 1px 0 rgb(255 255 255 / 16%);
+}
+
+.app--anime
+  .modal
+  .primary-button:where(:not(.danger-button)):hover:not(:disabled) {
+  background: linear-gradient(180deg, #a44f74 0%, #7c3452 100%);
+}
+
+.app--anime .modal .danger-button {
+  border: 1px solid rgb(143 47 71 / 18%);
+  background: linear-gradient(180deg, #b24a64 0%, #9b3852 100%);
+  box-shadow:
+    0 6px 16px rgb(141 47 71 / 16%),
+    inset 0 1px 0 rgb(255 255 255 / 16%);
+}
+
+.app--anime .modal .danger-button:hover:not(:disabled) {
+  background: linear-gradient(180deg, #a63f59 0%, #882f47 100%);
+}
+
+.app--anime .form-stack label:not(.checkbox-line) {
+  color: #543c51;
+}
+
+.app--anime .form-stack input:not([type="checkbox"], [hidden]),
+.app--anime .form-stack textarea,
+.app--anime .form-stack select {
+  border-color: var(--control-border);
+  border-radius: 10px;
+  background: #fffaf6;
+}
+
+.app--anime
+  .form-stack
+  :is(.ui-input, .ui-select, .ui-textarea):hover:not(:disabled, :focus) {
+  border-color: var(--control-hover-border);
+}
+
+.app--anime .form-stack input:focus,
+.app--anime .form-stack textarea:focus,
+.app--anime .form-stack select:focus {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px #dbbcc72e;
+}
+
+.app--anime .callout,
+.app--anime .publication-preview {
+  border-color: #e9dbe1;
+  border-radius: 12px;
+  background: #fbf1f3;
+}
+
+.app--anime .checkbox-line .checkbox-face {
+  border-color: var(--control-border);
+  border-radius: 6px;
+}
+
+.app--anime .checkbox-line input:checked + .checkbox-face {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+}
+
+.app--anime .mobile-tabs {
+  border-bottom-color: #e8dce1;
+  background: #fffaf6;
+}
+
+.app--anime .mobile-tabs button[aria-current="page"] {
+  border-color: var(--accent);
+  background: #fff1f5;
+}
+
+.app--anime .app-loading {
+  color: #7d6d7a;
+  background:
+    radial-gradient(circle at 50% 38%, #fae9ec 0, transparent 26%), #fffaf6;
+}
+
+.app--anime .app-loading .brand-mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: #f6e5e9;
+}
+
+@media (max-width: 760px) {
+  .app--anime .app-header {
+    height: 54px;
+    min-height: 54px;
+  }
+
+  .app--anime .app-header[data-rail="true"] .app-identity {
+    flex-basis: auto;
+  }
+
+  .app--anime .header-stage {
+    border: 0;
+  }
+
+  .app--anime .workspace-center {
+    padding-bottom: 0;
+  }
+}
+
+.app--anime [data-liquid-glass="refracting"],
+.select-menu-list[data-theme="anime"][data-liquid-glass="refracting"] {
+  backdrop-filter: var(--liquid-glass-refraction) var(--liquid-glass-backdrop);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app--anime *,
+  .app--anime *::before,
+  .app--anime *::after {
+    scroll-behavior: auto;
+    transition: none;
+    animation: none;
+  }
+}
