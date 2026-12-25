@@ -286,7 +286,6 @@ interface PrototypeProps {
   view: ProjectView;
   onView: (change: Partial<ProjectView>) => void;
   onCollapse?: (() => void) | undefined;
-  onReference: (label: string) => void;
   focused?: boolean | undefined;
   onToggleFocus?: (() => void) | undefined;
 }
@@ -308,7 +307,6 @@ export function PrototypePane({
   view,
   onView,
   onCollapse,
-  onReference,
   focused = false,
   onToggleFocus,
 }: PrototypeProps) {
@@ -365,9 +363,6 @@ export function PrototypePane({
         revision={prototype?.revision}
         onFrameNavigate={(pageId, previewState) =>
           onView({ pageId, previewState, surfaceId: item.id })
-        }
-        onSelect={(label, location) =>
-          onReference([item.name, location, label].filter(Boolean).join(' / '))
         }
       />
     );
@@ -471,7 +466,6 @@ export function PrototypePane({
 }
 
 interface DeviceProps {
-  onSelect: (label?: string, location?: string | undefined) => void;
   projectId: string;
   surface: Surface;
   page?: Page | undefined;
@@ -487,7 +481,6 @@ function DeviceFrame({
   state,
   revision,
   onFrameNavigate,
-  onSelect,
 }: DeviceProps) {
   const slot = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -523,17 +516,6 @@ function DeviceFrame({
         event.source !== frame.current?.contentWindow
       )
         return;
-      if (event.data?.type === 'pm-workbench-select') {
-        const text =
-          typeof event.data.text === 'string'
-            ? event.data.text.trim().slice(0, 120)
-            : '';
-        const location = surface.pages.find(
-          (item) => item.id === event.data.pageId,
-        )?.title;
-        if (text) onSelect(text, location);
-        return;
-      }
       if (event.data?.type !== 'pm-workbench-navigate') return;
       const nextPage = surface.pages.find(
         (item) => item.id === event.data.pageId,
@@ -543,7 +525,7 @@ function DeviceFrame({
     }
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [onFrameNavigate, onSelect, surface.pages]);
+  }, [onFrameNavigate, surface.pages]);
   if (!viewport) return null;
   const profile = deviceProfile(viewport);
   const frameWidth = viewport.width + profile.bezel * 2;

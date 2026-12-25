@@ -13,7 +13,6 @@ import {
 } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type {
-  Conversation,
   Doc,
   HtmlPrototype,
   Page,
@@ -132,11 +131,11 @@ export function parsePrototype(value: unknown): Prototype {
   return { surfaces, revision: ident(data.revision) };
 }
 
-type ProjectDisk = Omit<Project, 'conversations' | 'documents'> & {
+type ProjectDisk = Omit<Project, 'documents'> & {
   documents: Omit<Doc, 'body' | 'revision'>[];
 };
 function envelope(p: Project): ProjectDisk {
-  const { conversations: _conversations, documents, ...metadata } = p;
+  const { documents, ...metadata } = p;
   return {
     ...metadata,
     documents: documents.map(
@@ -324,11 +323,10 @@ export async function readProjects(root: string): Promise<Project[]> {
         return withBody({ ...d, body, revision: '' }, body);
       }),
     );
-    output.push({ ...data, documents, conversations: [] });
+    output.push({ ...data, documents });
   }
   return output;
 }
-type Device = Record<string, Conversation[]>;
 export type ProjectAsset = { filename: string; bytes: Buffer };
 type PendingWrite =
   | Project
@@ -355,13 +353,11 @@ async function requireRealDirectoryIfPresent(path: string) {
 
 export class Store {
   readonly dataRoot: string;
-  readonly deviceFile: string;
   readonly journal: string;
   projects: Project[] = [];
   private queue: Promise<unknown> = Promise.resolve();
   constructor(readonly root: string) {
     this.dataRoot = join(root, 'workspace');
-    this.deviceFile = join(root, 'device.json');
     this.journal = join(root, 'pending.json');
   }
   exclusive<T>(fn: () => Promise<T>): Promise<T> {
@@ -370,6 +366,13 @@ export class Store {
     return job;
   }
   async init(demos: boolean) {
+    const projectsDirectory = join(this.dataRoot, 'projects');
+    const freshWorkspace = !(await lstat(projectsDirectory).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      },
+    ));
     await mkdir(join(this.dataRoot, 'projects'), {
       recursive: true,
       mode: 0o700,
@@ -383,11 +386,7 @@ export class Store {
     }
     await this.removeLegacyPublicationData();
     await this.reload();
-    if (
-      demos &&
-      this.projects.length === 0 &&
-      !(await exists(this.deviceFile))
-    ) {
+    if (demos && this.projects.length === 0 && freshWorkspace) {
       for (const p of demoProjects()) await this.save(p);
     }
   }
@@ -426,33 +425,13 @@ export class Store {
       if (changed) await atomic(path, json(raw));
     }
   }
-  private async device(): Promise<Device> {
-    return (await exists(this.deviceFile))
-      ? readJson<Device>(this.deviceFile)
-      : {};
-  }
   async reload() {
-    const [projects, device] = await Promise.all([
-      readProjects(this.dataRoot),
-      this.device(),
-    ]);
-    this.projects = projects.map((p) => ({
-      ...p,
-      conversations: (device[p.id] ?? []).map((c) =>
-        c.status === 'running' ? { ...c, status: 'failed' } : c,
-      ),
-    }));
+    this.projects = await readProjects(this.dataRoot);
   }
   get(key: string): Project {
     const project = this.projects.find((p) => p.id === key);
     if (!project) throw new Error('未找到项目');
     return project;
-  }
-  async saveDevice(p: Project) {
-    const device = await this.device();
-    device[p.id] = p.conversations;
-    await atomic(this.deviceFile, json(device));
-    this.replace(p);
   }
   async save(p: Project, assets: readonly ProjectAsset[] = []) {
     const updated = {
@@ -481,20 +460,6 @@ export class Store {
     const updated = {
       ...p,
       documents: p.documents.filter((doc) => doc.id !== documentId),
-      conversations: p.conversations.map((chat) => {
-        const next = { ...chat };
-        if (next.documentId === documentId) delete next.documentId;
-        next.messages = next.messages.map((msg) => {
-          if (!msg.links?.some((link) => link.documentId === documentId))
-            return msg;
-          const links = msg.links.filter(
-            (link) => link.documentId !== documentId,
-          );
-          const { links: _links, ...message } = msg;
-          return links.length ? { ...message, links } : message;
-        });
-        return next;
-      }),
     };
     await this.commit({
       operation: 'delete-document',
@@ -533,9 +498,6 @@ export class Store {
       const projects = await this.deletionRoot();
       return async () => {
         await rm(join(projects, projectId), { recursive: true, force: true });
-        const device = await this.device();
-        delete device[projectId];
-        await atomic(this.deviceFile, json(device));
       };
     }
     if (write.operation === 'save-illustrated-project') {
@@ -620,9 +582,6 @@ export class Store {
     const metadata = json(envelope(p));
     if (!(await exists(path)) || (await readFile(path, 'utf8')) !== metadata)
       await atomic(path, metadata);
-    const device = await this.device();
-    device[p.id] = p.conversations;
-    await atomic(this.deviceFile, json(device));
   }
   async asset(
     projectId: string,

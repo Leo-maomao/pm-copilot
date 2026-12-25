@@ -15,10 +15,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as wait } from 'node:timers/promises';
 import { Store, withBody } from '../dist/data.js';
 import { demoProjects } from '../dist/samples.js';
-import { parseProposal } from '../dist/workflow.js';
 
 async function launch(t, environment = {}, seed) {
   const root = await mkdtemp(join(tmpdir(), 'pm-workbench-test-'));
@@ -30,7 +28,6 @@ async function launch(t, environment = {}, seed) {
       PM_WORKBENCH_HOME: root,
       PM_WORKBENCH_PORT: '0',
       PM_WORKBENCH_DEMO: '1',
-      PM_WORKBENCH_CODEX_ENABLED: '0',
       PM_WORKBENCH_GITHUB_TOKEN: '',
       ...environment,
     },
@@ -60,66 +57,8 @@ async function launch(t, environment = {}, seed) {
   const snapshot = async () => (await get('/api/workspace')).json();
   const project = async () =>
     (await snapshot()).projects.find((p) => p.id === 'shop');
-  const settle = async (chatId) => {
-    for (let i = 0; i < 25; i++) {
-      const p = await project(),
-        c = p.conversations.find((c) => c.id === chatId);
-      if (c.status !== 'running') return p;
-      await wait(75);
-    }
-    throw new Error('chat did not settle');
-  };
-  return { get, write, snapshot, project, settle, origin, root };
+  return { get, write, snapshot, project, origin, root };
 }
-
-test('workspace exposes configured models and messages reject invalid selections before saving', async (t) => {
-  const { snapshot, write, project } = await launch(t, {
-    PM_WORKBENCH_CODEX_ENABLED: '1',
-    PM_WORKBENCH_CODEX_BIN: process.execPath,
-    PM_WORKBENCH_AI_MODEL: 'fixture-alpha',
-    PM_WORKBENCH_AI_MODELS: 'fixture-beta,fixture-alpha',
-    PM_WORKBENCH_AI_BASE_URL: 'https://example.invalid/v1',
-    PM_WORKBENCH_AI_API_KEY: 'synthetic-only',
-  });
-  const workspace = await snapshot();
-  assert.equal(workspace.models.default, 'fixture-alpha');
-  assert.deepEqual(
-    workspace.models.available.map((model) => model.id),
-    ['fixture-alpha', 'fixture-beta'],
-  );
-  // Unknown ids fall back to generic metadata; the real catalog is a
-  // per-machine file outside the repository.
-  assert.deepEqual(
-    workspace.models.available[0].efforts.map((effort) => effort.id),
-    ['low', 'medium', 'high'],
-  );
-  assert.equal(workspace.models.available[0].defaultEffort, 'medium');
-  assert.equal(workspace.connections.agent, true);
-  assert.ok(!JSON.stringify(workspace).includes('synthetic-only'));
-  const before = await project();
-  for (const model of ['unconfigured', '', 42, null]) {
-    const result = await write(
-      '/api/projects/shop/conversations/shop-initial/messages',
-      {
-        text: '模型校验测试',
-        model,
-      },
-    );
-    assert.equal(result.status, 400);
-  }
-  for (const effort of ['unconfigured', '', 42, null]) {
-    const result = await write(
-      '/api/projects/shop/conversations/shop-initial/messages',
-      {
-        text: '推理强度校验测试',
-        model: 'fixture-alpha',
-        effort,
-      },
-    );
-    assert.equal(result.status, 400);
-  }
-  assert.deepEqual((await project()).conversations, before.conversations);
-});
 
 test('project links are optional, validated and persist across reloads', async (t) => {
   const { write, root } = await launch(t);
@@ -177,7 +116,6 @@ test('static HTML prototypes are exposed only through their project route', asyn
         description: '',
         categories: ['需求文档'],
         documents: [],
-        conversations: [],
         prototype: { revision: 'empty', surfaces: [] },
         htmlPrototype: {
           width: 375,
@@ -265,7 +203,6 @@ test('static HTML prototype surfaces use declared, isolated project files', asyn
         name: '多端项目',
         description: '',
         documents: [],
-        conversations: [],
         prototype: { revision: 'empty', surfaces: [] },
         history: [],
       };
@@ -372,7 +309,6 @@ test('static HTML prototype surface metadata rejects duplicate IDs and invalid f
           name: '无效项目',
           description: '',
           documents: [],
-          conversations: [],
           prototype: { revision: 'empty', surfaces: [] },
           htmlPrototype: { ...frame, surfaces },
           history: [],
@@ -434,6 +370,27 @@ test('document categories can be renamed and deleted with their documents', asyn
   assert.ok(!next.categories.includes('产品规划'));
 });
 
+test('removed conversation, model and runtime endpoints are unavailable', async (t) => {
+  const { get, write } = await launch(t);
+  for (const [path, body, method] of [
+    ['/api/projects/shop/conversations', { title: '新会话' }, 'POST'],
+    [
+      '/api/projects/shop/conversations/shop-initial/messages',
+      { text: '继续' },
+      'POST',
+    ],
+    ['/api/projects/shop/conversations/shop-initial', { title: '改名' }, 'PUT'],
+    ['/api/projects/shop/conversations/shop-initial/stop', {}, 'POST'],
+    ['/api/projects/shop/conversations/shop-initial', undefined, 'DELETE'],
+    ['/api/models', undefined, 'GET'],
+    ['/api/runtime', undefined, 'GET'],
+  ]) {
+    const response =
+      method === 'GET' ? await get(path) : await write(path, body, method);
+    assert.equal(response.status, 404, `${method} ${path}`);
+  }
+});
+
 test('removed project document import endpoint is not available', async (t) => {
   const { write } = await launch(t);
   const response = await write('/api/projects/shop/import', { urls: [] });
@@ -455,7 +412,6 @@ test('project editing preserves its identity, documents, and legacy repository',
   assert.deepEqual(updated.links, links);
   assert.equal(updated.repository, previous.repository);
   assert.deepEqual(updated.documents, previous.documents);
-  assert.deepEqual(updated.conversations, previous.conversations);
   assert.equal(
     (await write('/api/projects/shop', { name: '空链接', links: [] }, 'PUT'))
       .status,
@@ -562,80 +518,6 @@ test('capture endpoint rejects untrusted dimensions before rendering', async (t)
   );
 });
 
-test('AI proposals bind multiple scenes to unique markers in new and existing documents', () => {
-  const project = demoProjects()[0];
-  const mark = (id) => `<!-- pm-copilot-illustration:${id} -->`;
-  const draft = {
-    reply: '补齐正式需求和配图',
-    documents: [
-      {
-        id: 'refund',
-        documentKey: 'existing',
-        title: '订单退款 · 一期',
-        category: '需求文档',
-        body: `## 交互与异常\n\n${mark('form')}`,
-      },
-      {
-        documentKey: 'added',
-        title: '订单退款 · 一期',
-        category: '需求文档',
-        body: `## 接口与数据\n\n${mark('review')}`,
-      },
-    ],
-    illustrations: [
-      {
-        documentKey: 'existing',
-        placement: 'form',
-        surfaceId: 'mobile',
-        pageId: 'refund-form',
-        state: '可申请',
-      },
-      {
-        documentKey: 'added',
-        placement: 'review',
-        surfaceId: 'admin',
-        pageId: 'refund-review',
-        state: '有待审核退款',
-      },
-    ],
-  };
-  const parse = (value) => parseProposal(JSON.stringify(value), project);
-  const proposal = parse(draft);
-  assert.equal(proposal.illustrations?.length, 2);
-  assert.equal(proposal.illustrations?.[0]?.documentId, 'refund');
-  assert.equal(
-    proposal.illustrations?.[1]?.documentId,
-    proposal.documents?.[1]?.id,
-  );
-  assert.notEqual(proposal.illustrations?.[1]?.documentId, 'refund');
-  assert.equal(proposal.illustrations?.[1]?.placement, 'review');
-  for (const body of [
-    `\x60\x60\x60md\n\n${mark('form')}\n\n\x60\x60\x60`,
-    `${mark('form')}\n\n${mark('form')}`,
-    '## 缺少插图位置',
-    `段落中的 ${mark('form')}`,
-  ]) {
-    assert.throws(
-      () =>
-        parse({
-          ...draft,
-          documents: [{ ...draft.documents[0], body }, draft.documents[1]],
-        }),
-      /配图/,
-    );
-  }
-  assert.throws(() => parse({ ...draft, illustrations: [] }), /未绑定/);
-  assert.throws(() => parse({ ...draft, documents: [] }), /目标文档/);
-  assert.throws(
-    () =>
-      parse({
-        ...draft,
-        illustrations: [draft.illustrations[0], ...draft.illustrations],
-      }),
-    /唯一插图位置/,
-  );
-});
-
 test('document saves accept captured figures and plain text without extra sync state', async (t) => {
   const { write, project } = await launch(t);
   const path = '/api/projects/shop/documents/refund';
@@ -707,45 +589,10 @@ test('illustrated project commits recover attachments together with Markdown aft
   await assert.rejects(readFile(recovery.journal), { code: 'ENOENT' });
 });
 
-test('conversation deletion removes local chat state without changing documents or prototype', async (t) => {
+test('document deletion checks its revision and removes the Markdown', async (t) => {
   const { write, project, root } = await launch(t);
-  const before = await project();
-  const target = before.conversations[0];
-  assert.ok(target);
-  const response = await write(
-    `/api/projects/shop/conversations/${target.id}`,
-    undefined,
-    'DELETE',
-  );
-  assert.equal(response.status, 200);
-  const after = await project();
-  assert.equal(
-    after.conversations.some((item) => item.id === target.id),
-    false,
-  );
-  assert.deepEqual(after.documents, before.documents);
-  assert.deepEqual(after.prototype, before.prototype);
-  const reloaded = new Store(root);
-  await reloaded.init(false);
-  assert.equal(
-    reloaded.get('shop').conversations.some((item) => item.id === target.id),
-    false,
-  );
-});
-
-test('document deletion checks its revision, removes the Markdown and preserves conversations', async (t) => {
-  const { write, settle, root } = await launch(t);
-  const chat = '/api/projects/shop/conversations/shop-initial/messages';
-  assert.equal(
-    (await write(chat, { text: '帮我找订单退款 · 一期和退款一期业务决策' }))
-      .status,
-    200,
-  );
-  const previous = await settle('shop-initial');
+  const previous = await project();
   const document = previous.documents.find((doc) => doc.id === 'refund');
-  const originalLinks = previous.conversations[0].messages.at(-1).links;
-  assert.ok(originalLinks.some((link) => link.documentId === 'refund'));
-  assert.ok(originalLinks.some((link) => link.documentId !== 'refund'));
   const path = '/api/projects/shop/documents/refund';
   const store = new Store(root);
   const markdown = join(
@@ -766,18 +613,6 @@ test('document deletion checks its revision, removes the Markdown and preserves 
   assert.equal(
     updated.documents.some((doc) => doc.id === 'refund'),
     false,
-  );
-  assert.equal(
-    updated.conversations.some((chat) => chat.documentId === 'refund'),
-    false,
-  );
-  assert.deepEqual(
-    updated.conversations.map((chat) => chat.messages.map((msg) => msg.text)),
-    previous.conversations.map((chat) => chat.messages.map((msg) => msg.text)),
-  );
-  assert.deepEqual(
-    updated.conversations[0].messages.at(-1).links,
-    originalLinks.filter((link) => link.documentId !== 'refund'),
   );
   await assert.rejects(readFile(markdown), { code: 'ENOENT' });
   await store.init(false);
@@ -841,20 +676,14 @@ test('document saves refuse a symlinked project directory', async (t) => {
   );
 });
 
-test('project deletion refuses a pending task and removes local project data', async (t) => {
-  const { get, write, root, settle } = await launch(t);
+test('project deletion removes local project data', async (t) => {
+  const { get, origin, root } = await launch(t);
   const path = '/api/projects/shop';
-  const message = await write(`${path}/conversations/shop-initial/messages`, {
-    text: '模拟失败演示',
-  });
-  assert.equal(message.status, 200);
-  assert.equal((await write(path, {}, 'DELETE')).status, 409);
-  await settle('shop-initial');
   const store = new Store(root);
   await store.asset('shop', 'test.png', Buffer.from('test attachment'));
   const deleted = await get(path, {
     method: 'DELETE',
-    headers: { Origin: new URL(message.url).origin },
+    headers: { Origin: origin },
   });
   assert.equal(deleted.status, 200);
   const { projects } = await deleted.json();
@@ -864,10 +693,6 @@ test('project deletion refuses a pending task and removes local project data', a
   );
   assert.ok(projects.length > 0);
   await assert.rejects(store.asset('shop', 'test.png'), { code: 'ENOENT' });
-  assert.equal(
-    Object.hasOwn(JSON.parse(await readFile(store.deviceFile, 'utf8')), 'shop'),
-    false,
-  );
   await store.init(true);
   assert.equal(
     store.projects.some((p) => p.id === 'shop'),
@@ -932,7 +757,6 @@ test('renaming a document and its mirrored Markdown heading does not trigger pro
   assert.equal(response.status, 200);
   const after = await project();
   assert.equal(after.documents.find((item) => item.id === 'refund').body, body);
-  assert.equal(after.conversations.length, before.conversations.length);
 });
 
 test('origin protections, stale revision rejection and independent Markdown/device storage', async (t) => {
@@ -989,34 +813,7 @@ test('origin protections, stale revision rejection and independent Markdown/devi
   );
 });
 
-test('failed AI changes retain both outputs; document saves never create sync conversations', async (t) => {
-  const { write, project, settle } = await launch(t);
-  const initial = await project(),
-    original = initial.documents.find((d) => d.id === 'refund');
-  const message = '/api/projects/shop/conversations/shop-initial/messages';
-  assert.equal((await write(message, { text: '模拟失败演示' })).status, 200);
-  const failed = await settle('shop-initial');
-  const conversationsBeforeSave = failed.conversations.length;
-  assert.equal(failed.prototype.revision, initial.prototype.revision);
-  assert.equal(
-    failed.documents.find((d) => d.id === 'refund').body,
-    original.body,
-  );
-  const text = `${original.body}\n退款资格变动：变更需要另行讨论。`;
-  const docPath = '/api/projects/shop/documents/refund';
-  assert.equal(
-    (await write(docPath, { body: text, revision: original.revision }, 'PUT'))
-      .status,
-    200,
-  );
-  const after = await project();
-  assert.equal(after.conversations.length, conversationsBeforeSave);
-  assert.equal(after.prototype.revision, initial.prototype.revision);
-  const current = after.documents.find((d) => d.id === 'refund');
-  assert.equal(current.body, text);
-});
-
-test('workbench persists Markdown and prototype separately from local chat state', async (t) => {
+test('workbench persists Markdown and prototype separately', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'pm-workbench-store-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const store = new Store(root);
@@ -1037,247 +834,7 @@ test('workbench persists Markdown and prototype separately from local chat state
   );
   const next = new Store(root);
   await next.init(false);
-  assert.equal(next.get('shop').conversations[0].id, 'shop-initial');
-});
-
-test('question proposals validate structured choices and preserve legacy questions', () => {
-  const project = demoProjects()[0];
-  const question = {
-    prompt: '首版是否包含退款审核？',
-    options: ['包含退款审核', '首版暂缓退款审核'],
-  };
-  const parse = (value) => parseProposal(JSON.stringify(value), project);
-  assert.deepEqual(
-    parse({ reply: '请判断首版范围。', question }).question,
-    question,
-  );
-  assert.equal(parse({ reply: '请补充范围。', question: true }).question, true);
-  assert.equal(
-    parse({ reply: '已完成。', question: false }).question,
-    undefined,
-  );
-  assert.deepEqual(
-    parse({
-      reply: '请补充。',
-      question: { prompt: '具体调整什么？', options: [] },
-    }).question.options,
-    [],
-  );
-  // Question turns cannot smuggle work-product changes through the parser.
-  const pending = parse({
-    reply: '请判断。',
-    question,
-    documents: [{ invalid: true }],
-    prototype: { invalid: true },
-    baseline: true,
-  });
-  assert.equal(pending.documents, undefined);
-  assert.equal(pending.prototype, undefined);
-  assert.equal(pending.baseline, undefined);
-  for (const invalid of [
-    null,
-    '确认',
-    { prompt: '', options: [] },
-    { prompt: '选择', options: ['A', ' A '] },
-    { prompt: '选择', options: [42] },
-    { prompt: '选择', options: [''] },
-    { prompt: '选择', options: Array.from({ length: 7 }, (_, i) => String(i)) },
-  ]) {
-    assert.throws(() => parse({ reply: '请判断。', question: invalid }));
-  }
-});
-
-test('question answers persist choices, reject stale or duplicate submissions, and accept legacy replies', async (t) => {
-  const { write, project, settle, root } = await launch(t);
-  const path = '/api/projects/shop/conversations/shop-initial/messages';
-  assert.equal((await write(path, { text: '还原订单现状' })).status, 200);
-  const waiting = (await settle('shop-initial')).conversations.find(
-    (c) => c.id === 'shop-initial',
-  );
-  assert.equal(waiting.status, 'waiting');
-  const question = waiting.messages.at(-1);
-  assert.equal(question.question.options.length, 2);
-  const reload = new Store(root);
-  await reload.init(false);
-  assert.deepEqual(
-    reload
-      .get('shop')
-      .conversations.find((c) => c.id === waiting.id)
-      .messages.at(-1),
-    question,
-  );
-  for (const payload of [
-    {
-      text: '伪造回答',
-      answer: { messageId: question.id, option: '不存在的选项' },
-    },
-    {
-      text: '不匹配的回答',
-      answer: { messageId: question.id, option: question.question.options[0] },
-    },
-  ])
-    assert.equal((await write(path, payload)).status, 400);
-  assert.equal(
-    (
-      await write(path, {
-        text: '回答',
-        answer: { messageId: 'stale-question' },
-      })
-    ).status,
-    409,
-  );
-  assert.deepEqual(
-    (await project()).conversations.find((c) => c.id === waiting.id),
-    waiting,
-  );
-  const answer = {
-    text: question.question.options[0],
-    answer: { messageId: question.id, option: question.question.options[0] },
-  };
-  const results = await Promise.all([write(path, answer), write(path, answer)]);
-  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
-  await settle(waiting.id);
-  await reload.reload();
-  const saved = reload
-    .get('shop')
-    .conversations.find((c) => c.id === waiting.id);
-  assert.equal(
-    saved.messages.filter((m) => m.answerTo === question.id).length,
-    1,
-  );
-  assert.equal(
-    saved.messages.find((m) => m.answerTo === question.id).text,
-    answer.text,
-  );
-  assert.equal((await write(path, { text: '还原订单现状' })).status, 200);
-  const next = (await settle(waiting.id)).conversations
-    .find((c) => c.id === waiting.id)
-    .messages.at(-1);
-  assert.equal(
-    (
-      await write(path, {
-        text: '需要调整订单现状，我来补充具体差异。',
-        answer: { messageId: next.id },
-      })
-    ).status,
-    200,
-  );
-  const adjusted = (await settle(waiting.id)).conversations.find(
-    (c) => c.id === waiting.id,
-  );
-  assert.equal(adjusted.status, 'waiting');
-  assert.deepEqual(adjusted.messages.at(-1).question, {
-    prompt: '哪些地方需要调整？',
-    options: [],
-  });
-  // Seed an existing boolean waiting message with no question metadata.
-  const legacy = await launch(t, {}, async (legacyRoot) => {
-    const store = new Store(legacyRoot);
-    await store.init(true);
-    const p = store.get('shop');
-    const c = p.conversations[0];
-    await store.saveDevice({
-      ...p,
-      conversations: [
-        {
-          ...c,
-          status: 'waiting',
-          messages: [
-            {
-              id: 'legacy-question',
-              role: 'assistant',
-              text: '需要补充什么？',
-              at: new Date().toISOString(),
-            },
-          ],
-        },
-      ],
-    });
-  });
-  assert.equal(
-    (
-      await legacy.write(path, {
-        text: '补充说明',
-        answer: { messageId: 'legacy-question' },
-      })
-    ).status,
-    200,
-  );
-  await legacy.settle(waiting.id);
-});
-
-test('legacy choice content exposes only an explicit single numbered decision list', async () => {
-  const { questionContent } = await import('@pm-copilot/workbench-domain');
-  const text =
-    '已有材料可供参考。\n\n接下来你想做哪一类？我按你的选择推进：\n\n1. 梳理全貌：还原整体流程。\n2. 处理待确认项：逐条判断。\n3. 修改具体交互：提供页面和场景。\n4. 出完整正式需求：整理文档。\n5. 新产品或新功能探索：先确认目标。\n\n如果选择 3 或 4，请补充页面。';
-  const result = questionContent({ text });
-  assert.equal(result.question.options.length, 5);
-  assert.equal(result.question.options[0], '梳理全貌：还原整体流程。');
-  assert.ok(result.text.includes('如果选择 3 或 4'));
-  assert.ok(!result.text.includes('1. 梳理'));
-  for (const body of [
-    '操作流程\n\n1. 打开订单\n2. 提交退款',
-    '请选择方向\n\n1. A\n3. B',
-    '请选择方向\n\n1. A\n2. B\n3. C\n4. D\n5. E\n6. F\n7. G',
-    '请选择方向\n\n1. A\n2. B\n\n请选择范围\n\n1. C\n2. D',
-    '```\n请选择方向\n\n1. A\n2. B\n```',
-  ])
-    assert.deepEqual(questionContent({ text: body }), { text: body });
-  const question = { prompt: '明确的问题', options: [] };
-  assert.deepEqual(questionContent({ text, question }), { text, question });
-});
-
-test('legacy numbered choices accept exact clicks through the messages API', async (t) => {
-  const { write, project, settle } = await launch(t, {}, async (root) => {
-    const store = new Store(root);
-    await store.init(true);
-    const p = store.get('shop');
-    const c = p.conversations[0];
-    await store.saveDevice({
-      ...p,
-      conversations: [
-        {
-          ...c,
-          status: 'waiting',
-          messages: [
-            {
-              id: 'numbered-question',
-              role: 'assistant',
-              at: new Date().toISOString(),
-              text: '接下来你想做哪一类？\n\n1. 梳理全貌：查看订单流程。\n2. 处理待确认项：确认现状。',
-            },
-          ],
-        },
-      ],
-    });
-  });
-  const path = '/api/projects/shop/conversations/shop-initial/messages';
-  assert.equal(
-    (
-      await write(path, {
-        text: '伪造选项',
-        answer: { messageId: 'numbered-question', option: '伪造选项' },
-      })
-    ).status,
-    400,
-  );
-  const option = '梳理全貌：查看订单流程。';
-  assert.equal(
-    (
-      await write(path, {
-        text: option,
-        answer: { messageId: 'numbered-question', option },
-      })
-    ).status,
-    200,
-  );
-  await settle('shop-initial');
-  assert.equal(
-    (await project()).conversations[0].messages.find(
-      (m) => m.answerTo === 'numbered-question',
-    ).text,
-    option,
-  );
+  assert.equal(next.get('shop').documents[0].id, 'refund');
 });
 
 async function lanAddress(port) {
@@ -1322,14 +879,13 @@ test('LAN readers get a trimmed read-only workspace and cannot write', async (t)
   assert.ok(!text.includes('shop-initial'));
   assert.ok(!text.includes('connections'));
   assert.ok(!text.includes('models'));
-  assert.ok(!text.includes('conversations') || !text.includes('shop-initial'));
+  assert.ok(!text.includes('conversations'));
   assert.ok(!text.includes(root));
   for (const project of shared.projects) {
     assert.equal(project.cRepository, undefined);
     assert.equal(project.repository, undefined);
     assert.equal(project.links, undefined);
     assert.equal(project.history.length, 0);
-    assert.deepEqual(project.conversations, []);
   }
   const doc = shared.projects[0].documents[0];
   assert.ok(doc.body.length > 0);
@@ -1345,7 +901,6 @@ test('LAN readers get a trimmed read-only workspace and cannot write', async (t)
       { body: 'x', revision: 'x' },
     ],
     ['/api/sync', 'POST', {}],
-    ['/api/projects/shop/conversations', 'POST', {}],
   ]) {
     const result = await lanWrite(path, body, method);
     assert.equal(result.status, 403, `${method} ${path}`);
@@ -1521,35 +1076,4 @@ test('legacy Feishu fields are dropped from stored project files on startup', as
   assert.equal(old.publication, undefined);
   assert.equal(old.needsSync, undefined);
   assert.match(old.body, /正文保留/);
-});
-
-test('messages accept several reference images and reject malformed ones', async (t) => {
-  const { write, project, settle } = await launch(t);
-  const image = `data:image/png;base64,${Buffer.from([
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02, 0x03,
-  ]).toString('base64')}`;
-  const path = '/api/projects/shop/conversations/shop-initial/messages';
-  const accepted = await write(path, {
-    text: '两张参考图',
-    images: [image, image],
-  });
-  assert.equal(accepted.status, 200);
-  const chat = (await project()).conversations.find(
-    (item) => item.id === 'shop-initial',
-  );
-  assert.equal(chat.status, 'running');
-  await settle('shop-initial');
-  // How many images a model takes is the provider's call; only the request
-  // budget bounds the list, so a dozen small images are accepted.
-  const many = await write(path, {
-    text: '多张图',
-    images: Array.from({ length: 12 }, () => image),
-  });
-  assert.equal(many.status, 200);
-  await settle('shop-initial');
-  const bad = await write(path, {
-    text: '坏图',
-    images: ['data:image/png;base64,AAAA'],
-  });
-  assert.equal(bad.status, 400);
 });

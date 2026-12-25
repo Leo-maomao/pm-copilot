@@ -26,79 +26,6 @@ export interface Doc {
     placement?: string;
   }[];
 }
-export interface Question {
-  prompt: string;
-  options: string[];
-}
-export interface QuestionAnswer {
-  messageId: string;
-  option?: string;
-}
-export interface Message {
-  id: string;
-  role: 'user' | 'assistant';
-  text: string;
-  at: string;
-  question?: Question;
-  answerTo?: string;
-  links?: { documentId: string; title: string; heading?: string }[];
-}
-/** Present legacy choice questions without changing their persisted message. */
-export function questionContent(message: {
-  text: string;
-  question?: Question | undefined;
-}): {
-  text: string;
-  question?: Question;
-} {
-  if (message.question)
-    return { text: message.text, question: message.question };
-  const text = message.text;
-  if (/^\s*(```|~~~)/m.test(text)) return { text };
-  const blocks = [
-    ...text.matchAll(
-      /(?:^|\n\n)([^\n]+)\n\n((?:[1-6][.、）)] +[^\n]+(?:\n|$)){2,6})/g,
-    ),
-  ];
-  const choices = blocks.filter((match) =>
-    /(?:你.*(?:选择|选哪|哪一类|哪个方向)|请.*(?:选择|选一)|以下.*(?:选项|选择))/.test(
-      match[1] ?? '',
-    ),
-  );
-  if (choices.length !== 1) return { text };
-  const match = choices[0];
-  if (!match) return { text };
-  const lines = (match[2] ?? '').trimEnd().split('\n');
-  const options = lines.map((line, index) => {
-    const item = /^(\d)[.、）)] +(.+)$/.exec(line);
-    return item && Number(item[1]) === index + 1 ? (item[2]?.trim() ?? '') : '';
-  });
-  if (
-    options.some((option) => !option || option.length > 2000) ||
-    new Set(options).size !== options.length
-  )
-    return { text };
-  const start = (match.index ?? 0) + match[0].indexOf(match[2] ?? '');
-  const end = start + (match[2]?.length ?? 0);
-  if (/^\s*\d+[.、）)] /m.test(text.slice(0, start) + text.slice(end)))
-    return { text };
-  // A further numbered line means this was only a prefix of a larger list.
-  if (/^\s*\d+[.、）)] /.test(text.slice(end))) return { text };
-  return {
-    text: `${text.slice(0, start).trimEnd()}\n\n${text.slice(end).trimStart()}`.trim(),
-    question: { prompt: '', options },
-  };
-}
-
-export interface Conversation {
-  id: string;
-  title: string;
-  titleEdited?: boolean;
-  documentId?: string;
-  messages: Message[];
-  status: 'idle' | 'running' | 'waiting' | 'failed';
-  sessionId?: string;
-}
 export interface Page {
   id: string;
   title: string;
@@ -139,7 +66,6 @@ export interface Project {
   repository?: string;
   links?: string[];
   documents: Doc[];
-  conversations: Conversation[];
   prototype: Prototype;
   htmlPrototype?: HtmlPrototype;
   history: { id: string; at: string; label: string; prototype: Prototype }[];
@@ -158,11 +84,7 @@ export function projectCategories(project: {
 }
 export interface Workspace {
   projects: Project[];
-  connections?: { agent: boolean; git: boolean };
-  models?: {
-    available: ModelOption[];
-    default: string;
-  };
+  connections?: { git: boolean };
   notice?: string;
   /** True when the page was opened from another machine on the LAN. */
   readOnly?: boolean;
@@ -176,29 +98,13 @@ export interface Workspace {
 export type DocumentSummary = Omit<Doc, 'body'>;
 export type ProjectSummary = Omit<
   Project,
-  'documents' | 'conversations' | 'repository' | 'links'
+  'documents' | 'repository' | 'links'
 > & { documents: DocumentSummary[] };
 export interface WorkspaceSummary {
   readOnly?: boolean;
   version?: string;
   lanOrigins?: string[];
   projects: ProjectSummary[];
-}
-
-export interface ModelEffortOption {
-  id: string;
-  label: string;
-  description: string;
-}
-
-export interface ModelOption {
-  id: string;
-  label: string;
-  description: string;
-  defaultEffort: string;
-  efforts: ModelEffortOption[];
-  /** False when the model catalog declares no image input modality. */
-  supportsImages?: boolean;
 }
 
 // Older files may mirror their metadata title as the first Markdown heading.

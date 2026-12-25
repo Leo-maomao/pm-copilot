@@ -2,6 +2,7 @@
 
 - 状态：已接受
 - 日期：2026-12-08
+- 2026-12-25 更新：内置会话、模型目录和 Codex 运行时已由 [ADR 0016](./0016-workbench-remove-conversation-runtime.md) 移除；本地工作台、Markdown、原型和受限 Git 边界继续有效。
 
 ## 决策
 

@@ -5,7 +5,7 @@
 | 层级 | 命令 | 覆盖内容 |
 | --- | --- | --- |
 | 静态检查 | `pnpm check` | Biome 格式与静态规则、TypeScript strict 类型检查 |
-| 服务端集成测试 | `pnpm --filter @pm-copilot/workbench-server test` | HTTP 与只读边界、持久化、原型渲染、AI 提案和 Git 同步 |
+| 服务端集成测试 | `pnpm --filter @pm-copilot/workbench-server test` | HTTP 与只读边界、持久化、原型渲染、附件截图和 Git 同步 |
 | 完整自动化验证 | `pnpm test` | 构建与服务端集成测试，不启动浏览器 |
 
 ## 新功能要求

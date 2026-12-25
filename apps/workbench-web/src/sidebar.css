@@ -254,16 +254,16 @@
   font-size: 12px;
 }
 
-.side-chat-edit {
+.side-edit {
   padding: 4px 8px;
 }
 
-.side-chat-edit input {
+.side-edit input {
   width: 100%;
   min-width: 0;
 }
 
-.side-chat-edit-actions {
+.side-edit-actions {
   display: flex;
   gap: 12px;
   justify-content: flex-end;
