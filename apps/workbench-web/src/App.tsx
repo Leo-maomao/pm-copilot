@@ -37,6 +37,7 @@ import {
   documentLinkPath,
   getProjectView,
   type Layout,
+  layoutBounds,
   loadPreferences,
   loadReadPositions,
   type Panel,
@@ -61,7 +62,7 @@ const panelIcons = {
   prototype: AppWindow,
 };
 const panels = Object.keys(panelNames) as Panel[];
-const minRailWidth = 176;
+const minRailWidth = layoutBounds.leftMin;
 
 type ManagementDialog =
   | { mode: 'edit-project' | 'delete-project'; project: Project }
@@ -147,17 +148,23 @@ export function App() {
   const mobile = viewport <= 760;
   const connections = workspace?.connections ?? disabledConnections;
   const layout = preferences.layout;
-  const leftMax = Math.max(minRailWidth, Math.min(350, viewport - 670));
+  const leftMax = Math.max(
+    minRailWidth,
+    Math.min(
+      layoutBounds.leftMax,
+      viewport - layoutBounds.documentMin - layoutBounds.rightMin,
+    ),
+  );
   const left = layout.hidden.files
     ? 0
     : Math.max(minRailWidth, Math.min(layout.left, leftMax));
   const rightMax = Math.max(
-    380,
-    Math.min(760, viewport - left - 376, Math.round(viewport * 0.5)),
+    layoutBounds.rightMin,
+    Math.min(layoutBounds.rightMax, viewport - left - layoutBounds.documentMin),
   );
   const right = layout.hidden.prototype
     ? 0
-    : Math.max(380, Math.min(layout.right, rightMax));
+    : Math.max(layoutBounds.rightMin, Math.min(layout.right, rightMax));
 
   const refresh = useCallback(async () => {
     const seq = ++latestRequest.current;
@@ -770,7 +777,7 @@ export function App() {
               primary="panel-prototype"
               orientation="vertical"
               value={right}
-              min={380}
+              min={layoutBounds.rightMin}
               max={rightMax}
               multiplier={-1}
               onChange={(value) => changeLayout({ right: value })}
