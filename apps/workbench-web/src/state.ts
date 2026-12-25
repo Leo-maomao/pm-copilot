@@ -43,8 +43,8 @@ export const layoutBounds = {
   leftMin: 176,
   leftMax: 320,
   rightMin: 380,
-  rightMax: 680,
-  documentMin: 600,
+  rightMax: 760,
+  documentMin: 560,
 } as const;
 const legacyDefaultLayout = { left: 255, right: 420 };
 const emptyView: ProjectView = { folderVisibility: {} };
@@ -58,7 +58,7 @@ export function defaultLayoutForViewport(viewport: number): Layout {
   const width = Number.isFinite(viewport) && viewport > 0 ? viewport : 1440;
   return {
     left: clamp(Math.round(width * 0.13), 248, 260),
-    right: clamp(Math.round(width * 0.32), 420, 680),
+    right: clamp(Math.round(width * 0.4), 420, 760),
     docPercent: 60,
     hidden: {},
   };
@@ -73,9 +73,14 @@ export function clampWallpaperOpacity(value: unknown) {
 }
 
 export function loadPreferences(): Preferences {
-  const initial = defaultLayoutForViewport(
-    typeof window === 'undefined' ? 1440 : window.innerWidth,
-  );
+  const width = typeof window === 'undefined' ? 1440 : window.innerWidth;
+  const initial = defaultLayoutForViewport(width);
+  // Values written by the previous default distribution, kept only so an
+  // untouched layout can receive the new proportions on reload.
+  const previousDefault = {
+    left: clamp(Math.round(width * 0.13), 248, 260),
+    right: clamp(Math.round(width * 0.32), 420, 680),
+  };
   const defaults = {
     layout: initial,
     projects: {},
@@ -89,8 +94,10 @@ export function loadPreferences(): Preferences {
     if (stored?.projects && stored.layout?.hidden) {
       // Migrate the previous fixed defaults while keeping custom drag widths.
       const storedDefault =
-        stored.layout.left === legacyDefaultLayout.left &&
-        stored.layout.right === legacyDefaultLayout.right;
+        (stored.layout.left === legacyDefaultLayout.left &&
+          stored.layout.right === legacyDefaultLayout.right) ||
+        (stored.layout.left === previousDefault.left &&
+          stored.layout.right === previousDefault.right);
       const layout = storedDefault
         ? {
             ...initial,
