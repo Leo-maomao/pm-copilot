@@ -111,6 +111,9 @@ function workspaceVersion() {
     ),
   ).slice(0, 24);
 }
+async function refreshWorkspaceFromDisk() {
+  await store.reloadIfChanged();
+}
 function workspace(notice?: string): Workspace {
   return {
     projects: store.projects,
@@ -583,9 +586,12 @@ const server = createServer(async (req, res) => {
       reject(403, '仅接受同源写入');
     if (readOnly && method !== 'GET' && method !== 'HEAD')
       reject(403, '只读访问，不能修改工作台内容');
-    if (method === 'GET' && parts.length === 2 && parts[1] === 'version')
+    if (method === 'GET' && parts.length === 2 && parts[1] === 'version') {
+      await refreshWorkspaceFromDisk();
       return send(res, { version: workspaceVersion() });
+    }
     if (method === 'GET' && parts.length === 2 && parts[1] === 'workspace') {
+      await refreshWorkspaceFromDisk();
       if (url.searchParams.get('bodies') === '0') return send(res, directory());
       if (readOnly) return send(res, sharedWorkspace());
       return send(res, workspace());
@@ -627,6 +633,7 @@ const server = createServer(async (req, res) => {
       parts[1] === 'projects' &&
       parts[3] === 'prototype'
     ) {
+      await refreshWorkspaceFromDisk();
       const projectId = ident(parts[2]);
       const surfaces = url.searchParams.getAll('surface');
       const surfaceId = surfaces[0] ?? null;
@@ -824,6 +831,7 @@ const server = createServer(async (req, res) => {
       return send(res, workspace());
     }
     if (method === 'GET' && parts.length === 5 && topic === 'documents') {
+      await refreshWorkspaceFromDisk();
       const docId = ident(key);
       const p = findProject(projectId);
       const d = findDoc(p, docId);

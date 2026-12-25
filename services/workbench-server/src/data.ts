@@ -428,6 +428,13 @@ export class Store {
   async reload() {
     this.projects = await readProjects(this.dataRoot);
   }
+  async reloadIfChanged() {
+    try {
+      await this.reload();
+    } catch {
+      // Keep the last valid snapshot when an external write is partial or invalid.
+    }
+  }
   get(key: string): Project {
     const project = this.projects.find((p) => p.id === key);
     if (!project) throw new Error('未找到项目');

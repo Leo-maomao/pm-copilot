@@ -1029,6 +1029,89 @@ test('skill package downloads a zip with the LAN address', async (t) => {
   assert.match(skill, /\/preview\/<项目ID>\/<端ID>/);
 });
 
+test('workspace refresh reads external Codex writes and prototype revisions from disk', async (t) => {
+  const { get, root } = await launch(t);
+  const docPath = join(
+    root,
+    'workspace',
+    'projects',
+    'shop',
+    'docs',
+    'refund.md',
+  );
+  const projectPath = join(
+    root,
+    'workspace',
+    'projects',
+    'shop',
+    'project.json',
+  );
+  const prototypePath = join(
+    root,
+    'workspace',
+    'projects',
+    'shop',
+    'prototype-refund.html',
+  );
+  const originalDoc = await readFile(docPath, 'utf8');
+  const originalProject = await readFile(projectPath, 'utf8');
+  await writeFile(
+    docPath,
+    `${originalDoc}
+
+外部 Codex 追加内容。`,
+  );
+  const metadata = JSON.parse(originalProject);
+  metadata.htmlPrototype = {
+    width: 390,
+    height: 844,
+    label: '前台',
+    revision: 'external-v1',
+    surfaces: [
+      {
+        id: 'refund',
+        width: 390,
+        height: 844,
+        label: '退款',
+        revision: 'external-v1',
+      },
+    ],
+  };
+  await writeFile(
+    projectPath,
+    `${JSON.stringify(metadata, null, 2)}
+`,
+  );
+  await writeFile(prototypePath, '<!doctype html><p>external prototype v1</p>');
+  const updated = await (await get('/api/workspace')).json();
+  assert.match(
+    updated.projects
+      .find((p) => p.id === 'shop')
+      .documents.find((d) => d.id === 'refund').body,
+    /外部 Codex 追加内容/,
+  );
+  assert.equal(
+    updated.projects.find((p) => p.id === 'shop').htmlPrototype.revision,
+    'external-v1',
+  );
+  const prototype = await get('/api/projects/shop/prototype?surface=refund');
+  assert.equal(prototype.status, 200);
+  assert.match(await prototype.text(), /external prototype v1/);
+  await writeFile(
+    docPath,
+    `${originalDoc}
+
+外部 Codex 第二版。`,
+  );
+  const next = await (await get('/api/workspace')).json();
+  assert.match(
+    next.projects
+      .find((p) => p.id === 'shop')
+      .documents.find((d) => d.id === 'refund').body,
+    /外部 Codex 第二版/,
+  );
+});
+
 test('legacy Feishu fields are dropped from stored project files on startup', async (t) => {
   const { snapshot } = await launch(t, {}, async (root) => {
     const dir = join(root, 'workspace', 'projects', 'legacy');
