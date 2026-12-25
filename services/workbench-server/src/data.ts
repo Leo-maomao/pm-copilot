@@ -391,10 +391,7 @@ export class Store {
       for (const p of demoProjects()) await this.save(p);
     }
   }
-  /**
-   * Retired Feishu publication fields are dropped from stored project files
-   * once; attachments and document bodies are kept.
-   */
+  /** Retired publication fields are dropped from stored project files once. */
   private async removeLegacyPublicationData() {
     const projects = join(this.dataRoot, 'projects');
     for (const entry of await readdir(projects, { withFileTypes: true })) {

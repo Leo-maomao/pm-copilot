@@ -32,7 +32,8 @@ import { OrderedListFlow } from './document-lists';
 import { Markdown, safeImage, safeLink } from './markdown';
 
 function protectsSource(body: string) {
-  let protectedSource = body.includes('[此飞书块暂不支持，请查看原文]');
+  // Blocks the editor cannot round-trip safely are preserved read-only.
+  let protectedSource = body.includes('[此块暂不支持，请查看原文]');
   walkTokens(Lexer.lex(body), (token) => {
     if (
       token.type === 'def' ||
