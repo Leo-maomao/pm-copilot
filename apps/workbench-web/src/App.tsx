@@ -8,7 +8,6 @@ import {
   Layers3,
   PanelLeftClose,
   PanelLeftOpen,
-  PanelRightOpen,
   RefreshCw,
   X,
 } from 'lucide-react';
@@ -44,6 +43,7 @@ import {
   type ProjectView,
   readDeepLink,
   request,
+  resolveLayoutColumns,
   savePreferences,
   saveReadPositions,
   shareOrigin,
@@ -148,23 +148,17 @@ export function App() {
   const mobile = viewport <= 760;
   const connections = workspace?.connections ?? disabledConnections;
   const layout = preferences.layout;
+  const resolved = resolveLayoutColumns(viewport, layout);
+  const left = resolved.left;
+  const right = resolved.right;
+  const rightMax = resolved.rightMax;
   const leftMax = Math.max(
-    minRailWidth,
+    layoutBounds.leftMin,
     Math.min(
       layoutBounds.leftMax,
       viewport - layoutBounds.documentMin - layoutBounds.rightMin,
     ),
   );
-  const left = layout.hidden.files
-    ? 0
-    : Math.max(minRailWidth, Math.min(layout.left, leftMax));
-  const rightMax = Math.max(
-    layoutBounds.rightMin,
-    Math.min(layoutBounds.rightMax, viewport - left - layoutBounds.documentMin),
-  );
-  const right = layout.hidden.prototype
-    ? 0
-    : Math.max(layoutBounds.rightMin, Math.min(layout.right, rightMax));
 
   const refresh = useCallback(async () => {
     const seq = ++latestRequest.current;
@@ -635,7 +629,7 @@ export function App() {
           data-files={visible('files')}
           data-center={centerPresent}
           data-document={visible('document')}
-          data-prototype={visible('prototype')}
+          data-prototype="true"
         >
           {!mobile && !focus && layout.hidden.files && (
             <div className="collapsed-left">
@@ -771,7 +765,7 @@ export function App() {
               onNotice={setNotice}
             />
           </div>
-          {visible('prototype') && !mobile && centerVisible && (
+          {!mobile && centerVisible && (
             <Divider
               label="调整原型栏宽度"
               primary="panel-prototype"
@@ -789,11 +783,6 @@ export function App() {
               project={project}
               surfaceId={view.htmlSurfaceId}
               onSurfaceChange={(htmlSurfaceId) => changeView({ htmlSurfaceId })}
-              onCollapse={
-                canCollapsePanel(layout, 'prototype')
-                  ? () => collapse('prototype', true)
-                  : undefined
-              }
               focused={focus === 'prototype'}
               onToggleFocus={
                 mobile
@@ -810,11 +799,6 @@ export function App() {
               project={project}
               view={view}
               onView={changeView}
-              onCollapse={
-                canCollapsePanel(layout, 'prototype')
-                  ? () => collapse('prototype', true)
-                  : undefined
-              }
               focused={focus === 'prototype'}
               onToggleFocus={
                 mobile
@@ -825,23 +809,6 @@ export function App() {
                       )
               }
             />
-          )}
-          {!mobile && !focus && layout.hidden.prototype && (
-            <div className="collapsed-right">
-              <button
-                className="collapsed-panel collapsed-panel--vertical"
-                type="button"
-                aria-controls="panel-prototype"
-                aria-label="展开原型"
-                data-tooltip="展开"
-                ref={(node) => {
-                  layoutControls.current.prototype = node;
-                }}
-                onClick={() => expand('prototype')}
-              >
-                <PanelRightOpen size={15} aria-hidden="true" />
-              </button>
-            </div>
           )}
         </main>
       ) : (
