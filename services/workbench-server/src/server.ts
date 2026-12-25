@@ -568,6 +568,10 @@ const server = createServer(async (req, res) => {
       );
       res.writeHead(200, {
         'Content-Type': type[extname(path)] ?? 'application/octet-stream',
+        'Cache-Control':
+          extname(path) === '.html'
+            ? 'no-store'
+            : 'public, max-age=31536000, immutable',
         'X-Frame-Options': 'DENY',
         'Content-Security-Policy':
           "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
