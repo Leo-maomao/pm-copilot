@@ -34,6 +34,7 @@ interface DialogProps {
   onProject: (payload: {
     name: string;
     links?: string[] | undefined;
+    codexProjects?: string[] | undefined;
   }) => Promise<void>;
   onDelete: () => Promise<void>;
   onSync: () => Promise<void>;
@@ -105,6 +106,10 @@ export function WorkspaceDialog({
             onProject({
               name: field(data, 'name'),
               links: field(data, 'links').split(/\s+/).filter(Boolean),
+              codexProjects: field(data, 'codexProjects')
+                .split(/\n/)
+                .map((name) => name.trim())
+                .filter(Boolean),
             }),
           )
         }
@@ -131,6 +136,17 @@ export function WorkspaceDialog({
             rows={3}
             placeholder="https://…"
             defaultValue={existing?.links?.join('\n')}
+          />
+        </label>
+        <label htmlFor="project-codex-projects">
+          Codex 项目 <span>可选，每行一个，用于让会话写入工作台</span>
+          <Textarea
+            id="project-codex-projects"
+            name="codexProjects"
+            autoComplete="off"
+            rows={3}
+            placeholder="例如：SeaVideo\nSeaVideo Agent"
+            defaultValue={existing?.codexProjects?.join('\n')}
           />
         </label>
         <FormEnd

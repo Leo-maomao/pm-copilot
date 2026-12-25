@@ -88,6 +88,26 @@ let capturesRunning = 0;
 let syncing = false;
 let origin: string;
 let boundPort = 0;
+function codexProjects(value: unknown) {
+  if (value === undefined) return undefined;
+  return [...new Set(list(value, 20).map((name) => str(name, 120).trim()))];
+}
+function assertCodexProjectsAvailable(
+  names: readonly string[] | undefined,
+  projectId?: string,
+) {
+  if (!names?.length) return;
+  for (const project of store.projects) {
+    if (project.id === projectId) continue;
+    const overlap = names.find((name) => project.codexProjects?.includes(name));
+    if (overlap)
+      reject(
+        409,
+        `Codex 项目「${overlap}」已关联到工作台项目「${project.name}」，同一 Codex 项目只能关联一个工作台项目`,
+      );
+  }
+}
+
 function workspaceVersion() {
   return hash(
     JSON.stringify(
@@ -685,6 +705,8 @@ const server = createServer(async (req, res) => {
     if (method === 'POST' && parts.length === 2) {
       const b = await params(req);
       if (syncing) reject(409, '正在同步');
+      const linkedCodex = codexProjects(b.codexProjects);
+      assertCodexProjectsAvailable(linkedCodex);
       const project: Project = {
         id: id(),
         name: str(b.name, 180).trim(),
@@ -694,6 +716,7 @@ const server = createServer(async (req, res) => {
         ...(b.links !== undefined
           ? { links: list(b.links, 20).map(projectLink) }
           : {}),
+        ...(linkedCodex !== undefined ? { codexProjects: linkedCodex } : {}),
         prototype: { revision: 'empty', surfaces: [] },
         history: [],
         documents: [],
@@ -747,9 +770,18 @@ const server = createServer(async (req, res) => {
       const name = str(b.name, 180).trim();
       const links =
         b.links === undefined ? undefined : list(b.links, 20).map(projectLink);
+      const linkedCodex = codexProjects(b.codexProjects);
+      assertCodexProjectsAvailable(linkedCodex, projectId);
       await store.exclusive(() =>
         exclusiveProject(projectId, (p) =>
-          store.save({ ...p, name, ...(links !== undefined ? { links } : {}) }),
+          store.save({
+            ...p,
+            name,
+            ...(links !== undefined ? { links } : {}),
+            ...(linkedCodex !== undefined
+              ? { codexProjects: linkedCodex }
+              : {}),
+          }),
         ),
       );
       return send(res, workspace());

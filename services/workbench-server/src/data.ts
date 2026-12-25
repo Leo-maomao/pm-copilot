@@ -298,6 +298,15 @@ function safeMetadata(d: ProjectDisk, slug: string): ProjectDisk {
       typeof d.description === 'string' ? d.description.slice(0, 5000) : '',
     ...(d.repository ? { repository: repositoryLink(d.repository) } : {}),
     ...(d.links ? { links: list(d.links, 20).map(projectLink) } : {}),
+    ...(d.codexProjects
+      ? {
+          codexProjects: [
+            ...new Set(
+              list(d.codexProjects, 20).map((name) => str(name, 120).trim()),
+            ),
+          ],
+        }
+      : {}),
     documents: docs,
     prototype: parsePrototype(d.prototype),
     ...(htmlPrototype ? { htmlPrototype } : {}),
@@ -572,6 +581,56 @@ export class Store {
     await requireRealDirectoryIfPresent(project);
     await requireRealDirectoryIfPresent(join(project, 'docs'));
   }
+  private async writeProjectInstructions(p: Project) {
+    const dir = join(this.dataRoot, 'projects', ident(p.id));
+    const source = p.codexProjects?.length
+      ? p.codexProjects.map((name) => `- ${name}`).join('\n')
+      : '- 尚未关联 Codex 项目，请先在工作台项目设置中关联。';
+    const guidance = `# 工作台项目写入约定
+
+本目录是 PM Copilot 工作台项目，不是业务代码仓库。
+
+- 项目 ID：${p.id}
+- 项目名称：${p.name}
+- 对应 Codex 项目（这些 Codex 项目下的会话都写入本工作台项目）：
+${source}
+
+## 写入入口
+
+用户只会在对应 Codex 项目下发起会话；收到“把这条需求/这个原型维护到工作台”时，直接改本目录文件，不需要另开会话或询问工作台项目 ID。
+
+## 可以改的文件
+
+- 需求文档：\`docs/<文档ID>.md\`
+- 项目资料与原型元数据：\`project.json\`
+- HTML 原型：\`prototype.html\` 或 \`prototype-<端ID>.html\`
+- 图片附件：\`assets/\`
+
+修改需求正文只改对应 Markdown 文件；文档 ID 和文件名不要改。新增文档时在 \`project.json\` 的 documents 中登记稳定 ID、标题、分类、状态和优先级，并创建同名 \`docs/<文档ID>.md\`。
+
+修改 HTML 原型时只改当前项目的原型文件，并同步递增 \`project.json\` 中对应端或默认端的 \`revision\`。不要修改其他项目或工作台代码。
+
+刷新工作台页面会重新读取本目录；写入前检查目标文件，避免覆盖用户在工作台里尚未保存的修改。
+`;
+    const path = join(dir, 'AGENTS.md');
+    if (!(await exists(path)) || (await readFile(path, 'utf8')) !== guidance)
+      await atomic(path, guidance);
+    const documents = p.documents
+      .map((doc) => `- ${doc.title}: docs/${doc.id}.md`)
+      .join('\n');
+    const manifest = `# 工作台项目文件索引
+
+- 项目 ID：${p.id}
+- 项目名称：${p.name}
+- 对应 Codex 项目：${p.codexProjects?.join('、') || '未关联'}
+
+## 当前文档
+
+${documents || '暂无文档'}
+`;
+    const manifestPath = join(dir, 'CODEX.md');
+    if (!(await exists(manifestPath))) await atomic(manifestPath, manifest);
+  }
   private async writeProject(p: Project) {
     const dir = join(this.dataRoot, 'projects', ident(p.id));
     await this.checkProjectDirectories(p.id);
@@ -589,6 +648,7 @@ export class Store {
     const metadata = json(envelope(p));
     if (!(await exists(path)) || (await readFile(path, 'utf8')) !== metadata)
       await atomic(path, metadata);
+    await this.writeProjectInstructions(p);
   }
   async asset(
     projectId: string,
