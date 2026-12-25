@@ -35,10 +35,15 @@ export interface Preferences {
   projects: Record<string, ProjectView>;
   /** Wallpaper visibility, 0 hides it entirely. */
   wallpaperOpacity?: number | undefined;
+  /** Bumped when the untouched default column widths change. */
+  layoutVersion?: number | undefined;
 }
 
 const storageKey = 'pm-copilot.workbench.view.v2';
 const previousStorageKey = 'pm-copilot.workbench.view.v1';
+const currentLayoutVersion = 2;
+const previousLayoutVersion = { left: 255, right: 420 };
+const emptyView: ProjectView = { folderVisibility: {} };
 export const layoutBounds = {
   leftMin: 176,
   leftMax: 320,
@@ -46,8 +51,6 @@ export const layoutBounds = {
   rightMax: 760,
   documentMin: 560,
 } as const;
-const legacyDefaultLayout = { left: 255, right: 420 };
-const emptyView: ProjectView = { folderVisibility: {} };
 
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
@@ -75,16 +78,11 @@ export function clampWallpaperOpacity(value: unknown) {
 export function loadPreferences(): Preferences {
   const width = typeof window === 'undefined' ? 1440 : window.innerWidth;
   const initial = defaultLayoutForViewport(width);
-  // Values written by the previous default distribution, kept only so an
-  // untouched layout can receive the new proportions on reload.
-  const previousDefault = {
-    left: clamp(Math.round(width * 0.13), 248, 260),
-    right: clamp(Math.round(width * 0.32), 420, 680),
-  };
   const defaults = {
     layout: initial,
     projects: {},
     wallpaperOpacity: defaultWallpaperOpacity,
+    layoutVersion: currentLayoutVersion,
   };
   try {
     const current = localStorage.getItem(storageKey);
@@ -92,21 +90,27 @@ export function loadPreferences(): Preferences {
       current ?? localStorage.getItem(previousStorageKey) ?? 'null',
     ) as Preferences | null;
     if (stored?.projects && stored.layout?.hidden) {
-      // Migrate the previous fixed defaults while keeping custom drag widths.
-      const storedDefault =
-        (stored.layout.left === legacyDefaultLayout.left &&
-          stored.layout.right === legacyDefaultLayout.right) ||
+      // Versioned migration: existing browsers keep old saved column widths
+      // unless the layout is refreshed once for this version.
+      const previousDefault = {
+        left: clamp(Math.round(width * 0.13), 248, 260),
+        right: clamp(Math.round(width * 0.32), 420, 680),
+      };
+      const matchesOldDefault =
+        (stored.layout.left === previousLayoutVersion.left &&
+          stored.layout.right === previousLayoutVersion.right) ||
         (stored.layout.left === previousDefault.left &&
           stored.layout.right === previousDefault.right);
-      const layout = storedDefault
-        ? {
-            ...initial,
-            hidden: { ...stored.layout.hidden },
-          }
-        : {
-            ...stored.layout,
-            hidden: { ...stored.layout.hidden },
-          };
+      const layout =
+        stored.layoutVersion !== currentLayoutVersion && matchesOldDefault
+          ? {
+              ...initial,
+              hidden: { ...stored.layout.hidden },
+            }
+          : {
+              ...stored.layout,
+              hidden: { ...stored.layout.hidden },
+            };
       if (workPanels.every((panel) => stored.layout.hidden[panel])) {
         // Older versions could save a workspace with only its navigation open.
         return {
@@ -116,12 +120,14 @@ export function loadPreferences(): Preferences {
             hidden: { files: stored.layout.hidden.files ?? false },
           },
           wallpaperOpacity: clampWallpaperOpacity(stored.wallpaperOpacity),
+          layoutVersion: currentLayoutVersion,
         };
       }
       return {
         ...stored,
         layout,
         wallpaperOpacity: clampWallpaperOpacity(stored.wallpaperOpacity),
+        layoutVersion: currentLayoutVersion,
       };
     }
   } catch {
