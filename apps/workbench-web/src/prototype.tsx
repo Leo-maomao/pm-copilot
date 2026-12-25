@@ -283,6 +283,10 @@ export function getPreviewPath(
 interface PrototypeProps {
   project?: Project | undefined;
   view: ProjectView;
+  routeSurfaceId?: string | undefined;
+  routePageId?: string | undefined;
+  routeState?: string | undefined;
+  routeDocId?: string | undefined;
   onView: (change: Partial<ProjectView>) => void;
   focused?: boolean | undefined;
   onToggleFocus?: (() => void) | undefined;
@@ -303,6 +307,10 @@ function getLocation(surface: Surface, selection?: Location) {
 export function PrototypePane({
   project,
   view,
+  routeSurfaceId,
+  routePageId,
+  routeState,
+  routeDocId,
   onView,
   focused = false,
   onToggleFocus,
@@ -326,6 +334,40 @@ export function PrototypePane({
   const location = surface ? getLocation(surface, view) : undefined;
   const page = location?.page;
   const state = location?.state;
+
+  const appliedRoute = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!prototype) return;
+    if (!routeSurfaceId) {
+      appliedRoute.current = undefined;
+      return;
+    }
+    const signature = JSON.stringify([
+      routeDocId,
+      routeSurfaceId,
+      routePageId,
+      routeState,
+    ]);
+    if (appliedRoute.current === signature) return;
+    appliedRoute.current = signature;
+    const nextSurface = prototype.surfaces.find(
+      (item) => item.id === routeSurfaceId && item.pages.length,
+    );
+    const nextPage =
+      routePageId === undefined
+        ? nextSurface?.pages[0]
+        : nextSurface?.pages.find((item) => item.id === routePageId);
+    if (!nextSurface || !nextPage) return;
+    const nextState =
+      routeState && nextPage.states.includes(routeState)
+        ? routeState
+        : undefined;
+    onView({
+      surfaceId: nextSurface.id,
+      pageId: nextPage.id,
+      previewState: nextState,
+    });
+  }, [onView, prototype, routeDocId, routePageId, routeState, routeSurfaceId]);
 
   function changePlatform(next: Surface) {
     if (!surface || next.id === surface.id) return;
@@ -622,6 +664,9 @@ function DeviceFrame({
 interface HtmlPrototypeProps {
   project: Project;
   surfaceId?: string | undefined;
+  routeSurfaceId?: string | undefined;
+  route?: string | undefined;
+  docId?: string | undefined;
   onSurfaceChange: (id: string) => void;
   focused?: boolean | undefined;
   onToggleFocus?: (() => void) | undefined;
@@ -635,13 +680,28 @@ interface HtmlPrototypeProps {
 export function HtmlPrototypePane({
   project,
   surfaceId,
+  routeSurfaceId,
+  route,
+  docId,
   onSurfaceChange,
   focused = false,
   onToggleFocus,
 }: HtmlPrototypeProps) {
   const defaultFrame = project.htmlPrototype;
   const surfaces = defaultFrame?.surfaces ?? [];
-  const selected = surfaces.find((surface) => surface.id === surfaceId);
+  const [activeSurfaceId, setActiveSurfaceId] = useState(
+    routeSurfaceId ?? surfaceId ?? '',
+  );
+  const [activeRoute, setActiveRoute] = useState(route);
+  const appliedRoute = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const signature = JSON.stringify([docId, routeSurfaceId, route]);
+    if (appliedRoute.current === signature) return;
+    appliedRoute.current = signature;
+    if (routeSurfaceId !== undefined) setActiveSurfaceId(routeSurfaceId);
+    setActiveRoute(route);
+  }, [docId, route, routeSurfaceId]);
+  const selected = surfaces.find((surface) => surface.id === activeSurfaceId);
   const html = selected ?? defaultFrame;
   const frameWidth = html?.width;
   const frameHeight = html?.height;
@@ -678,6 +738,9 @@ export function HtmlPrototypePane({
   const height = html.height * scale;
   const query = new URLSearchParams({ v: html.revision });
   if (selected) query.set('surface', selected.id);
+  const routeValue = activeRoute ?? '';
+  if (routeValue) query.set('route', routeValue);
+  const hash = routeValue.startsWith('#') ? routeValue : '';
   return (
     <section
       className="prototype pane html-prototype"
@@ -697,7 +760,11 @@ export function HtmlPrototypePane({
                 { value: '', label: defaultFrame.label },
                 ...surfaces.map(({ id, label }) => ({ value: id, label })),
               ]}
-              onChange={onSurfaceChange}
+              onChange={(nextSurfaceId) => {
+                setActiveSurfaceId(nextSurfaceId);
+                setActiveRoute(undefined);
+                onSurfaceChange(nextSurfaceId);
+              }}
             />
           ) : (
             <div className="prototype-surface-single">
@@ -722,9 +789,9 @@ export function HtmlPrototypePane({
         <div className="html-prototype-stage">
           <div className="html-prototype-scaler" style={{ width, height }}>
             <iframe
-              key={query.toString()}
+              key={`${query.toString()}:${html.revision}:${hash}`}
               title={`${project.name} · ${html.label}`}
-              src={`/api/projects/${encodeURIComponent(project.id)}/prototype?${query}`}
+              src={`/api/projects/${encodeURIComponent(project.id)}/prototype?${query}${hash}`}
               sandbox="allow-scripts"
               style={{
                 width: html.width,

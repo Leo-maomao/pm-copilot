@@ -3,10 +3,10 @@ import type { Doc } from '@pm-copilot/workbench-domain';
 export type DocumentDraft = Pick<
   Doc,
   'title' | 'category' | 'body' | 'revision' | 'status' | 'priority'
->;
+> & { prototypeRoute?: Doc['prototypeRoute'] | null | undefined };
 export type DocumentMetadata = Partial<
   Pick<DocumentDraft, 'title' | 'category'>
->;
+> & { prototypeRoute?: DocumentDraft['prototypeRoute'] | null | undefined };
 
 export interface BodyDraft {
   markdown: string;
@@ -39,13 +39,45 @@ const invalidBody =
   '这次正文改动无法完整保存为 Markdown。请撤销不受支持的格式后重试；原文未被改写。';
 
 function startDraft(doc: Doc): DocumentDraft {
-  const { title, category, body, revision, status, priority } = doc;
-  return { title, category, body, revision, status, priority };
+  const { title, category, body, revision, status, priority, prototypeRoute } =
+    doc;
+  return {
+    title,
+    category,
+    body,
+    revision,
+    status,
+    priority,
+    ...(prototypeRoute ? { prototypeRoute } : {}),
+  };
+}
+
+function applyMetadata(
+  draft: DocumentDraft,
+  metadata: DocumentMetadata,
+): DocumentDraft {
+  const { prototypeRoute, ...rest } = metadata;
+  const next: DocumentDraft = { ...draft, ...rest };
+  if (prototypeRoute === null) next.prototypeRoute = null;
+  else if (prototypeRoute !== undefined) next.prototypeRoute = prototypeRoute;
+  return next;
+}
+
+function routeKey(route: DocumentDraft['prototypeRoute']) {
+  return route
+    ? JSON.stringify([route.surfaceId, route.pageId, route.state, route.route])
+    : '';
 }
 
 function sameDraft(first: DocumentDraft, second: DocumentDraft) {
-  return (Object.keys(first) as (keyof DocumentDraft)[]).every(
-    (key) => first[key] === second[key],
+  return (
+    first.title === second.title &&
+    first.category === second.category &&
+    first.body === second.body &&
+    first.revision === second.revision &&
+    first.status === second.status &&
+    first.priority === second.priority &&
+    routeKey(first.prototypeRoute) === routeKey(second.prototypeRoute)
   );
 }
 
@@ -107,12 +139,13 @@ export function createDocumentSaveQueue<T extends BodyDraft>({
     const prior = views[key];
     const base = prior?.base ?? startDraft(doc);
     const richBody = 'richBody' in change ? change.richBody : prior?.richBody;
-    const draft = {
-      ...(prior?.draft ?? base),
-      ...('metadata' in change
-        ? change.metadata
-        : { body: change.richBody?.markdown ?? base.body }),
-    };
+    const draft =
+      'metadata' in change
+        ? applyMetadata(prior?.draft ?? base, change.metadata)
+        : {
+            ...(prior?.draft ?? base),
+            body: change.richBody?.markdown ?? base.body,
+          };
     if (!prior?.operation && sameDraft(draft, base)) {
       updateView(key);
     } else {

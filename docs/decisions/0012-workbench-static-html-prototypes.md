@@ -17,6 +17,7 @@
 - 前端在无同源权限的 sandbox iframe 中渲染 HTML 原型，仅允许脚本运行，不允许读取工作台 DOM、调用工作台 API 或导航父页面。
 - 高保真原型必须自包含：脚本、样式、字体和图片内联或使用 data URL；不得依赖本地服务、远程接口、登录态或真实业务数据。
 - 高保真模式暂不提供“截图并插入正文”；结构化原型和工作台预览截图能力保持不变。
+- 2026-12-25 更新：HTML 原型可通过文档的 `prototypeRoute` 指定默认内部路径/hash，服务端在沙箱响应内桥接 `window.__workbenchRoute` 与兼容的 `window.__protoRoute`，见 [ADR 0018](./0018-workbench-requirement-prototype-routes.md)。
 
 ## 后果
 

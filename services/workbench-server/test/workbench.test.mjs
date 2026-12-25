@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { Store, withBody } from '../dist/data.js';
+import { makeDoc, Store, withBody } from '../dist/data.js';
 import { demoProjects } from '../dist/samples.js';
 
 async function launch(t, environment = {}, seed) {
@@ -1027,6 +1027,228 @@ test('skill package downloads a zip with the LAN address', async (t) => {
   assert.match(skill, /\/api\/assets\/<项目ID>\/<文件名>/);
   assert.match(skill, /\/r\/<项目ID>\/<文档ID>/);
   assert.match(skill, /\/preview\/<项目ID>\/<端ID>/);
+});
+
+test('requirement routes bind a document to a structured prototype location and persist', async (t) => {
+  const { write, project, root } = await launch(t);
+  const path = '/api/projects/shop/documents/refund';
+  const original = (await project()).documents.find(
+    (doc) => doc.id === 'refund',
+  );
+  const response = await write(
+    path,
+    {
+      body: original.body,
+      revision: original.revision,
+      prototypeRoute: {
+        surfaceId: 'admin',
+        pageId: 'refund-review',
+        state: '有待审核退款',
+      },
+    },
+    'PUT',
+  );
+  assert.equal(response.status, 200);
+  const saved = (await project()).documents.find((doc) => doc.id === 'refund');
+  assert.deepEqual(saved.prototypeRoute, {
+    surfaceId: 'admin',
+    pageId: 'refund-review',
+    state: '有待审核退款',
+  });
+  assert.notEqual(saved.revision, original.revision);
+
+  const invalid = await write(
+    path,
+    {
+      body: original.body,
+      revision: saved.revision,
+      prototypeRoute: { surfaceId: 'admin', pageId: 'missing-page' },
+    },
+    'PUT',
+  );
+  assert.equal(invalid.status, 400);
+  const invalidState = await write(
+    path,
+    {
+      body: original.body,
+      revision: saved.revision,
+      prototypeRoute: {
+        surfaceId: 'admin',
+        pageId: 'refund-review',
+        state: '不存在的状态',
+      },
+    },
+    'PUT',
+  );
+  assert.equal(invalidState.status, 400);
+
+  const cleared = await write(
+    path,
+    { body: original.body, revision: saved.revision, prototypeRoute: null },
+    'PUT',
+  );
+  assert.equal(cleared.status, 200);
+  const afterClear = (await project()).documents.find(
+    (doc) => doc.id === 'refund',
+  );
+  assert.equal(afterClear.prototypeRoute, undefined);
+  assert.doesNotMatch(
+    await readFile(
+      join(root, 'workspace', 'projects', 'shop', 'project.json'),
+      'utf8',
+    ),
+    /prototypeRoute/,
+  );
+
+  const stored = new Store(root);
+  await stored.init(false);
+  assert.equal(
+    stored.get('shop').documents.find((doc) => doc.id === 'refund')
+      .prototypeRoute,
+    undefined,
+  );
+});
+
+test('HTML prototype routes accept only internal paths and bridge the route into the sandbox', async (t) => {
+  const { get, write, snapshot } = await launch(
+    t,
+    { PM_WORKBENCH_DEMO: '0' },
+    async (root) => {
+      const store = new Store(root);
+      await store.init(false);
+      await store.save({
+        id: 'html-route',
+        name: 'HTML 路由项目',
+        description: '',
+        categories: ['需求文档'],
+        documents: [
+          makeDoc('页面需求', '需求文档', '# 页面需求\n', 'page-doc'),
+        ],
+        prototype: { revision: 'empty', surfaces: [] },
+        htmlPrototype: {
+          width: 1280,
+          height: 800,
+          label: '前台',
+          revision: 'html-route-v1',
+          surfaces: [
+            {
+              id: 'admin',
+              width: 1280,
+              height: 800,
+              label: '后台',
+              revision: 'admin-v1',
+            },
+          ],
+        },
+        history: [],
+      });
+      const dir = join(root, 'workspace', 'projects', 'html-route');
+      await writeFile(
+        join(dir, 'prototype.html'),
+        '<!doctype html><html><head><title>route</title></head><body>route</body></html>',
+      );
+      await writeFile(
+        join(dir, 'prototype-admin.html'),
+        '<!doctype html><html><head></head><body>admin</body></html>',
+      );
+    },
+  );
+  const path = '/api/projects/html-route/documents/page-doc';
+  const save = async (prototypeRoute) => {
+    const current = (await snapshot()).projects.find(
+      (p) => p.id === 'html-route',
+    ).documents[0];
+    return write(
+      path,
+      { body: current.body, revision: current.revision, prototypeRoute },
+      'PUT',
+    );
+  };
+  const saved = await save({ surfaceId: 'admin', route: '/membership' });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(
+    (await saved.json()).projects.find((p) => p.id === 'html-route')
+      .documents[0].prototypeRoute,
+    { surfaceId: 'admin', route: '/membership' },
+  );
+  for (const route of [
+    'https://evil.test/x',
+    '//evil.test/x',
+    'javascript:alert(1)',
+    '/x\\ny',
+  ]) {
+    const response = await save({ route });
+    assert.equal(response.status, 400, `${route}: ${await response.text()}`);
+  }
+  const prototype = await get(
+    '/api/projects/html-route/prototype?surface=admin&route=%2Fmembership',
+  );
+  assert.equal(prototype.status, 200);
+  const html = await prototype.text();
+  assert.match(html, /__workbenchRoute="\/membership"/);
+  assert.match(html, /__protoRoute="\/membership"/);
+  assert.match(
+    prototype.headers.get('content-security-policy') ?? '',
+    /connect-src 'none'/,
+  );
+  assert.equal(
+    (await get('/api/projects/html-route/prototype?route=%2F%2Fevil.test'))
+      .status,
+    200,
+  );
+  assert.doesNotMatch(
+    await (
+      await get('/api/projects/html-route/prototype?route=%2F%2Fevil.test')
+    ).text(),
+    /__workbenchRoute/,
+  );
+});
+
+test('author skill downloads only on loopback and includes project lookup guidance', async (t) => {
+  const { get, origin, root } = await launch(t);
+  const response = await get('/api/author-skill.zip');
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/zip');
+  const { inflateRawSync } = await import('node:zlib');
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const names = [];
+  const contents = [];
+  for (let at = 0; at + 30 <= bytes.length; ) {
+    if (bytes.readUInt32LE(at) !== 0x04034b50) break;
+    const size = bytes.readUInt32LE(at + 18);
+    const nameLength = bytes.readUInt16LE(at + 26);
+    const extra = bytes.readUInt16LE(at + 28);
+    const name = bytes.subarray(at + 30, at + 30 + nameLength).toString('utf8');
+    const start = at + 30 + nameLength + extra;
+    names.push(name);
+    contents.push(
+      inflateRawSync(bytes.subarray(start, start + size)).toString('utf8'),
+    );
+    at = start + size;
+  }
+  assert.ok(names.includes('pm-copilot-author/SKILL.md'));
+  assert.ok(names.includes('pm-copilot-author/README.md'));
+  const skill = contents.find((item) =>
+    item.includes('name: pm-copilot-author'),
+  );
+  assert.ok(skill);
+  assert.match(skill, /AGENTS\.md/);
+  assert.match(skill, /CODEX\.md/);
+  assert.match(skill, /prototypeRoute/);
+  assert.match(skill, /__workbenchRoute/);
+  assert.match(skill, /不要修改其他工作台项目、业务仓库文件/);
+  assert.ok(skill.includes(root));
+  const readme = contents.find((item) =>
+    item.includes('PM Copilot 写入 Skill'),
+  );
+  assert.match(readme ?? '', /pm-copilot-author/);
+  assert.match(readme ?? '', /不要发给同事/);
+
+  const port = new URL(origin).port;
+  const lan = await lanAddress(port);
+  if (!lan) return;
+  const denied = await fetch(`${lan}/api/author-skill.zip`);
+  assert.equal(denied.status, 403);
 });
 
 test('workspace refresh reads external Codex writes and prototype revisions from disk', async (t) => {

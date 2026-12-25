@@ -1,6 +1,13 @@
 import { Input } from '@pm-copilot/ui';
 import type { Doc } from '@pm-copilot/workbench-domain';
-import { AlertTriangle, Check, FilePlus2, FileText, Link } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  FilePlus2,
+  FileText,
+  Link,
+  X,
+} from 'lucide-react';
 import {
   type Ref,
   useCallback,
@@ -19,6 +26,7 @@ import type { DocumentEdits } from './document-edits';
 import { documentEditKey } from './document-save-queue';
 import { ImageViewer } from './image-viewer';
 import { headingElement, scrollToHeading } from './markdown';
+import { SelectMenu } from './select-menu';
 import { showError } from './state';
 import './document-pane.css';
 
@@ -49,6 +57,19 @@ interface DocumentPaneProps {
   onReadPosition: () => void;
   onNewDocument: () => void;
   onNotice: (message: string) => void;
+  prototypeSurfaces?: readonly PrototypeSurfaceChoice[] | undefined;
+  htmlPrototypeSurfaces?: readonly { id: string; name: string }[] | undefined;
+  onPrototypeRoute?: ((route: Doc['prototypeRoute']) => void) | undefined;
+}
+
+export interface PrototypeSurfaceChoice {
+  id: string;
+  name: string;
+  pages: readonly {
+    id: string;
+    title: string;
+    states: readonly string[];
+  }[];
 }
 
 export function DocumentPane({
@@ -68,6 +89,9 @@ export function DocumentPane({
   onReadPosition,
   onNewDocument,
   onNotice,
+  prototypeSurfaces,
+  htmlPrototypeSurfaces,
+  onPrototypeRoute,
 }: DocumentPaneProps) {
   const reader = useRef<HTMLDivElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
@@ -109,6 +133,7 @@ export function DocumentPane({
   );
   const { draft, base, richBody, operation, error } = edits.views[key] ?? {};
   const current = draft ?? doc;
+  const currentRoute = current?.prototypeRoute ?? undefined;
   const [copied, setCopied] = useState(false);
   useLayoutEffect(() => {
     if (reader.current && key)
@@ -337,6 +362,15 @@ export function DocumentPane({
                     ?.focus();
                 }}
               />
+              {(onPrototypeRoute || currentRoute) && (
+                <DocumentPrototypeRoute
+                  readOnly={readOnly}
+                  route={currentRoute}
+                  surfaces={prototypeSurfaces}
+                  htmlSurfaces={htmlPrototypeSurfaces}
+                  onCommit={onPrototypeRoute}
+                />
+              )}
               <DocumentBody
                 revision={base?.revision ?? doc.revision}
                 preserveDraft={Boolean(draft)}
@@ -384,5 +418,166 @@ export function DocumentPane({
         />
       )}
     </section>
+  );
+}
+
+function DocumentPrototypeRoute({
+  readOnly,
+  route,
+  surfaces,
+  htmlSurfaces,
+  onCommit,
+}: {
+  readOnly: boolean;
+  route: Doc['prototypeRoute'] | undefined;
+  surfaces: readonly PrototypeSurfaceChoice[] | undefined;
+  htmlSurfaces: readonly { id: string; name: string }[] | undefined;
+  onCommit?: ((route: Doc['prototypeRoute']) => void) | undefined;
+}) {
+  const html = htmlSurfaces !== undefined;
+  const htmlSurface =
+    htmlSurfaces?.find((item) => item.id === route?.surfaceId) ??
+    htmlSurfaces?.[0];
+  const surface =
+    surfaces?.find((item) => item.id === route?.surfaceId) ?? surfaces?.[0];
+  const page =
+    surface?.pages.find((item) => item.id === route?.pageId) ??
+    (route?.pageId ? undefined : surface?.pages[0]);
+  const states = page?.states ?? [];
+  const state =
+    route?.state && states.includes(route.state) ? route.state : undefined;
+  const routeValue = route?.route ?? '';
+  const summary = html
+    ? [htmlSurface?.name, routeValue]
+    : [surface?.name, page?.title, state, routeValue];
+  function commit(
+    change: Partial<{
+      [K in keyof NonNullable<Doc['prototypeRoute']>]:
+        | NonNullable<Doc['prototypeRoute']>[K]
+        | undefined;
+    }>,
+  ) {
+    if (!onCommit) return;
+    const next: NonNullable<Doc['prototypeRoute']> = {};
+    for (const key of ['surfaceId', 'pageId', 'state', 'route'] as const) {
+      const value = key in change ? change[key] : route?.[key];
+      if (value !== undefined) next[key] = value;
+    }
+    onCommit(Object.keys(next).length ? next : undefined);
+  }
+  if (readOnly) {
+    return (
+      <p className="doc-prototype-route">
+        <span>默认原型</span>
+        {summary.filter(Boolean).join(' · ') || '未绑定，沿用当前原型状态'}
+      </p>
+    );
+  }
+  if (html) {
+    return (
+      <div className="doc-prototype-route">
+        <span className="doc-route-label">默认原型</span>
+        {htmlSurfaces && htmlSurfaces.length > 1 && (
+          <SelectMenu
+            className="doc-route-surface"
+            label="默认原型端"
+            value={htmlSurface?.id ?? ''}
+            valueLabel={htmlSurface?.name ?? '默认端'}
+            options={htmlSurfaces.map((item) => ({
+              value: item.id,
+              label: item.name,
+            }))}
+            onChange={(surfaceId) =>
+              commit({ surfaceId: surfaceId || undefined })
+            }
+          />
+        )}
+        <div className="doc-route-input">
+          <Input
+            aria-label="需求默认 HTML 原型路由"
+            placeholder="例如 /membership"
+            defaultValue={routeValue}
+            key={`${routeValue}:${htmlSurface?.id ?? ''}`}
+            maxLength={500}
+            onBlur={(event) => {
+              commit({ route: event.currentTarget.value.trim() || undefined });
+            }}
+          />
+        </div>
+        {route && (
+          <button
+            type="button"
+            className="doc-route-clear"
+            aria-label="清除需求默认原型路由"
+            onClick={() => onCommit?.(undefined)}
+          >
+            <X size={12} aria-hidden="true" />
+            清除
+          </button>
+        )}
+      </div>
+    );
+  }
+  if (!surfaces?.length) return null;
+  return (
+    <div className="doc-prototype-route">
+      <span className="doc-route-label">默认原型</span>
+      <SelectMenu
+        className="doc-route-surface"
+        label="默认原型端"
+        value={surface?.id ?? ''}
+        valueLabel={surface?.name ?? '选择原型端'}
+        options={surfaces.map((item) => ({
+          value: item.id,
+          label: item.name,
+        }))}
+        onChange={(surfaceId) =>
+          commit({ surfaceId, pageId: undefined, state: undefined })
+        }
+      />
+      <SelectMenu
+        className="doc-route-page"
+        label="默认原型页面"
+        value={page?.id ?? ''}
+        valueLabel={page?.title ?? '选择页面'}
+        options={(surface?.pages ?? []).map((item) => ({
+          value: item.id,
+          label: item.title,
+        }))}
+        onChange={(pageId) =>
+          commit({ surfaceId: surface?.id, pageId, state: undefined })
+        }
+      />
+      {states.length > 1 && (
+        <SelectMenu
+          className="doc-route-state"
+          label="默认演示状态"
+          value={state ?? ''}
+          valueLabel={state ?? '默认状态'}
+          options={[
+            { value: '', label: '默认状态' },
+            ...states.map((value) => ({ value, label: value })),
+          ]}
+          onChange={(value) =>
+            commit({
+              surfaceId: surface?.id,
+              pageId: page?.id,
+              state: value || undefined,
+            })
+          }
+        />
+      )}
+      {route && (
+        <button
+          type="button"
+          className="doc-route-clear"
+          aria-label="清除需求默认原型路由"
+          onClick={() => onCommit?.(undefined)}
+        >
+          <X size={12} aria-hidden="true" />
+          清除
+        </button>
+      )}
+    </div>
   );
 }

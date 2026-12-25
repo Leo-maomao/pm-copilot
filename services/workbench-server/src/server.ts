@@ -9,13 +9,15 @@ import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   type Doc,
+  type DocPrototypeRoute,
+  normalizePrototypeRoute,
   type Project,
   projectCategories,
   type Workspace,
   type WorkspaceSummary,
 } from '@pm-copilot/workbench-domain';
 import { type Browser, chromium, type Page } from 'playwright';
-import { colleaguePack } from './colleague-pack.js';
+import { authorPack, colleaguePack } from './colleague-pack.js';
 import {
   category,
   hash,
@@ -123,6 +125,7 @@ function workspaceVersion() {
           d.status,
           d.priority,
           d.revision,
+          d.prototypeRoute,
         ]),
         p.prototype.revision,
         p.htmlPrototype?.revision,
@@ -162,6 +165,7 @@ function sharedWorkspace(): Workspace {
         revision: d.revision,
         status: d.status,
         priority: d.priority,
+        ...(d.prototypeRoute ? { prototypeRoute: d.prototypeRoute } : {}),
         ...(d.managedIllustrations
           ? { managedIllustrations: d.managedIllustrations }
           : {}),
@@ -251,6 +255,51 @@ function replaceDoc(p: Project, doc: Doc) {
     ...p,
     documents: p.documents.map((d) => (d.id === doc.id ? doc : d)),
   };
+}
+function htmlRouteBridge(html: string, route: string | undefined) {
+  if (!route) return html;
+  const json = JSON.stringify(route).replaceAll('<', '\\u003c');
+  const script = `<script>window.__workbenchRoute=${json};${route.startsWith('/') ? `window.__protoRoute=${json};` : ''}</script>`;
+  const head = /<head(?:\s[^>]*)?>/i.exec(html);
+  if (!head) return `${script}${html}`;
+  const at = head.index + head[0].length;
+  return `${html.slice(0, at)}${script}${html.slice(at)}`;
+}
+function assertPrototypeRoute(
+  project: Project,
+  route: DocPrototypeRoute | undefined,
+) {
+  if (!route) return;
+  if (project.htmlPrototype) {
+    if (route.pageId !== undefined || route.state !== undefined)
+      reject(400, 'HTML 原型路由不支持页面或演示状态字段');
+    if (
+      route.surfaceId !== undefined &&
+      !project.htmlPrototype.surfaces?.some(
+        (surface) => surface.id === route.surfaceId,
+      )
+    )
+      reject(400, '需求原型路由指向了不存在的 HTML 原型端');
+    return;
+  }
+  if (route.route !== undefined) reject(400, '结构化原型路由不支持 HTML 路径');
+  if (route.surfaceId === undefined) {
+    if (route.pageId !== undefined || route.state !== undefined)
+      reject(400, '需求原型路由缺少原型端');
+    return;
+  }
+  const surface = project.prototype.surfaces.find(
+    (item) => item.id === route.surfaceId,
+  );
+  if (!surface) return reject(400, '需求原型路由指向了不存在的原型端');
+  if (route.pageId === undefined) {
+    if (route.state !== undefined) reject(400, '需求原型路由缺少页面');
+    return;
+  }
+  const page = surface.pages.find((item) => item.id === route.pageId);
+  if (!page) return reject(400, '需求原型路由指向了不存在的页面');
+  if (route.state !== undefined && !page.states.includes(route.state))
+    reject(400, '需求原型路由指向了不存在的演示状态');
 }
 function requireWrite(p: Project) {
   if (syncing) reject(409, '工作区正在同步，请稍后重试');
@@ -662,6 +711,10 @@ const server = createServer(async (req, res) => {
       const html = await store
         .prototypeHtml(projectId, surfaceId)
         .catch(() => reject(404, '没有高保真原型'));
+      const route = normalizePrototypeRoute({
+        route: url.searchParams.get('route') ?? undefined,
+      })?.route;
+      const rendered = htmlRouteBridge(html.toString('utf8'), route);
       res.writeHead(200, {
         'Content-Type': type['.html'] ?? 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
@@ -669,7 +722,7 @@ const server = createServer(async (req, res) => {
         'Content-Security-Policy':
           "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
       });
-      res.end(html);
+      res.end(rendered);
       return;
     }
     if (method === 'GET' && parts.length === 2 && parts[1] === 'wallpaper') {
@@ -696,6 +749,22 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, {
         'Content-Type': 'application/zip',
         'Content-Disposition': 'attachment; filename="pm-copilot-skill.zip"',
+        'Cache-Control': 'no-store',
+      });
+      res.end(bytes);
+      return;
+    }
+    if (
+      method === 'GET' &&
+      parts.length === 2 &&
+      parts[1] === 'author-skill.zip'
+    ) {
+      if (readOnly) reject(403, '写入 Skill 仅限本机下载');
+      const bytes = authorPack(`http://${host}`, store.root);
+      res.writeHead(200, {
+        'Content-Type': 'application/zip',
+        'Content-Disposition':
+          'attachment; filename="pm-copilot-author-skill.zip"',
         'Cache-Control': 'no-store',
       });
       res.end(bytes);
@@ -894,8 +963,23 @@ const server = createServer(async (req, res) => {
         const status = b.status === undefined ? d.status : str(b.status, 80);
         const priority =
           b.priority === undefined ? d.priority : str(b.priority, 50);
+        let route = d.prototypeRoute;
+        if (b.prototypeRoute === null) route = undefined;
+        else if (b.prototypeRoute !== undefined) {
+          route = normalizePrototypeRoute(b.prototypeRoute);
+          if (!route) reject(400, '需求原型路由无效');
+        }
+        assertPrototypeRoute(p, route);
+        const { prototypeRoute: _previousRoute, ...rest } = d;
         const doc = withBody(
-          { ...d, title, category: documentCategory, status, priority },
+          {
+            ...rest,
+            title,
+            category: documentCategory,
+            status,
+            priority,
+            ...(route === undefined ? {} : { prototypeRoute: route }),
+          },
           body,
         );
         await store.save(replaceDoc(p, doc));
