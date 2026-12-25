@@ -35,14 +35,10 @@ export interface Preferences {
   projects: Record<string, ProjectView>;
   /** Wallpaper visibility, 0 hides it entirely. */
   wallpaperOpacity?: number | undefined;
-  /** Bumped when the untouched default column widths change. */
-  layoutVersion?: number | undefined;
 }
 
-const storageKey = 'pm-copilot.workbench.view.v2';
-const previousStorageKey = 'pm-copilot.workbench.view.v1';
-const currentLayoutVersion = 2;
-const previousLayoutVersion = { left: 255, right: 420 };
+const storageKey = 'pm-copilot.workbench.view.v3';
+const previousStorageKey = 'pm-copilot.workbench.view.v2';
 const emptyView: ProjectView = { folderVisibility: {} };
 export const layoutBounds = {
   leftMin: 176,
@@ -82,7 +78,6 @@ export function loadPreferences(): Preferences {
     layout: initial,
     projects: {},
     wallpaperOpacity: defaultWallpaperOpacity,
-    layoutVersion: currentLayoutVersion,
   };
   try {
     const current = localStorage.getItem(storageKey);
@@ -90,27 +85,11 @@ export function loadPreferences(): Preferences {
       current ?? localStorage.getItem(previousStorageKey) ?? 'null',
     ) as Preferences | null;
     if (stored?.projects && stored.layout?.hidden) {
-      // Versioned migration: existing browsers keep old saved column widths
-      // unless the layout is refreshed once for this version.
-      const previousDefault = {
-        left: clamp(Math.round(width * 0.13), 248, 260),
-        right: clamp(Math.round(width * 0.32), 420, 680),
-      };
-      const matchesOldDefault =
-        (stored.layout.left === previousLayoutVersion.left &&
-          stored.layout.right === previousLayoutVersion.right) ||
-        (stored.layout.left === previousDefault.left &&
-          stored.layout.right === previousDefault.right);
-      const layout =
-        stored.layoutVersion !== currentLayoutVersion && matchesOldDefault
-          ? {
-              ...initial,
-              hidden: { ...stored.layout.hidden },
-            }
-          : {
-              ...stored.layout,
-              hidden: { ...stored.layout.hidden },
-            };
+      // The storage key changed with the new three-column defaults. Keep the
+      // user's project/reading state, but use the new column distribution.
+      const layout = current
+        ? { ...stored.layout, hidden: { ...stored.layout.hidden } }
+        : { ...initial, hidden: { ...stored.layout.hidden } };
       if (workPanels.every((panel) => stored.layout.hidden[panel])) {
         // Older versions could save a workspace with only its navigation open.
         return {
@@ -120,14 +99,12 @@ export function loadPreferences(): Preferences {
             hidden: { files: stored.layout.hidden.files ?? false },
           },
           wallpaperOpacity: clampWallpaperOpacity(stored.wallpaperOpacity),
-          layoutVersion: currentLayoutVersion,
         };
       }
       return {
         ...stored,
         layout,
         wallpaperOpacity: clampWallpaperOpacity(stored.wallpaperOpacity),
-        layoutVersion: currentLayoutVersion,
       };
     }
   } catch {
