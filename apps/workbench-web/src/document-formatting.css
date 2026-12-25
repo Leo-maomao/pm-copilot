@@ -1,0 +1,143 @@
+.doc-formatting {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: var(--wb-tool-rail, 40px);
+  margin: 0;
+  padding: 4px var(--wb-gutter, 16px);
+  border: 0;
+}
+
+.table-size-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.table-size-anchor > .table-size-picker {
+  top: 100%;
+  left: 0;
+}
+
+.doc-formatting .tool-rule {
+  margin-inline: 5px;
+}
+
+.doc-formatting .select-menu > .select-menu-trigger {
+  min-height: var(--wb-control, 30px);
+  padding-inline: 6px;
+  border-color: transparent;
+}
+
+.doc-formatting
+  .select-menu
+  > .select-menu-trigger:hover:where(:not(:disabled, [aria-expanded="true"])) {
+  color: var(--wb-icon-hover-ink);
+  border-color: transparent;
+  background: var(--wb-icon-hover-surface);
+  box-shadow: none;
+}
+
+.doc-formatting .select-menu > .select-menu-trigger[aria-expanded="true"] {
+  color: var(--control-selected-ink);
+  border-color: transparent;
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
+}
+
+.doc-formatting .select-menu > .select-menu-trigger:focus-visible {
+  border-color: var(--focus-ring);
+}
+
+.doc-formatting .icon-button {
+  width: var(--wb-action, 28px);
+  height: var(--wb-action, 28px);
+}
+
+.app--anime
+  .doc-formatting
+  fieldset.table-size-anchor
+  > button.icon-button[aria-expanded="true"] {
+  color: var(--accent-strong);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
+}
+
+.doc-formatting .table-tools-label {
+  margin-inline: 3px 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.doc-formatting .table-action-button {
+  display: inline-flex;
+  width: auto;
+  min-width: 0;
+  gap: 5px;
+  padding-inline: 7px;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.doc-formatting .table-action-button:focus-visible {
+  outline-color: var(--focus-ring);
+}
+
+.doc-formatting .table-action-button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.doc-formatting .table-action-danger {
+  color: var(--danger, #b42318);
+}
+
+.doc-formatting .icon-button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
+}
+
+.doc-formatting-host {
+  container: document-formatting / inline-size;
+}
+
+@container document-formatting (max-width: 400px) {
+  .doc-formatting {
+    gap: 1px;
+  }
+
+  .doc-formatting .tool-rule {
+    margin-inline: 1px;
+  }
+
+  .doc-formatting .select-menu-trigger {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+
+  .doc-formatting .select-menu:first-child {
+    max-width: 80px;
+  }
+
+  .doc-formatting .select-menu-icon {
+    display: none;
+  }
+
+  .doc-formatting .table-action-button {
+    width: var(--wb-action, 28px);
+    padding-inline: 0;
+  }
+
+  .doc-formatting .table-action-button span,
+  .doc-formatting .table-tools-label {
+    display: none;
+  }
+}

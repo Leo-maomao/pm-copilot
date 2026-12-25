@@ -1,0 +1,17 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./packages/workbench-domain"
+    },
+    {
+      "path": "./packages/ui"
+    },
+    {
+      "path": "./apps/workbench-web"
+    },
+    {
+      "path": "./services/workbench-server"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "name": "local-pm-copilot",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.26.0",
+  "engines": {
+    "node": ">=24.11.1 <25",
+    "pnpm": ">=10.26.0 <11"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  },
+  "scripts": {
+    "dev": "pnpm --filter @pm-copilot/workbench-web dev",
+    "start": "pnpm build && pnpm --filter @pm-copilot/workbench-server start",
+    "check": "pnpm exec biome check . && pnpm exec tsc --build",
+    "test": "pnpm build && pnpm --filter @pm-copilot/workbench-server test",
+    "build": "pnpm build:workbench",
+    "build:workbench": "pnpm --filter @pm-copilot/workbench-domain build && pnpm --filter @pm-copilot/workbench-web build && pnpm --filter @pm-copilot/workbench-server build",
+    "workbench": "pnpm build:workbench && pnpm --filter @pm-copilot/workbench-server start",
+    "test:workbench": "pnpm build:workbench && pnpm --filter @pm-copilot/workbench-server test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.12",
+    "typescript": "7.0.2"
+  }
+}
