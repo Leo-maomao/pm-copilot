@@ -4,7 +4,6 @@ import {
   Maximize2,
   Minimize2,
   Monitor,
-  PanelRightClose,
   Smartphone,
   Tablet,
 } from 'lucide-react';
@@ -285,7 +284,6 @@ interface PrototypeProps {
   project?: Project | undefined;
   view: ProjectView;
   onView: (change: Partial<ProjectView>) => void;
-  onCollapse?: (() => void) | undefined;
   focused?: boolean | undefined;
   onToggleFocus?: (() => void) | undefined;
 }
@@ -306,7 +304,6 @@ export function PrototypePane({
   project,
   view,
   onView,
-  onCollapse,
   focused = false,
   onToggleFocus,
 }: PrototypeProps) {
@@ -432,19 +429,6 @@ export function PrototypePane({
               onClick={onToggleFocus}
             >
               {focused ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-            </IconButton>
-          )}
-          {!focused && (
-            <IconButton
-              label="折叠原型栏"
-              title="收起"
-              onClick={onCollapse}
-              disabled={!onCollapse}
-              data-panel-collapse
-              aria-controls="panel-prototype"
-              aria-expanded="true"
-            >
-              <PanelRightClose size={16} />
             </IconButton>
           )}
         </div>
@@ -639,7 +623,6 @@ interface HtmlPrototypeProps {
   project: Project;
   surfaceId?: string | undefined;
   onSurfaceChange: (id: string) => void;
-  onCollapse?: (() => void) | undefined;
   focused?: boolean | undefined;
   onToggleFocus?: (() => void) | undefined;
 }
@@ -653,7 +636,6 @@ export function HtmlPrototypePane({
   project,
   surfaceId,
   onSurfaceChange,
-  onCollapse,
   focused = false,
   onToggleFocus,
 }: HtmlPrototypeProps) {
@@ -732,19 +714,6 @@ export function HtmlPrototypePane({
               onClick={onToggleFocus}
             >
               {focused ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-            </IconButton>
-          )}
-          {!focused && (
-            <IconButton
-              label="折叠原型栏"
-              title="收起"
-              onClick={onCollapse}
-              disabled={!onCollapse}
-              data-panel-collapse
-              aria-controls="panel-prototype"
-              aria-expanded="true"
-            >
-              <PanelRightClose size={16} />
             </IconButton>
           )}
         </div>

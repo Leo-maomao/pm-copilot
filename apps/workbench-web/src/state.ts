@@ -44,7 +44,7 @@ export const layoutBounds = {
   leftMin: 176,
   leftMax: 320,
   rightMin: 380,
-  rightMax: 760,
+  rightMax: 1040,
   documentMin: 560,
 } as const;
 
@@ -52,12 +52,44 @@ function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
 
+/** Resolve the three panes against the available width, keeping the prototype pane shareable. */
+export function resolveLayoutColumns(
+  viewport: number,
+  layout: Layout,
+): { left: number; right: number; rightMax: number } {
+  const available = Math.max(0, viewport);
+  const left = layout.hidden.files
+    ? 0
+    : clamp(
+        layout.left,
+        layoutBounds.leftMin,
+        Math.max(
+          layoutBounds.leftMin,
+          Math.min(
+            layoutBounds.leftMax,
+            available - layoutBounds.documentMin - layoutBounds.rightMin,
+          ),
+        ),
+      );
+  const center = available - left;
+  const rightMin = layoutBounds.rightMin;
+  const maxByCenter = Math.max(rightMin, center - layoutBounds.documentMin);
+  const rightMax = Math.max(
+    rightMin,
+    Math.min(layoutBounds.rightMax, maxByCenter),
+  );
+  const right = layout.hidden.files
+    ? rightMax
+    : Math.max(rightMin, Math.min(layout.right, rightMax));
+  return { left, right, rightMax };
+}
+
 /** Fit the initial three-column proportions to the available desktop width. */
 export function defaultLayoutForViewport(viewport: number): Layout {
   const width = Number.isFinite(viewport) && viewport > 0 ? viewport : 1440;
   return {
     left: clamp(Math.round(width * 0.13), 248, 260),
-    right: clamp(Math.round(width * 0.4), 420, 760),
+    right: clamp(Math.round(width * 0.42), 440, 1040),
     docPercent: 60,
     hidden: {},
   };
