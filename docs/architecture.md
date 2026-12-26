@@ -25,3 +25,5 @@ apps/workbench-web ──同源 HTTP──> services/workbench-server
 工作台不再内置会话运行时、模型目录或 Codex CLI 调用。用户可在 Codex 等 harness 中直接修改工作区文件；Git 能力由工作台服务端受限适配器承载，并按其 ADR 规定验证私有状态、数据范围和用户触发边界。局域网只读分享与需求 Skill 下载由同一服务承载，只读接口不下发机器配置。文档的默认原型路由保存在 `project.json`，HTML 原型路由由服务端在沙箱响应内桥接，不改变外部网络边界；本机写入 Skill 直接保存在仓库的 `.agents/skills/pm-copilot-author`，不经过服务端接口提供。
 
 工作台当前的产品行为和试用限制见[产品决策](./workbench-product.md)与[工作台试用](./workbench.md)。AI 的开发前/交付检查、代码边界、复用、UI/交互和验证要求见[工作台开发约束](./workbench-development-constraints.md)。
+
+同源 `/canvas` 是需求白板入口，使用同一套 Markdown、原型与授权。入口、视图偏好和兼容约定见 [ADR 0019](./decisions/0019-workbench-requirement-whiteboard.md)。

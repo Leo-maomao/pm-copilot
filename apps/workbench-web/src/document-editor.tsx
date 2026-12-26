@@ -237,6 +237,7 @@ export function DocumentBody({
   onCompositionChange,
   onImageInsertionChange,
   toolbarHost,
+  minimal = false,
   onNotice,
 }: {
   revision: string;
@@ -250,6 +251,7 @@ export function DocumentBody({
   onChange: (body: RichBodyDraft | undefined) => void;
   onCompositionChange: (isComposing: boolean) => void;
   onImageInsertionChange: (prepare?: PrepareImageInsertion) => void;
+  minimal?: boolean;
   toolbarHost?: HTMLElement | null | undefined;
   onNotice: (message: string) => void;
 }) {
@@ -257,9 +259,11 @@ export function DocumentBody({
   if (protectedSource)
     return (
       <div className="doc-body">
-        <p className="doc-protected-note" role="note">
-          正文暂不可编辑：包含此编辑器无法无损保存的内容。原文不会被改写。
-        </p>
+        {!minimal && (
+          <p className="doc-protected-note" role="note">
+            正文暂不可编辑：包含此编辑器无法无损保存的内容。原文不会被改写。
+          </p>
+        )}
         <Markdown text={body} documentTitle={title} projectId={projectId} />
       </div>
     );
@@ -278,6 +282,7 @@ export function DocumentBody({
       snapshot={snapshot}
       onImageInsertionChange={onImageInsertionChange}
       toolbarHost={toolbarHost}
+      minimal={minimal}
       onNotice={onNotice}
     />
   );
@@ -296,6 +301,7 @@ function RichDocumentBody({
   onCompositionChange,
   onImageInsertionChange,
   toolbarHost,
+  minimal = false,
   onNotice,
 }: {
   revision: string;
@@ -309,6 +315,7 @@ function RichDocumentBody({
   onChange: (body: RichBodyDraft | undefined) => void;
   onCompositionChange: (isComposing: boolean) => void;
   onImageInsertionChange: (prepare?: PrepareImageInsertion) => void;
+  minimal?: boolean;
   toolbarHost?: HTMLElement | null | undefined;
   onNotice: (message: string) => void;
 }) {
@@ -628,7 +635,7 @@ function RichDocumentBody({
   return (
     <div className="doc-body">
       <EditorContent editor={editor} />
-      {editor && !locked && (
+      {editor && !locked && !minimal && (
         <>
           {toolbarHost &&
             createPortal(
