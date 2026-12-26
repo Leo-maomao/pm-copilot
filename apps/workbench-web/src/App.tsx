@@ -687,13 +687,6 @@ export function App() {
                 onDownloadSkill={() => {
                   window.location.href = '/api/skill.zip';
                 }}
-                onDownloadAuthorSkill={
-                  readOnly
-                    ? undefined
-                    : () => {
-                        window.location.href = '/api/author-skill.zip';
-                      }
-                }
                 onProject={openProject}
                 onEditProject={(id) => manageProject(id, 'edit-project')}
                 onDeleteProject={(id) => manageProject(id, 'delete-project')}
@@ -796,18 +789,6 @@ export function App() {
                     ]
                   : undefined
               }
-              onPrototypeRoute={(prototypeRoute) => {
-                if (!project || !projectId || !doc) return;
-                void edits
-                  .updateMetadata(
-                    projectId,
-                    doc,
-                    prototypeRoute === undefined
-                      ? { prototypeRoute: null }
-                      : { prototypeRoute },
-                  )
-                  .catch((error: unknown) => setNotice(showError(error)));
-              }}
             />
           </div>
           {!mobile && centerVisible && (

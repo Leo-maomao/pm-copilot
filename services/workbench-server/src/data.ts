@@ -629,7 +629,7 @@ ${source}
 
 修改 HTML 原型时只改当前项目的原型文件，并同步递增 \`project.json\` 中对应端或默认端的 \`revision\`。不要修改其他项目或工作台代码。
 
-需求文档可以在 \`project.json\` 的对应文档项中记录 \`prototypeRoute\`，用于打开该需求时默认定位原型：结构化原型写 \`surfaceId\` / \`pageId\` / \`state\`，HTML 原型写 \`surfaceId\`（可选）和内部路径 \`route\`（如 \`/membership\` 或 \`#/access-users\`）。一个项目共用一套原型，不要为单份需求复制原型；HTML 原型通过 \`window.__workbenchRoute\`（路径型同时兼容 \`window.__protoRoute\`）读取路由。
+需求文档必须在 \`project.json\` 的对应文档项中记录 \`prototypeRoute\`，否则打开该需求时右侧原型不会跳到对应页面：结构化原型写 \`surfaceId\` / \`pageId\` / \`state\`，HTML 原型写 \`surfaceId\`（可选）和内部路径 \`route\`（如 \`/membership\` 或 \`#/access-users\`）。工作台界面只显示只读路由摘要，路由只能由这里写入。一个项目共用一套原型，不要为单份需求复制原型；HTML 原型优先读取 \`window.__workbenchRoute\`（路径型同时兼容 \`window.__protoRoute\`），未实现该读取约定时打开需求不会自动跳转，修改原型时一并补上读取逻辑。
 
 刷新工作台页面会重新读取本目录；写入前检查目标文件，避免覆盖用户在工作台里尚未保存的修改。
 `;

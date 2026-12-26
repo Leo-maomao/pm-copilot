@@ -2,7 +2,7 @@
 
 - 状态：已接受
 - 日期：2026-12-24
-- 2026-12-25 更新：只读响应不再包含会话/模型字段；[ADR 0016](./0016-workbench-remove-conversation-runtime.md) 删除会话能力后，只读分享、直达链接、Skill 和写权限边界继续有效。文档默认原型路由属于可读元数据，保留在只读响应中；写入 Skill 只在本机提供，见 [ADR 0018](./0018-workbench-requirement-prototype-routes.md)。
+- 2026-12-25 更新：只读响应不再包含会话/模型字段；[ADR 0016](./0016-workbench-remove-conversation-runtime.md) 删除会话能力后，只读分享、直达链接、Skill 和写权限边界继续有效。文档默认原型路由属于可读元数据，保留在只读响应中；本机写入 Skill 直接放在仓库内，不进入只读分享，见 [ADR 0018](./0018-workbench-requirement-prototype-routes.md)。
 
 ## 背景
 

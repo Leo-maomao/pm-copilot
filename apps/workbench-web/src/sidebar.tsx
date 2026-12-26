@@ -40,7 +40,6 @@ interface SidebarProps {
   wallpaperOpacity?: number | undefined;
   onWallpaperOpacity?: ((value: number) => void) | undefined;
   onDownloadSkill?: (() => void) | undefined;
-  onDownloadAuthorSkill?: (() => void) | undefined;
   onProject: (id: string) => void;
   onDocument: (id: string) => void;
   onFolder: (category: string, open: boolean) => void;
@@ -67,7 +66,6 @@ export function Sidebar({
   wallpaperOpacity,
   onWallpaperOpacity,
   onDownloadSkill,
-  onDownloadAuthorSkill,
   onProject,
   onDocument,
   onFolder,
@@ -141,16 +139,6 @@ export function Sidebar({
               icon={<FolderKanban size={16} aria-hidden="true" />}
               active={item.id === project?.id}
               onSelect={() => onProject(item.id)}
-              status={
-                item.codexProjects?.length ? (
-                  <span
-                    className="side-codex-badge"
-                    title={item.codexProjects.join('、')}
-                  >
-                    Codex
-                  </span>
-                ) : null
-              }
               actions={
                 readOnly ? null : (
                   <>
@@ -376,16 +364,6 @@ export function Sidebar({
               下载需求 Skill
             </button>
           )}
-          {onDownloadAuthorSkill && (
-            <button
-              type="button"
-              className="secondary-button glass-container sidebar-skill"
-              onClick={onDownloadAuthorSkill}
-            >
-              <Download size={14} aria-hidden="true" />
-              下载写入 Skill
-            </button>
-          )}
         </div>
       )}
     </aside>
@@ -423,7 +401,6 @@ function SidebarRow({
   name,
   icon,
   active,
-  status,
   actions,
   onSelect,
   selectRef,
@@ -431,7 +408,6 @@ function SidebarRow({
   name: string;
   icon: ReactNode;
   active: boolean;
-  status?: ReactNode;
   actions: ReactNode;
   onSelect: () => void;
   selectRef?: Ref<HTMLButtonElement>;
@@ -447,7 +423,6 @@ function SidebarRow({
       >
         {icon}
         <span>{name}</span>
-        {status}
       </button>
       <div className="side-item-actions">{actions}</div>
     </div>

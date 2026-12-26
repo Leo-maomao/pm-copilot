@@ -17,7 +17,7 @@ import {
   type WorkspaceSummary,
 } from '@pm-copilot/workbench-domain';
 import { type Browser, chromium, type Page } from 'playwright';
-import { authorPack, colleaguePack } from './colleague-pack.js';
+import { colleaguePack } from './colleague-pack.js';
 import {
   category,
   hash,
@@ -258,8 +258,13 @@ function replaceDoc(p: Project, doc: Doc) {
 }
 function htmlRouteBridge(html: string, route: string | undefined) {
   if (!route) return html;
-  const json = JSON.stringify(route).replaceAll('<', '\\u003c');
-  const script = `<script>window.__workbenchRoute=${json};${route.startsWith('/') ? `window.__protoRoute=${json};` : ''}</script>`;
+  const path = route.startsWith('#/') ? route.slice(1) : route;
+  const pathRoute = path.startsWith('/') ? path : `/${path}`;
+  const routeJson = JSON.stringify(route).replaceAll('<', '\\u003c');
+  const pathJson = JSON.stringify(pathRoute).replaceAll('<', '\\u003c');
+  // Only expose the internal route to the sandboxed prototype; it decides how
+  // to navigate. The bridge never rewrites the iframe URL or its history.
+  const script = `<script>window.__workbenchRoute=${routeJson};window.__protoRoute=${pathJson};</script>`;
   const head = /<head(?:\s[^>]*)?>/i.exec(html);
   if (!head) return `${script}${html}`;
   const at = head.index + head[0].length;
@@ -754,22 +759,6 @@ const server = createServer(async (req, res) => {
       res.end(bytes);
       return;
     }
-    if (
-      method === 'GET' &&
-      parts.length === 2 &&
-      parts[1] === 'author-skill.zip'
-    ) {
-      if (readOnly) reject(403, '写入 Skill 仅限本机下载');
-      const bytes = authorPack(`http://${host}`, store.root);
-      res.writeHead(200, {
-        'Content-Type': 'application/zip',
-        'Content-Disposition':
-          'attachment; filename="pm-copilot-author-skill.zip"',
-        'Cache-Control': 'no-store',
-      });
-      res.end(bytes);
-      return;
-    }
     if (parts[1] !== 'projects') return reject(404, '未找到接口');
     if (method === 'POST' && parts.length === 2) {
       const b = await params(req);
@@ -968,8 +957,10 @@ const server = createServer(async (req, res) => {
         else if (b.prototypeRoute !== undefined) {
           route = normalizePrototypeRoute(b.prototypeRoute);
           if (!route) reject(400, '需求原型路由无效');
+          // Only validate a route the caller is writing; a route that is
+          // already on disk must not block editing the document body.
+          assertPrototypeRoute(p, route);
         }
-        assertPrototypeRoute(p, route);
         const { prototypeRoute: _previousRoute, ...rest } = d;
         const doc = withBody(
           {
