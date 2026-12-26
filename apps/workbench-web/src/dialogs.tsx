@@ -139,7 +139,7 @@ export function WorkspaceDialog({
           />
         </label>
         <label htmlFor="project-codex-projects">
-          Codex 项目 <span>可选，每行一个，用于让会话写入工作台</span>
+          Codex 项目 <span>可选，每行一个，用于让 Codex 写入本工作台项目</span>
           <Textarea
             id="project-codex-projects"
             name="codexProjects"

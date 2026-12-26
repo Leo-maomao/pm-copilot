@@ -13,7 +13,7 @@
 - 关联仅写入本机工作台 `project.json`。局域网只读响应、共享目录接口和 Git 同步白名单不包含该字段；概览和项目编辑仍由本机同源服务读取。
 - 保存项目关联时，服务端在项目目录生成 `AGENTS.md` 和 `CODEX.md`。前者说明工作台项目 ID、对应 Codex 项目、允许修改的 docs/project.json/prototype/assets 和写入后刷新读取规则；后者列出当前文档标题与 `docs/<文档ID>.md` 索引。生成文件是本地约定，不进入 Git 同步。
 - Codex 业务项目会话通过项目目录约定和人工关联执行写入，不在工作台中新增会话、模型调用或自动接管业务仓库。服务端读取外部文件时继续校验，刷新页面即可获取最新有效快照。
-- 本机提供的写入 Skill（[ADR 0018](./0018-workbench-requirement-prototype-routes.md)）读取这些约定；需求默认原型路由写入文档元数据，不改变 Codex 项目关联的本地边界。
+- 仓库内的本机写入 Skill（[ADR 0018](./0018-workbench-requirement-prototype-routes.md)）读取这些约定；需求默认原型路由写入文档元数据，不改变 Codex 项目关联的本地边界。
 
 ## 后果
 

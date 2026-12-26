@@ -1057,11 +1057,23 @@ test('requirement routes bind a document to a structured prototype location and 
   });
   assert.notEqual(saved.revision, original.revision);
 
+  // The editor saves body edits without echoing the route; it must survive.
+  const bodyOnly = await write(
+    path,
+    { body: saved.body, revision: saved.revision },
+    'PUT',
+  );
+  assert.equal(bodyOnly.status, 200);
+  const preserved = (await project()).documents.find(
+    (doc) => doc.id === 'refund',
+  );
+  assert.deepEqual(preserved.prototypeRoute, saved.prototypeRoute);
+
   const invalid = await write(
     path,
     {
       body: original.body,
-      revision: saved.revision,
+      revision: preserved.revision,
       prototypeRoute: { surfaceId: 'admin', pageId: 'missing-page' },
     },
     'PUT',
@@ -1071,7 +1083,7 @@ test('requirement routes bind a document to a structured prototype location and 
     path,
     {
       body: original.body,
-      revision: saved.revision,
+      revision: preserved.revision,
       prototypeRoute: {
         surfaceId: 'admin',
         pageId: 'refund-review',
@@ -1084,7 +1096,7 @@ test('requirement routes bind a document to a structured prototype location and 
 
   const cleared = await write(
     path,
-    { body: original.body, revision: saved.revision, prototypeRoute: null },
+    { body: original.body, revision: preserved.revision, prototypeRoute: null },
     'PUT',
   );
   assert.equal(cleared.status, 200);
@@ -1187,6 +1199,11 @@ test('HTML prototype routes accept only internal paths and bridge the route into
   const html = await prototype.text();
   assert.match(html, /__workbenchRoute="\/membership"/);
   assert.match(html, /__protoRoute="\/membership"/);
+  // The bridge only exposes the route globals; it must never rewrite the
+  // iframe URL, its history or click prototype navigation on its own.
+  assert.doesNotMatch(html, /replaceState/);
+  assert.doesNotMatch(html, /popstate/);
+  assert.doesNotMatch(html, /click\(\)/);
   assert.match(
     prototype.headers.get('content-security-policy') ?? '',
     /connect-src 'none'/,
@@ -1202,53 +1219,6 @@ test('HTML prototype routes accept only internal paths and bridge the route into
     ).text(),
     /__workbenchRoute/,
   );
-});
-
-test('author skill downloads only on loopback and includes project lookup guidance', async (t) => {
-  const { get, origin, root } = await launch(t);
-  const response = await get('/api/author-skill.zip');
-  assert.equal(response.status, 200);
-  assert.equal(response.headers.get('content-type'), 'application/zip');
-  const { inflateRawSync } = await import('node:zlib');
-  const bytes = Buffer.from(await response.arrayBuffer());
-  const names = [];
-  const contents = [];
-  for (let at = 0; at + 30 <= bytes.length; ) {
-    if (bytes.readUInt32LE(at) !== 0x04034b50) break;
-    const size = bytes.readUInt32LE(at + 18);
-    const nameLength = bytes.readUInt16LE(at + 26);
-    const extra = bytes.readUInt16LE(at + 28);
-    const name = bytes.subarray(at + 30, at + 30 + nameLength).toString('utf8');
-    const start = at + 30 + nameLength + extra;
-    names.push(name);
-    contents.push(
-      inflateRawSync(bytes.subarray(start, start + size)).toString('utf8'),
-    );
-    at = start + size;
-  }
-  assert.ok(names.includes('pm-copilot-author/SKILL.md'));
-  assert.ok(names.includes('pm-copilot-author/README.md'));
-  const skill = contents.find((item) =>
-    item.includes('name: pm-copilot-author'),
-  );
-  assert.ok(skill);
-  assert.match(skill, /AGENTS\.md/);
-  assert.match(skill, /CODEX\.md/);
-  assert.match(skill, /prototypeRoute/);
-  assert.match(skill, /__workbenchRoute/);
-  assert.match(skill, /不要修改其他工作台项目、业务仓库文件/);
-  assert.ok(skill.includes(root));
-  const readme = contents.find((item) =>
-    item.includes('PM Copilot 写入 Skill'),
-  );
-  assert.match(readme ?? '', /pm-copilot-author/);
-  assert.match(readme ?? '', /不要发给同事/);
-
-  const port = new URL(origin).port;
-  const lan = await lanAddress(port);
-  if (!lan) return;
-  const denied = await fetch(`${lan}/api/author-skill.zip`);
-  assert.equal(denied.status, 403);
 });
 
 test('workspace refresh reads external Codex writes and prototype revisions from disk', async (t) => {

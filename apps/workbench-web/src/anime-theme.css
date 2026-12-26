@@ -387,11 +387,6 @@
   height: var(--wb-action, 28px);
 }
 
-.app--anime .side-codex-badge {
-  color: var(--accent-strong);
-  background: #ffffff80;
-}
-
 .app--anime .folder-count {
   min-width: 18px;
   padding: 1px 6px;

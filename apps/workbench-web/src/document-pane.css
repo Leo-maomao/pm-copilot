@@ -407,63 +407,16 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin: 10px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.doc-route-label {
-  flex: none;
+  margin: 8px 0 0;
   color: var(--quiet);
-}
-
-.doc-prototype-route .select-menu {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 210px;
-}
-
-.doc-prototype-route .select-menu-trigger {
-  height: var(--wb-control, 30px);
-  min-height: var(--wb-control, 30px);
-  padding-inline: 9px;
   font-size: 12px;
-  font-weight: 400;
-}
-
-.doc-route-input {
-  flex: 1 1 180px;
-  min-width: 120px;
-  max-width: 320px;
-}
-
-.doc-route-input .ui-input {
-  width: 100%;
-  min-height: var(--wb-control, 30px);
-  padding: 5px 9px;
-  font-size: 12px;
-}
-
-.doc-route-clear {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex: none;
-  padding: 4px 6px;
-  color: var(--quiet);
-  border-radius: 6px;
-  font-size: 11px;
-}
-
-.doc-route-clear:hover {
-  color: var(--ink);
-  background: var(--hover);
-}
-
-p.doc-prototype-route {
-  margin: 10px 0 0;
 }
 
 .doc-prototype-route > span:first-child {
-  margin-right: 2px;
+  color: var(--quiet);
+}
+
+.doc-prototype-route > span:first-child::after {
+  content: "·";
+  margin-left: 6px;
 }
