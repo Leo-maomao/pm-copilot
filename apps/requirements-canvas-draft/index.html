@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f7fb" />
+    <title>PM Copilot · 需求画布草稿</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./styles.css" />
+    <script defer src="./draft.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳到需求画布</a>
+    <header class="app-bar">
+      <button class="navigation-button" id="open-library" type="button" aria-haspopup="dialog" aria-controls="library-dialog">
+        <span data-icon="panel"></span><span>项目与需求</span>
+      </button>
+      <div class="brand"><span class="brand-mark" data-icon="layers"></span><span translate="no">PM Copilot</span><span class="brand-divider"></span><span class="brand-view">需求画布</span></div>
+      <span class="draft-label"><span></span>独立草稿</span>
+    </header>
+
+    <main id="main" class="workspace" tabindex="-1">
+      <header class="overview" id="overview"></header>
+      <div class="board-frame" id="board-frame"><div class="board" id="board"></div></div>
+    </main>
+
+    <fieldset class="zoom-tools" aria-label="画布缩放">
+      <button type="button" id="zoom-out" title="缩小画布" aria-label="缩小画布" data-icon="minus"></button>
+      <output id="zoom-level" aria-live="polite">100%</output>
+      <button type="button" id="zoom-in" title="放大画布" aria-label="放大画布" data-icon="plus"></button>
+      <span class="tool-divider"></span>
+      <button type="button" id="zoom-fit" title="适应画布宽度" aria-label="适应画布宽度" data-icon="fit"></button>
+    </fieldset>
+
+    <dialog id="library-dialog" class="dialog library" aria-labelledby="library-title">
+      <div class="library-inner">
+        <header class="dialog-head">
+          <div><h2 id="library-title">项目与需求</h2><p>切换要查看的 PRD</p></div>
+          <button type="button" class="icon-button" data-close="library-dialog" title="关闭项目与需求" aria-label="关闭项目与需求" data-icon="close" autofocus></button>
+        </header>
+        <div id="library-content" class="library-content"></div>
+        <footer class="library-foot">模拟数据 · 不读取现有工作台</footer>
+      </div>
+    </dialog>
+
+    <dialog id="page-dialog" class="dialog page-dialog" aria-labelledby="page-dialog-title">
+      <div class="page-dialog-inner">
+        <header class="dialog-head">
+          <div><p class="detail-location" id="detail-location"></p><h2 id="page-dialog-title" aria-live="polite">页面详情</h2></div>
+          <button type="button" class="icon-button" data-close="page-dialog" title="关闭页面详情" aria-label="关闭页面详情" data-icon="close" autofocus></button>
+        </header>
+        <div class="detail-content" id="detail-content"></div>
+        <footer class="detail-footer"><button type="button" id="previous-page">上一页</button><span id="detail-count"></span><button type="button" id="next-page">下一页</button></footer>
+      </div>
+    </dialog>
+  </body>
+</html>
