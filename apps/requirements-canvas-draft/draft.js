@@ -159,6 +159,7 @@ const projects = [
 
 const iconPaths = {
   panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  hand: '<path d="M8 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v5a7 7 0 0 1-7 7h-1a5 5 0 0 1-4-2l-4-5a1.6 1.6 0 0 1 2.4-2.1L8 13Z"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
   minus: '<path d="M5 12h14"/>',
   plus: '<path d="M5 12h14m-7-7v14"/>',
@@ -268,16 +269,24 @@ function escapeText(text) {
 const get = (id) => document.getElementById(id);
 const overview = get('overview');
 const board = get('board');
-const frame = get('board-frame');
-const library = get('library-dialog');
+const library = get('library');
+const libraryToggle = get('library-toggle');
+const libraryContent = get('library-content');
+const viewport = globalThis.installBoardViewport(
+  get('main'),
+  get('board-world'),
+  {
+    output: get('zoom-level'),
+    zoomIn: get('zoom-in'),
+    zoomOut: get('zoom-out'),
+    fit: get('zoom-fit'),
+  },
+);
 const pageDialog = get('page-dialog');
 let projectIndex = 0;
 let requirementIndex = 0;
 let pageIndex = 0;
 let pages = [];
-let zoom = 100;
-const minZoom = 70;
-const maxZoom = 130;
 
 function number(index) {
   return String(index + 1).padStart(2, '0');
@@ -301,9 +310,9 @@ function renderBoard() {
   pages = requirement.phases.flatMap((phase) =>
     phase.pages.map((page) => ({ ...page, phase: phase.title })),
   );
-  overview.innerHTML = `<div class="overview-path">${icon(project.icon)}<span>${escapeText(project.title)}</span>${icon('chevron')}<span>需求文档</span></div>
+  overview.innerHTML = `<div class="overview-path">${icon(project.icon)}<span>${escapeText(project.title)}</span>${icon('chevron')}<span>需求白板</span></div>
     <div class="overview-row"><div><h1>${escapeText(requirement.title)}</h1><p>${escapeText(requirement.summary)}</p></div>
-    <div class="overview-meta"><div class="overview-count">${icon('layers')}<span>${requirement.phases.length} 个流程分组</span><i></i><span>${pages.length} 个页面与状态</span></div><span>模拟数据 · 静态原型</span></div></div>`;
+    <div class="overview-meta"><div class="overview-count">${icon('layers')}<span>${requirement.phases.length} 个流程分组</span><i></i><span>${pages.length} 个页面与状态</span></div><span>草稿 · 模拟数据 · 静态原型</span></div></div>`;
   let offset = 0;
   board.innerHTML = requirement.phases
     .map(
@@ -320,9 +329,8 @@ function renderBoard() {
 
 function renderLibrary() {
   const project = projects[projectIndex];
-  get('library-content').innerHTML =
-    `<section><h3>项目 <span>${projects.length}</span></h3><ul>${projects.map((item, index) => `<li><button type="button" data-project="${index}" aria-pressed="${index === projectIndex}">${icon(item.icon)}<span>${escapeText(item.title)}</span>${icon('chevron')}</button></li>`).join('')}</ul></section>
-    <section><h3>当前项目的需求 <span>${project.requirements.length}</span></h3><ul>${project.requirements.map((item, index) => `<li><button type="button" data-requirement="${index}" ${index === requirementIndex ? 'aria-current="true"' : ''}>${icon('file')}<span>${escapeText(item.title)}</span>${index === requirementIndex ? icon('check') : icon('chevron')}</button></li>`).join('')}</ul></section>`;
+  libraryContent.innerHTML = `<section><h3>项目</h3><ul>${projects.map((item, index) => `<li><button type="button" data-project="${index}" aria-pressed="${index === projectIndex}">${icon(item.icon)}<span>${escapeText(item.title)}</span>${icon('chevron')}</button></li>`).join('')}</ul></section>
+    <section><h3>需求</h3><ul>${project.requirements.map((item, index) => `<li><button type="button" data-requirement="${index}" ${index === requirementIndex ? 'aria-current="true"' : ''}>${icon('file')}<span>${escapeText(item.title)}</span>${index === requirementIndex ? icon('check') : icon('chevron')}</button></li>`).join('')}</ul></section>`;
 }
 
 function renderDetail() {
@@ -337,52 +345,61 @@ function renderDetail() {
   get('next-page').disabled = pageIndex === pages.length - 1;
 }
 
-function setZoom(value) {
-  zoom = Math.max(minZoom, Math.min(maxZoom, value));
-  board.style.setProperty('--zoom', `${zoom}%`);
-  get('zoom-level').textContent = `${zoom}%`;
-  get('zoom-out').disabled = zoom === minZoom;
-  get('zoom-in').disabled = zoom === maxZoom;
-}
-
 for (const target of document.querySelectorAll('[data-icon]')) {
   target.innerHTML = icon(target.dataset.icon);
 }
 for (const button of document.querySelectorAll('[data-close]')) {
   button.addEventListener('click', () => get(button.dataset.close).close());
 }
-for (const dialog of [library, pageDialog]) {
-  dialog.addEventListener('click', (event) => {
-    if (event.target === dialog) dialog.close();
-  });
-}
-get('open-library').addEventListener('click', () => {
-  renderLibrary();
-  library.showModal();
+pageDialog.addEventListener('click', (event) => {
+  if (event.target === pageDialog) pageDialog.close();
 });
-get('library-content').addEventListener('click', (event) => {
+
+function toggleLibrary(expanded) {
+  if (!expanded && libraryContent.contains(document.activeElement)) {
+    libraryToggle.focus();
+  }
+  libraryToggle.setAttribute('aria-expanded', String(expanded));
+  libraryContent.hidden = !expanded;
+  library.classList.toggle('is-open', expanded);
+}
+
+libraryToggle.addEventListener('click', () =>
+  toggleLibrary(libraryContent.hidden),
+);
+document.addEventListener('keydown', (event) => {
+  if (
+    event.key !== 'Escape' ||
+    event.defaultPrevented ||
+    libraryContent.hidden ||
+    pageDialog.open
+  )
+    return;
+  toggleLibrary(false);
+});
+libraryContent.addEventListener('click', (event) => {
   const trigger = event.target.closest('button');
   if (!trigger) return;
-  if (trigger.dataset.project !== undefined) {
-    const selected = Number(trigger.dataset.project);
-    if (selected === projectIndex) return;
-    projectIndex = selected;
+  const { project, requirement } = trigger.dataset;
+  if (project !== undefined && Number(project) !== projectIndex) {
+    projectIndex = Number(project);
     requirementIndex = 0;
-    renderBoard();
-    renderLibrary();
-    library.querySelector(`[data-project="${projectIndex}"]`).focus();
-    get('main').scrollTop = 0;
-    frame.scrollLeft = 0;
-  } else if (trigger.dataset.requirement !== undefined) {
-    const selected = Number(trigger.dataset.requirement);
-    if (selected !== requirementIndex) {
-      requirementIndex = selected;
-      renderBoard();
-      get('main').scrollTop = 0;
-      frame.scrollLeft = 0;
-    }
-    library.close();
+  } else if (
+    requirement !== undefined &&
+    Number(requirement) !== requirementIndex
+  ) {
+    requirementIndex = Number(requirement);
+  } else {
+    return;
   }
+  renderBoard();
+  renderLibrary();
+  viewport.reset();
+  const selector =
+    project === undefined
+      ? `[data-requirement="${requirementIndex}"]`
+      : `[data-project="${projectIndex}"]`;
+  libraryContent.querySelector(selector)?.focus();
 });
 board.addEventListener('click', (event) => {
   const trigger = event.target.closest('[data-page]');
@@ -402,17 +419,6 @@ for (const [id, shift] of [
       get(shift > 0 ? 'previous-page' : 'next-page').focus();
   });
 }
-get('zoom-out').addEventListener('click', () => setZoom(zoom - 10));
-get('zoom-in').addEventListener('click', () => setZoom(zoom + 10));
-get('zoom-fit').addEventListener('click', () => {
-  const minimumWidth = Number.parseFloat(getComputedStyle(board).minWidth);
-  setZoom(
-    minimumWidth > frame.clientWidth
-      ? Math.floor((frame.clientWidth / minimumWidth) * 100)
-      : 100,
-  );
-  frame.scrollLeft = 0;
-});
-
+renderLibrary();
 renderBoard();
-setZoom(100);
+viewport.reset();

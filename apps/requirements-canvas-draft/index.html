@@ -3,45 +3,40 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f6f7fb" />
-    <title>PM Copilot · 需求画布草稿</title>
+    <meta name="theme-color" content="#f7f8fa" />
+    <title>PM Copilot · 需求白板草稿</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./styles.css" />
+    <script defer src="./board-viewport.js"></script>
     <script defer src="./draft.js"></script>
   </head>
   <body>
-    <a class="skip-link" href="#main">跳到需求画布</a>
-    <header class="app-bar">
-      <button class="navigation-button" id="open-library" type="button" aria-haspopup="dialog" aria-controls="library-dialog">
-        <span data-icon="panel"></span><span>项目与需求</span>
+    <a class="skip-link" href="#main">跳到需求白板</a>
+    <nav class="library" id="library" aria-label="项目与需求">
+      <button class="library-toggle" id="library-toggle" type="button" aria-label="PM Copilot：项目与需求" aria-expanded="false" aria-controls="library-content">
+        <span class="brand-mark" data-icon="layers"></span>
+        <span translate="no">PM Copilot</span>
+        <span class="library-toggle-icon" data-icon="panel"></span>
       </button>
-      <div class="brand"><span class="brand-mark" data-icon="layers"></span><span translate="no">PM Copilot</span><span class="brand-divider"></span><span class="brand-view">需求画布</span></div>
-      <span class="draft-label"><span></span>独立草稿</span>
-    </header>
+      <div id="library-content" class="library-content" hidden></div>
+    </nav>
 
-    <main id="main" class="workspace" tabindex="-1">
-      <header class="overview" id="overview"></header>
-      <div class="board-frame" id="board-frame"><div class="board" id="board"></div></div>
+    <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: The whiteboard handles arrow keys and zoom when focused. -->
+    <main id="main" class="workspace" tabindex="0" aria-label="需求白板" aria-describedby="board-hint">
+      <div class="board-world" id="board-world">
+        <header class="overview" id="overview"></header>
+        <div class="board" id="board"></div>
+      </div>
     </main>
 
-    <fieldset class="zoom-tools" aria-label="画布缩放">
+    <p class="board-hint" id="board-hint"><span data-icon="hand"></span><span>拖动空白处平移 · 空格 + 拖动</span><span class="sr-only">白板获得焦点后，也可用方向键移动，按加号或减号缩放，按 0 看全板。</span></p>
+    <fieldset class="zoom-tools" aria-label="白板视图">
       <button type="button" id="zoom-out" title="缩小画布" aria-label="缩小画布" data-icon="minus"></button>
       <output id="zoom-level" aria-live="polite">100%</output>
       <button type="button" id="zoom-in" title="放大画布" aria-label="放大画布" data-icon="plus"></button>
       <span class="tool-divider"></span>
-      <button type="button" id="zoom-fit" title="适应画布宽度" aria-label="适应画布宽度" data-icon="fit"></button>
+      <button type="button" id="zoom-fit" title="适应全板（0）" aria-label="适应全板" data-icon="fit"></button>
     </fieldset>
-
-    <dialog id="library-dialog" class="dialog library" aria-labelledby="library-title">
-      <div class="library-inner">
-        <header class="dialog-head">
-          <div><h2 id="library-title">项目与需求</h2><p>切换要查看的 PRD</p></div>
-          <button type="button" class="icon-button" data-close="library-dialog" title="关闭项目与需求" aria-label="关闭项目与需求" data-icon="close" autofocus></button>
-        </header>
-        <div id="library-content" class="library-content"></div>
-        <footer class="library-foot">模拟数据 · 不读取现有工作台</footer>
-      </div>
-    </dialog>
 
     <dialog id="page-dialog" class="dialog page-dialog" aria-labelledby="page-dialog-title">
       <div class="page-dialog-inner">
