@@ -2,11 +2,12 @@
 globalThis.installBoardViewport = function installBoardViewport(
   viewport,
   world,
-  { output, zoomIn, zoomOut, fit },
+  { input, zoomIn, zoomOut, fit },
 ) {
-  const minZoom = 25;
-  const maxZoom = 200;
+  const minZoom = 10;
+  const maxZoom = 500;
   const camera = { x: 0, y: 0, zoom: 100 };
+  let activeZoom = 100;
   let spaceHeld = false;
   let drag = null;
 
@@ -17,10 +18,11 @@ globalThis.installBoardViewport = function installBoardViewport(
     viewport.style.backgroundSize = `${24 * scale}px ${24 * scale}px`;
   }
 
-  function setCamera(x, y, zoom = camera.zoom) {
+  function setCamera(x, y, zoom = camera.zoom, syncInput = false) {
     Object.assign(camera, { x, y, zoom });
+    activeZoom = zoom;
     paint();
-    if (output.value !== `${zoom}%`) output.value = `${zoom}%`;
+    if (syncInput) input.value = String(zoom);
     zoomIn.disabled = zoom === maxZoom;
     zoomOut.disabled = zoom === minZoom;
   }
@@ -29,36 +31,57 @@ globalThis.installBoardViewport = function installBoardViewport(
     value,
     x = viewport.clientWidth / 2,
     y = viewport.clientHeight / 2,
+    syncInput = false,
   ) {
     const zoom = Math.max(minZoom, Math.min(maxZoom, Math.round(value)));
-    if (zoom === camera.zoom) return;
+    if (zoom === camera.zoom) {
+      if (syncInput) input.value = String(zoom);
+      return;
+    }
     const ratio = zoom / camera.zoom;
-    setCamera(x - (x - camera.x) * ratio, y - (y - camera.y) * ratio, zoom);
+    setCamera(
+      x - (x - camera.x) * ratio,
+      y - (y - camera.y) * ratio,
+      zoom,
+      syncInput,
+    );
   }
 
   function frameBoard(fitHeight) {
     const side = Math.min(38, Math.round(viewport.clientWidth * 0.03));
-    const top = 78;
+    const top = 88;
     const bottom = 56;
     const availableWidth = viewport.clientWidth - side * 2;
     const availableHeight = viewport.clientHeight - top - bottom;
-    const zoom = Math.max(
-      minZoom,
-      Math.floor(
-        100 *
+    if (
+      viewport.clientWidth <= 0 ||
+      viewport.clientHeight <= 0 ||
+      world.offsetWidth <= 0 ||
+      world.offsetHeight <= 0
+    )
+      return;
+    const zoom = fitHeight
+      ? Math.max(
+          minZoom,
           Math.min(
-            1,
-            availableWidth / world.offsetWidth,
-            fitHeight ? availableHeight / world.offsetHeight : 1,
+            100,
+            Math.floor(
+              100 *
+                Math.min(
+                  availableWidth / world.offsetWidth,
+                  availableHeight / world.offsetHeight,
+                ),
+            ),
           ),
-      ),
-    );
+        )
+      : camera.zoom;
     const width = (world.offsetWidth * zoom) / 100;
     const height = (world.offsetHeight * zoom) / 100;
     setCamera(
       Math.max(side, (viewport.clientWidth - width) / 2),
-      fitHeight ? top + Math.max(0, (availableHeight - height) / 2) : top,
+      fitHeight ? Math.max(12, top + (availableHeight - height) / 2) : top,
       zoom,
+      fitHeight,
     );
   }
 
@@ -67,7 +90,13 @@ globalThis.installBoardViewport = function installBoardViewport(
       return;
     const freePan =
       spaceHeld || event.button === 1 || event.pointerType === 'touch';
-    if (!freePan && event.target.closest('button, .rule-note')) return;
+    if (
+      !freePan &&
+      event.target.closest(
+        'button, textarea, input, select, a, [contenteditable], .logic-groups',
+      )
+    )
+      return;
     if (event.button === 1) event.preventDefault();
     drag = {
       id: event.pointerId,
@@ -108,30 +137,23 @@ globalThis.installBoardViewport = function installBoardViewport(
   viewport.addEventListener(
     'wheel',
     (event) => {
+      if (!event.ctrlKey) return;
       event.preventDefault();
+      if (event.deltaY === 0) return;
       const unit =
         event.deltaMode === 1
           ? 16
           : event.deltaMode === 2
             ? viewport.clientHeight
             : 1;
-      if (event.ctrlKey || event.metaKey) {
-        if (event.deltaY === 0) return;
-        const rect = viewport.getBoundingClientRect();
-        const delta = -event.deltaY * unit * 0.28;
-        zoomAt(
-          camera.zoom + Math.sign(delta) * Math.max(1, Math.abs(delta)),
-          event.clientX - rect.left,
-          event.clientY - rect.top,
-        );
-      } else {
-        camera.x -=
-          (event.shiftKey && event.deltaX === 0 ? event.deltaY : event.deltaX) *
-          unit;
-        camera.y -=
-          (event.shiftKey && event.deltaX === 0 ? 0 : event.deltaY) * unit;
-        paint();
-      }
+      const rect = viewport.getBoundingClientRect();
+      const delta = -event.deltaY * unit * 0.28;
+      zoomAt(
+        camera.zoom + Math.sign(delta) * Math.max(1, Math.abs(delta)),
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+        true,
+      );
     },
     { passive: false },
   );
@@ -174,13 +196,6 @@ globalThis.installBoardViewport = function installBoardViewport(
       case 'ArrowDown':
         camera.y -= step;
         break;
-      case '+':
-      case '=':
-        zoomAt(camera.zoom + 10);
-        break;
-      case '-':
-        zoomAt(camera.zoom - 10);
-        break;
       case '0':
         frameBoard(true);
         break;
@@ -213,9 +228,50 @@ globalThis.installBoardViewport = function installBoardViewport(
     paint();
   });
 
-  zoomIn.addEventListener('click', () => zoomAt(camera.zoom + 10));
-  zoomOut.addEventListener('click', () => zoomAt(camera.zoom - 10));
+  zoomIn.addEventListener('click', () =>
+    zoomAt(camera.zoom + 10, undefined, undefined, true),
+  );
+  zoomOut.addEventListener('click', () =>
+    zoomAt(camera.zoom - 10, undefined, undefined, true),
+  );
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('input', () => {
+    input.value = input.value
+      .replace(/[^0-9.]/g, '')
+      .replace(/(\..*)\./g, '$1');
+  });
+  function applyInput() {
+    const value = Number(input.value);
+    if (!Number.isFinite(value)) {
+      input.value = String(activeZoom);
+      return;
+    }
+    zoomAt(
+      Math.max(minZoom, Math.min(maxZoom, value)),
+      undefined,
+      undefined,
+      true,
+    );
+  }
+  input.addEventListener('change', applyInput);
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      applyInput();
+      input.blur();
+    }
+    if (event.key === 'Escape') {
+      input.value = String(activeZoom);
+      input.blur();
+    }
+  });
   fit.addEventListener('click', () => frameBoard(true));
 
-  return { reset: () => frameBoard(false) };
+  return {
+    reset: () => {
+      const zoom = camera.zoom;
+      frameBoard(false);
+      setCamera(camera.x, camera.y, zoom, false);
+    },
+  };
 };

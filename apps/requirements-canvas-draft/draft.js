@@ -6,86 +6,43 @@ const projects = [
     requirements: [
       {
         title: '退款流程优化',
-        summary: '让用户从订单详情发起退款、确认申请结果，并随时查看处理进度。',
-        phases: [
+        description: '用户可以从订单详情提交退款申请，并查看处理结果。',
+        pages: [
           {
-            title: '主流程',
-            description: '从订单详情到退款进度',
-            pages: [
+            title: '订单详情',
+            screen: 'order',
+            states: [
               {
-                title: '订单详情',
-                state: '退款入口',
+                name: '可申请退款',
                 screen: 'order',
-                rules: [
-                  ['入口', '已支付且支持退款的订单，显示「申请退款」。'],
-                  ['操作', '点击后进入申请页，带入当前商品及可退金额。'],
-                ],
-                next: '进入退款申请',
-              },
-              {
-                title: '退款申请',
-                state: '填写申请',
-                screen: 'form',
-                rules: [
-                  [
-                    '金额',
-                    '默认填入可退金额，只能提交大于 ¥0 且不超过可退金额的金额。',
-                  ],
-                  ['提交', '退款原因必填，说明选填。提交期间不可重复点击。'],
-                ],
-                next: '提交后查看结果',
-              },
-              {
-                title: '提交成功',
-                state: '成功反馈',
-                screen: 'success',
-                rules: [
-                  ['反馈', '显示已提交和申请编号，不暗示退款已经到账。'],
-                  ['去向', '「查看进度」进入进度页，也可返回订单详情。'],
-                ],
-                next: '查看退款进度',
-              },
-              {
-                title: '退款进度',
-                state: '处理中',
-                screen: 'progress',
-                rules: [
-                  ['进度', '按时间展示处理节点，标记当前阶段。'],
-                  ['到账', '仅到账后显示实际到账时间及退款去向。'],
-                ],
+                rules: `一、退款入口\n  1. 已支付且支持退款的订单显示「申请退款」。\n    1.1 点击后进入退款申请，并带入当前商品和可退金额。\n二、不可退款\n  1. 订单超过售后期限时隐藏退款入口。\n    1.1 页面说明无法退款的原因。`,
               },
             ],
           },
           {
-            title: '异常与边界',
-            description: '金额不符、提交失败和订单不再可退',
-            pages: [
+            title: '退款申请',
+            screen: 'form',
+            states: [
               {
-                title: '退款申请',
-                state: '金额超限',
-                screen: 'amount-error',
-                rules: [
-                  ['校验', '金额超过 ¥299.00，金额栏就地提示当前可退上限。'],
-                  ['恢复', '保留原因和说明；金额改到有效区间后恢复提交。'],
-                ],
+                name: '填写申请',
+                screen: 'form',
+                rules: `一、退款信息\n  1. 退款金额默认等于可退金额，且不能超过上限。\n    1.1 金额必须大于 ¥0。\n  2. 退款原因必填，补充说明选填。\n二、金额超限\n  1. 金额超过 ¥299 时在金额下方提示上限。\n    1.1 保留原因和说明，金额修正后允许提交。\n三、提交失败\n  1. 提交失败时显示提示，不进入成功页。\n    1.1 保留已填写内容，允许重新提交。`,
+              },
+            ],
+          },
+          {
+            title: '申请结果',
+            screen: 'success',
+            states: [
+              {
+                name: '提交成功',
+                screen: 'success',
+                rules: `一、成功反馈\n  1. 展示申请编号与提交成功状态。\n    1.1 不提示退款已到账。\n  2. 「查看进度」进入退款进度。`,
               },
               {
-                title: '退款申请',
-                state: '提交失败',
-                screen: 'submit-error',
-                rules: [
-                  ['反馈', '本次未能提交时展示失败提示，不进入成功页。'],
-                  ['恢复', '保留已填内容，允许用户重新提交。'],
-                ],
-              },
-              {
-                title: '订单详情',
-                state: '不可退款',
-                screen: 'unavailable',
-                rules: [
-                  ['入口', '订单不再支持退款时，不展示申请按钮。'],
-                  ['反馈', '说明无法退款的具体原因，避免只显示禁用按钮。'],
-                ],
+                name: '审核处理中',
+                screen: 'progress',
+                rules: `一、处理进度\n  1. 按时间展示处理节点并标记当前阶段。\n    1.1 未完成时说明当前等待谁处理。\n  2. 退款到账后显示到账时间和退款去向。`,
               },
             ],
           },
@@ -93,27 +50,27 @@ const projects = [
       },
       {
         title: '物流进度展示',
-        summary: '从订单详情查看包裹位置和最近一条物流更新。',
-        phases: [
+        description: '从订单详情查看包裹位置与最新物流动态。',
+        pages: [
           {
-            title: '查看物流',
-            description: '查询入口和物流动态',
-            pages: [
+            title: '订单详情',
+            screen: 'shipping-order',
+            states: [
               {
-                title: '订单详情',
-                state: '已发货',
+                name: '已发货',
                 screen: 'shipping-order',
-                rules: [['入口', '订单发货后展示「查看物流」。']],
-                next: '查看物流详情',
+                rules: `一、查看入口\n  1. 订单发货后显示「查看物流」。\n    1.1 点击后打开物流详情。`,
               },
+            ],
+          },
+          {
+            title: '物流详情',
+            screen: 'shipping',
+            states: [
               {
-                title: '物流详情',
-                state: '运输中',
+                name: '运输中',
                 screen: 'shipping',
-                rules: [
-                  ['动态', '最新物流动态置顶，并显示更新的日期时间。'],
-                  ['缺失', '暂无更新时，保留运单号并提示稍后再查看。'],
-                ],
+                rules: `一、物流动态\n  1. 最新一条物流动态置顶。\n    1.1 同时显示更新时间和运单号。\n二、暂无动态\n  1. 暂无更新时提示用户稍后查看。`,
               },
             ],
           },
@@ -127,27 +84,27 @@ const projects = [
     requirements: [
       {
         title: '会员到期提醒',
-        summary: '让会员看清到期时间，并在需要时找到续费入口。',
-        phases: [
+        description: '在会员即将到期时展示有效期和续费方案入口。',
+        pages: [
           {
-            title: '查看与续费',
-            description: '确认权益有效期，了解续费方案',
-            pages: [
+            title: '会员首页',
+            screen: 'member',
+            states: [
               {
-                title: '会员首页',
-                state: '即将到期',
+                name: '即将到期',
                 screen: 'member',
-                rules: [['提醒', '距离到期 7 天内展示到期提醒及有效期。']],
-                next: '查看续费方案',
+                rules: `一、到期提醒\n  1. 会员到期前 7 天展示提醒和有效期。\n    1.1 从提醒入口可进入续费方案。`,
               },
+            ],
+          },
+          {
+            title: '会员续费',
+            screen: 'renew',
+            states: [
               {
-                title: '会员续费',
-                state: '确认方案',
+                name: '确认方案',
                 screen: 'renew',
-                rules: [
-                  ['展示', '展示续费周期、价格及续费后的有效期。'],
-                  ['边界', '本原型仅展示确认页，不发起支付。'],
-                ],
+                rules: `一、方案信息\n  1. 展示续费周期、价格和续费后的有效期。\n    1.1 当前草稿不发起支付。`,
               },
             ],
           },
@@ -155,6 +112,47 @@ const projects = [
       },
     ],
   },
+  ...[
+    '增长实验平台',
+    '商家运营后台',
+    '内容创作工具',
+    '履约与仓储',
+    '广告投放系统',
+    '客服服务平台',
+    '数据洞察中心',
+    '账号与权限',
+  ].map((title, index) => ({
+    title,
+    icon: index % 2 === 0 ? 'bag' : 'person',
+    requirements: [
+      {
+        title: [
+          '新手引导优化',
+          '订单批量处理',
+          '内容草稿恢复',
+          '库存预警策略',
+          '推广计划创建',
+          '服务工单升级',
+          '经营数据概览',
+          '成员角色管理',
+        ][index],
+        description: '优化核心操作路径，明确页面反馈和业务边界。',
+        pages: [
+          {
+            title: '操作页面',
+            screen: index % 2 === 0 ? 'form' : 'order',
+            states: [
+              {
+                name: '默认状态',
+                screen: index % 2 === 0 ? 'form' : 'order',
+                rules: `一、页面规则\n  1. 核心信息保持清晰可见。\n    1.1 提交操作提供明确的反馈。`,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  })),
 ];
 
 const iconPaths = {
@@ -204,7 +202,8 @@ function screenContent(screen) {
   switch (screen) {
     case 'order':
     case 'unavailable':
-    case 'shipping-order': {
+    case 'shipping-order':
+    case 'shipping': {
       const unavailable = screen === 'unavailable';
       const shipping = screen === 'shipping-order';
       return [
@@ -229,7 +228,7 @@ function screenContent(screen) {
         '退款进度',
         `<div class="mini-banner">${icon('clock')}<div><b>商家处理中</b><small>请留意退款进度更新</small></div></div><div class="mini-box mini-result">${miniRow('退款金额', '¥299.00')}</div><div class="mini-box mini-timeline"><div><b>商家审核</b><small>等待商家处理</small></div><div><b>提交申请</b><small>12 月 26 日 14:32</small></div></div>`,
       ];
-    case 'shipping':
+    case 'shipping-details':
       return [
         '物流详情',
         `<div class="mini-banner">${icon('clock')}<div><b>运输中</b><small>顺丰速运 · SF113042608</small></div></div><div class="mini-box mini-timeline"><div><b>快件已到达杭州转运中心</b><small>12 月 26 日 16:20</small></div><div><b>快递员已揽收</b><small>12 月 26 日 09:10</small></div></div>`,
@@ -249,11 +248,9 @@ function screenContent(screen) {
   }
 }
 
-function prototype(page, decorative = true) {
+function prototype(page) {
   const [title, body] = screenContent(page.screen);
-  return `<div class="prototype-stage" ${decorative ? 'aria-hidden="true"' : `role="img" aria-label="${escapeText(page.title)}，${escapeText(page.state)}：手机页面静态示意。页面控件不可操作。"`}>
-    <div class="mini-phone"><div class="mini-status"><b>9:41</b><span class="mini-signal"><i></i><i></i><i></i></span></div><div class="mini-nav">${icon('back')}<b>${title}</b></div><div class="mini-body">${body}</div></div>
-  </div>`;
+  return `<div class="prototype-stage prototype-stage--full" role="img" aria-label="${escapeText(page.title)}：${escapeText(title)}原型静态预览，页面内容不可直接编辑。"><div class="mini-phone mini-phone--full"><div class="mini-status"><b>9:41</b><span class="mini-signal"><i></i><i></i><i></i></span></div><div class="mini-nav">${icon('back')}<b>${title}</b></div><div class="mini-body">${body}</div></div></div>`;
 }
 
 function escapeText(text) {
@@ -276,85 +273,74 @@ const viewport = globalThis.installBoardViewport(
   get('main'),
   get('board-world'),
   {
-    output: get('zoom-level'),
+    input: get('zoom-level'),
     zoomIn: get('zoom-in'),
     zoomOut: get('zoom-out'),
     fit: get('zoom-fit'),
   },
 );
-const pageDialog = get('page-dialog');
 let projectIndex = 0;
 let requirementIndex = 0;
-let pageIndex = 0;
 let pages = [];
+let requirementSearchOpen = false;
+let requirementSearchQuery = '';
 
 function number(index) {
   return String(index + 1).padStart(2, '0');
 }
 
-function ruleNote(page, heading = 'h4') {
-  return `<div class="rule-note"><${heading} class="rule-title">${icon('note')}逻辑规则</${heading}><ul>${page.rules.map(([label, text]) => `<li><b>${escapeText(label)}</b><span>${escapeText(text)}</span></li>`).join('')}</ul></div>`;
+function ruleMarkup(text) {
+  const groups = globalThis.parseLogicRules(text);
+  return groups
+    .map(
+      (group) =>
+        `<li class="logic-group"><span class="logic-group-title">${escapeText(group.title)}</span><ol>${group.rules.map((rule, index) => `<li class="logic-rule"><div class="logic-rule-text"><span class="logic-rule-number">${index + 1}</span><span>${escapeText(rule.text)}</span></div>${rule.details.length ? `<ol>${rule.details.map((detail, detailIndex) => `<li class="logic-detail"><span class="logic-detail-number">${index + 1}.${detailIndex + 1}</span><span>${escapeText(detail)}</span></li>`).join('')}</ol>` : ''}</li>`).join('')}</ol></li>`,
+    )
+    .join('');
 }
 
 function pageCard(page, index) {
-  return `<li class="page-card"><article aria-labelledby="card-title-${index}">
-    <header class="card-head"><span class="page-index">${number(index)}</span><h3 id="card-title-${index}">${escapeText(page.title)}</h3><span class="page-state">${escapeText(page.state)}</span></header>
-    <button type="button" class="preview-button" data-page="${index}" aria-haspopup="dialog" aria-label="放大查看：${escapeText(page.title)}（${escapeText(page.state)}）">${prototype(page)}<span class="expand-icon">${icon('expand')}</span></button>
-    ${ruleNote(page)}${page.next ? `<div class="page-next">${icon('arrow')}<span>${escapeText(page.next)}</span></div>` : ''}
-  </article></li>`;
+  const key = `page-${projectIndex}-${requirementIndex}-${index}`;
+  const stateIndex = Math.min(page.activeState ?? 0, page.states.length - 1);
+  const activeState = page.states[stateIndex];
+  return `<article class="page-unit" aria-labelledby="${key}-title"><header class="page-unit-head"><span class="page-index">${number(index)}</span><h2 id="${key}-title">${escapeText(page.title)}</h2><span class="page-state">${page.states.length} 个状态</span></header><nav class="state-tabs" role="tablist" aria-label="${escapeText(page.title)}的页面状态">${page.states.map((state, statePosition) => `<button type="button" role="tab" data-page-state="${index}" data-state-index="${statePosition}" aria-selected="${statePosition === stateIndex}" aria-controls="${key}-panel">${escapeText(state.name)}</button>`).join('')}</nav><div id="${key}-panel" class="page-unit-content" role="tabpanel"><section class="prototype-column"><h3>页面原型 <span>静态示意，不可直接编辑</span></h3>${prototype({ ...page, screen: activeState.screen })}</section><section class="logic-column"><h3>逻辑规则</h3><ol class="logic-groups">${ruleMarkup(activeState.rules)}</ol><label class="logic-editor-label" for="${key}-rules">直接编辑规则文本</label><textarea id="${key}-rules" class="logic-editor" data-edit-rules="${index}" rows="7" spellcheck="false" aria-label="${escapeText(page.title)} · ${escapeText(activeState.name)} · 逻辑规则">${escapeText(activeState.rules)}</textarea><span class="logic-edit-status" aria-live="polite" id="${key}-status">可直接编辑；内容暂存在此草稿页面</span></section></div></article>`;
 }
 
 function renderBoard() {
   const project = projects[projectIndex];
   const requirement = project.requirements[requirementIndex];
-  pages = requirement.phases.flatMap((phase) =>
-    phase.pages.map((page) => ({ ...page, phase: phase.title })),
-  );
-  overview.innerHTML = `<div class="overview-path">${icon(project.icon)}<span>${escapeText(project.title)}</span>${icon('chevron')}<span>需求白板</span></div>
-    <div class="overview-row"><div><h1>${escapeText(requirement.title)}</h1><p>${escapeText(requirement.summary)}</p></div>
-    <div class="overview-meta"><div class="overview-count">${icon('layers')}<span>${requirement.phases.length} 个流程分组</span><i></i><span>${pages.length} 个页面与状态</span></div><span>草稿 · 模拟数据 · 静态原型</span></div></div>`;
-  let offset = 0;
-  board.innerHTML = requirement.phases
-    .map(
-      (
-        phase,
-        phaseIndex,
-      ) => `<section class="phase" aria-labelledby="phase-${phaseIndex}">
-    <header class="phase-bar"><span class="phase-index">${number(phaseIndex)}</span><h2 id="phase-${phaseIndex}">${escapeText(phase.title)}</h2><p>${escapeText(phase.description)}</p><span class="phase-count">${phase.pages.length} 屏</span></header>
-    <ol class="page-grid" start="${offset + 1}">${phase.pages.map((page) => pageCard(page, offset++)).join('')}</ol>
-  </section>`,
-    )
-    .join('');
+  pages = requirement.pages;
+  overview.innerHTML = `<div class="overview-path">${icon(project.icon)}<span>${escapeText(project.title)}</span>${icon('chevron')}<span>需求白板</span></div><div class="overview-row"><div><h1>${escapeText(requirement.title)}</h1><p>${escapeText(requirement.description)}</p></div><div class="overview-meta"><div class="overview-count">${icon('layers')}<span>${pages.length} 个页面</span><i></i><span>${pages.reduce((count, page) => count + page.states.length, 0)} 个页面状态</span></div><span>草稿 · 模拟数据</span></div></div>`;
+  board.innerHTML = `<div class="page-units">${pages.map(pageCard).join('')}</div>`;
 }
 
 function renderLibrary() {
   const project = projects[projectIndex];
-  libraryContent.innerHTML = `<section><h3>项目</h3><ul>${projects.map((item, index) => `<li><button type="button" data-project="${index}" aria-pressed="${index === projectIndex}">${icon(item.icon)}<span>${escapeText(item.title)}</span>${icon('chevron')}</button></li>`).join('')}</ul></section>
-    <section><h3>需求</h3><ul>${project.requirements.map((item, index) => `<li><button type="button" data-requirement="${index}" ${index === requirementIndex ? 'aria-current="true"' : ''}>${icon('file')}<span>${escapeText(item.title)}</span>${index === requirementIndex ? icon('check') : icon('chevron')}</button></li>`).join('')}</ul></section>`;
+  libraryContent.innerHTML = `<section class="library-section library-section--projects"><h3>项目</h3><ul>${projects.map((item, index) => `<li><button type="button" data-project="${index}" aria-pressed="${index === projectIndex}">${icon(item.icon)}<span>${escapeText(item.title)}</span></button></li>`).join('')}</ul></section>
+    <section class="library-section library-section--requirements"><div class="library-section-head"><h3>需求</h3><button class="library-search-toggle" type="button" data-requirement-search aria-label="${requirementSearchOpen ? '关闭需求搜索' : '搜索需求'}" aria-expanded="${requirementSearchOpen}" title="${requirementSearchOpen ? '关闭需求搜索' : '搜索需求'}">${icon('search')}</button></div><div class="requirement-search" ${requirementSearchOpen ? '' : 'hidden'}><input id="requirement-search-input" type="search" name="requirement-search" autocomplete="off" placeholder="搜索需求…" aria-label="搜索需求" value="${escapeText(requirementSearchQuery)}" /></div><ul id="requirement-list"></ul></section>`;
+  renderRequirementList(project);
 }
 
-function renderDetail() {
-  const page = pages[pageIndex];
-  get('detail-location').textContent =
-    `页面 ${number(pageIndex)} / ${page.phase}`;
-  get('page-dialog-title').textContent = `${page.title} · ${page.state}`;
-  get('detail-content').innerHTML =
-    `${prototype(page, false)}<section class="detail-rules" aria-label="页面说明">${ruleNote(page, 'h3')}${page.next ? `<p class="page-next">${icon('arrow')}${escapeText(page.next)}</p>` : ''}<p class="detail-note">静态原型，用于说明页面布局与状态。</p></section>`;
-  get('detail-count').textContent = `${pageIndex + 1} / ${pages.length}`;
-  get('previous-page').disabled = pageIndex === 0;
-  get('next-page').disabled = pageIndex === pages.length - 1;
+function renderRequirementList(project) {
+  const list = get('requirement-list');
+  if (!list) return;
+  const query = requirementSearchQuery.trim().toLocaleLowerCase();
+  const requirements = project.requirements.filter((item) =>
+    item.title.toLocaleLowerCase().includes(query),
+  );
+  list.innerHTML = requirements.length
+    ? requirements
+        .map((item) => {
+          const index = project.requirements.indexOf(item);
+          return `<li><button type="button" data-requirement="${index}" ${index === requirementIndex ? 'aria-current="true"' : ''}>${icon('file')}<span>${escapeText(item.title)}</span></button></li>`;
+        })
+        .join('')
+    : '<li class="requirement-empty">没有匹配的需求</li>';
 }
 
 for (const target of document.querySelectorAll('[data-icon]')) {
   target.innerHTML = icon(target.dataset.icon);
 }
-for (const button of document.querySelectorAll('[data-close]')) {
-  button.addEventListener('click', () => get(button.dataset.close).close());
-}
-pageDialog.addEventListener('click', (event) => {
-  if (event.target === pageDialog) pageDialog.close();
-});
-
 function toggleLibrary(expanded) {
   if (!expanded && libraryContent.contains(document.activeElement)) {
     libraryToggle.focus();
@@ -368,22 +354,27 @@ libraryToggle.addEventListener('click', () =>
   toggleLibrary(libraryContent.hidden),
 );
 document.addEventListener('keydown', (event) => {
-  if (
-    event.key !== 'Escape' ||
-    event.defaultPrevented ||
-    libraryContent.hidden ||
-    pageDialog.open
-  )
+  if (event.key !== 'Escape' || event.defaultPrevented || libraryContent.hidden)
     return;
   toggleLibrary(false);
 });
 libraryContent.addEventListener('click', (event) => {
   const trigger = event.target.closest('button');
   if (!trigger) return;
+  if (trigger.matches('[data-requirement-search]')) {
+    requirementSearchOpen = !requirementSearchOpen;
+    renderLibrary();
+    if (requirementSearchOpen) {
+      requestAnimationFrame(() => get('requirement-search-input')?.focus());
+    }
+    return;
+  }
   const { project, requirement } = trigger.dataset;
   if (project !== undefined && Number(project) !== projectIndex) {
     projectIndex = Number(project);
     requirementIndex = 0;
+    requirementSearchOpen = false;
+    requirementSearchQuery = '';
   } else if (
     requirement !== undefined &&
     Number(requirement) !== requirementIndex
@@ -401,24 +392,55 @@ libraryContent.addEventListener('click', (event) => {
       : `[data-project="${projectIndex}"]`;
   libraryContent.querySelector(selector)?.focus();
 });
-board.addEventListener('click', (event) => {
-  const trigger = event.target.closest('[data-page]');
-  if (!trigger) return;
-  pageIndex = Number(trigger.dataset.page);
-  renderDetail();
-  pageDialog.showModal();
+libraryContent.addEventListener('input', (event) => {
+  if (!event.target.matches('#requirement-search-input')) return;
+  requirementSearchQuery = event.target.value;
+  renderRequirementList(projects[projectIndex]);
 });
-for (const [id, shift] of [
-  ['previous-page', -1],
-  ['next-page', 1],
-]) {
-  get(id).addEventListener('click', () => {
-    pageIndex += shift;
-    renderDetail();
-    if (get(id).disabled)
-      get(shift > 0 ? 'previous-page' : 'next-page').focus();
+board.addEventListener('click', (event) => {
+  const tab = event.target.closest('[data-page-state]');
+  if (!tab) return;
+  const page = pages[Number(tab.dataset.pageState)];
+  page.activeState = Number(tab.dataset.stateIndex);
+  const current = tab.closest('.page-unit');
+  const activeState = page.states[page.activeState];
+  current.querySelectorAll('[data-page-state]').forEach((button) => {
+    button.setAttribute('aria-selected', String(button === tab));
   });
-}
+  const content = current.querySelector('.page-unit-content');
+  content.querySelector('.prototype-column .prototype-stage').outerHTML =
+    prototype({ ...page, screen: activeState.screen });
+  const editor = content.querySelector('.logic-editor');
+  editor.value = activeState.rules;
+  content.querySelector('.logic-groups').innerHTML = ruleMarkup(
+    activeState.rules,
+  );
+  editor.id = `page-${projectIndex}-${requirementIndex}-${tab.dataset.pageState}-rules`;
+  editor.setAttribute(
+    'aria-label',
+    `${page.title} · ${activeState.name} · 逻辑规则`,
+  );
+  content.querySelector('.logic-editor-label').htmlFor = editor.id;
+  content.querySelector('.logic-edit-status').id = editor.id.replace(
+    '-rules',
+    '-status',
+  );
+});
+
+board.addEventListener('input', (event) => {
+  const editor = event.target.closest('[data-edit-rules]');
+  if (!editor) return;
+  const page = pages[Number(editor.dataset.editRules)];
+  const activeState = page.states[page.activeState ?? 0];
+  activeState.rules = editor.value;
+  editor.closest('.logic-column').querySelector('.logic-groups').innerHTML =
+    ruleMarkup(editor.value);
+  editor
+    .closest('.logic-column')
+    .querySelector('.logic-edit-status').textContent =
+    '规则已更新；内容暂存在此草稿页面';
+});
+
 renderLibrary();
 renderBoard();
 viewport.reset();

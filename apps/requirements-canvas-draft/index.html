@@ -8,45 +8,38 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./styles.css" />
     <script defer src="./board-viewport.js"></script>
+    <script defer src="./logic-rules.js"></script>
     <script defer src="./draft.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">跳到需求白板</a>
     <nav class="library" id="library" aria-label="项目与需求">
-      <button class="library-toggle" id="library-toggle" type="button" aria-label="PM Copilot：项目与需求" aria-expanded="false" aria-controls="library-content">
-        <span class="brand-mark" data-icon="layers"></span>
-        <span translate="no">PM Copilot</span>
-        <span class="library-toggle-icon" data-icon="panel"></span>
-      </button>
+      <div class="library-head">
+        <div class="library-brand">
+          <span class="brand-mark" data-icon="layers"></span>
+          <span translate="no">PM Copilot</span>
+        </div>
+        <button class="library-toggle" id="library-toggle" type="button" aria-label="展开项目与需求" aria-expanded="false" aria-controls="library-content" title="展开项目与需求">
+          <span data-icon="panel"></span>
+        </button>
+      </div>
       <div id="library-content" class="library-content" hidden></div>
     </nav>
 
-    <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: The whiteboard handles arrow keys and zoom when focused. -->
-    <main id="main" class="workspace" tabindex="0" aria-label="需求白板" aria-describedby="board-hint">
+    <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: The whiteboard handles arrow keys and view shortcuts when focused. -->
+    <main id="main" class="workspace" tabindex="0" aria-label="需求白板">
       <div class="board-world" id="board-world">
         <header class="overview" id="overview"></header>
         <div class="board" id="board"></div>
       </div>
     </main>
 
-    <p class="board-hint" id="board-hint"><span data-icon="hand"></span><span>拖动空白处平移 · 空格 + 拖动</span><span class="sr-only">白板获得焦点后，也可用方向键移动，按加号或减号缩放，按 0 看全板。</span></p>
     <fieldset class="zoom-tools" aria-label="白板视图">
-      <button type="button" id="zoom-out" title="缩小画布" aria-label="缩小画布" data-icon="minus"></button>
-      <output id="zoom-level" aria-live="polite">100%</output>
-      <button type="button" id="zoom-in" title="放大画布" aria-label="放大画布" data-icon="plus"></button>
+      <button type="button" id="zoom-out" title="缩小白板" aria-label="缩小白板" data-icon="minus"></button>
+      <label class="zoom-value" title="输入 10% 到 500% 后按回车应用"><input id="zoom-level" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="白板缩放比例，10% 至 500%" value="100" />%</label>
+      <button type="button" id="zoom-in" title="放大白板" aria-label="放大白板" data-icon="plus"></button>
       <span class="tool-divider"></span>
-      <button type="button" id="zoom-fit" title="适应全板（0）" aria-label="适应全板" data-icon="fit"></button>
+      <button type="button" id="zoom-fit" title="适应全板" aria-label="适应全板" data-icon="fit"></button>
     </fieldset>
-
-    <dialog id="page-dialog" class="dialog page-dialog" aria-labelledby="page-dialog-title">
-      <div class="page-dialog-inner">
-        <header class="dialog-head">
-          <div><p class="detail-location" id="detail-location"></p><h2 id="page-dialog-title" aria-live="polite">页面详情</h2></div>
-          <button type="button" class="icon-button" data-close="page-dialog" title="关闭页面详情" aria-label="关闭页面详情" data-icon="close" autofocus></button>
-        </header>
-        <div class="detail-content" id="detail-content"></div>
-        <footer class="detail-footer"><button type="button" id="previous-page">上一页</button><span id="detail-count"></span><button type="button" id="next-page">下一页</button></footer>
-      </div>
-    </dialog>
   </body>
 </html>
