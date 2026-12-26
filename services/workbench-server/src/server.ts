@@ -935,6 +935,7 @@ const server = createServer(async (req, res) => {
       const b = await params(req);
       const docId = ident(key);
       await store.exclusive(async () => {
+        await store.reload();
         const p = store.get(projectId);
         requireWrite(p);
         const d = findDoc(p, docId);

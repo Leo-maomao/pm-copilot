@@ -1304,6 +1304,26 @@ test('workspace refresh reads external Codex writes and prototype revisions from
   );
 });
 
+test('document saves refuse to overwrite an external edit before browser refresh', async (t) => {
+  const { project, root, write } = await launch(t);
+  const original = (await project()).documents.find(
+    (doc) => doc.id === 'refund',
+  );
+  const path = join(root, 'workspace', 'projects', 'shop', 'docs', 'refund.md');
+  const external = `${original.body}\nCodex edit.\n`;
+  await writeFile(path, external);
+  const result = await write(
+    '/api/projects/shop/documents/refund',
+    {
+      body: 'Older browser draft',
+      revision: original.revision,
+    },
+    'PUT',
+  );
+  assert.equal(result.status, 409);
+  assert.equal(await readFile(path, 'utf8'), external);
+});
+
 test('projects can associate Codex projects and write the mapping into their workbench directory', async (t) => {
   const { write, project, root } = await launch(t);
   const response = await write(

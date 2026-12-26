@@ -1,0 +1,636 @@
+import type { Doc, Project, Workspace } from '@pm-copilot/workbench-domain';
+import {
+  Check,
+  FileText,
+  Folder,
+  Layers3,
+  Link,
+  Maximize,
+  Minus,
+  PanelLeft,
+  Plus,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { copyText } from './clipboard';
+import { IconButton } from './controls';
+import { DocumentBody } from './document-editor';
+import { useDocumentEdits } from './document-edits';
+import { documentEditKey } from './document-save-queue';
+import { Markdown } from './markdown';
+import { apiDocument, isLoopbackHost, request, shareOrigin } from './state';
+import { mountCamera } from './whiteboard-camera';
+import {
+  type BoardView,
+  boardPrototype,
+  canvasLink,
+  canvasPath,
+  readBoardView,
+  writeBoardView,
+} from './whiteboard-view';
+import './whiteboard.css';
+
+const noImageControl = () => {};
+
+function DocumentRules({
+  doc,
+  project,
+  readOnly,
+  edits,
+  notice,
+}: {
+  doc: Doc;
+  project: Project;
+  readOnly: boolean;
+  edits: ReturnType<typeof useDocumentEdits>;
+  notice: (message: string) => void;
+}) {
+  const { base, draft, richBody, error } =
+    edits.views[documentEditKey(project.id, doc.id)] ?? {};
+  const { pauseAutoSave, resumeAutoSave } = edits;
+  useEffect(
+    () => () => resumeAutoSave(project.id, doc.id),
+    [resumeAutoSave, project.id, doc.id],
+  );
+  function save() {
+    void edits.flush(project.id, doc.id).catch(() => {});
+  }
+  return (
+    <section
+      className="whiteboard-rules"
+      data-board-text
+      aria-label="需求正文"
+      onKeyDown={(event) => {
+        if (
+          !readOnly &&
+          (event.metaKey || event.ctrlKey) &&
+          event.key.toLowerCase() === 's'
+        ) {
+          event.preventDefault();
+          save();
+        }
+      }}
+    >
+      {readOnly ? (
+        <Markdown
+          text={doc.body}
+          documentTitle={doc.title}
+          projectId={project.id}
+        />
+      ) : (
+        <DocumentBody
+          minimal
+          body={base?.body ?? doc.body}
+          title={doc.title}
+          revision={base?.revision ?? doc.revision}
+          preserveDraft={Boolean(draft)}
+          draftBody={draft?.body}
+          snapshot={richBody}
+          projectId={project.id}
+          locked={false}
+          onChange={(body) => edits.edit(project.id, doc, { richBody: body })}
+          onCompositionChange={(value) =>
+            value
+              ? pauseAutoSave(project.id, doc.id)
+              : resumeAutoSave(project.id, doc.id)
+          }
+          onImageInsertionChange={noImageControl}
+          onNotice={notice}
+        />
+      )}
+      {error && (
+        <button className="whiteboard-error" type="button" onClick={save}>
+          {error} 重试
+        </button>
+      )}
+    </section>
+  );
+}
+
+export default function Whiteboard() {
+  const [initial] = useState(readBoardView);
+  const [link] = useState(canvasLink);
+  const sameLink =
+    !link ||
+    (initial.project === link.projectId &&
+      initial.document === link.documentId);
+  const prefs = useRef<BoardView>(
+    sameLink ? initial : { open: false, search: false, query: '' },
+  );
+  const [workspace, setWorkspace] = useState<Workspace>();
+  const [selection, select] = useState(() => ({
+    project: link?.projectId ?? initial.project,
+    document: link?.documentId ?? initial.document,
+  }));
+  const [open, setOpen] = useState(prefs.current.open);
+  const [search, setSearch] = useState(prefs.current.search);
+  const [query, setQuery] = useState(prefs.current.query);
+  const [surface, setSurface] = useState(prefs.current.surface);
+  const [state, setState] = useState(prefs.current.state);
+  const [notice, setNotice] = useState('');
+  const [problem, setProblem] = useState('');
+  const [stale, setStale] = useState(false);
+  const [unresolved, setUnresolved] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const viewport = useRef<HTMLElement>(null);
+  const world = useRef<HTMLDivElement>(null);
+  const zoomInput = useRef<HTMLInputElement>(null);
+  const camera = useRef<ReturnType<typeof mountCamera>>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const projectList = useRef<HTMLUListElement>(null);
+  const documentList = useRef<HTMLUListElement>(null);
+  const panelToggle = useRef<HTMLButtonElement>(null);
+  const searchToggle = useRef<HTMLButtonElement>(null);
+  const readOnly = workspace?.readOnly === true;
+  const project =
+    workspace?.projects.find((item) => item.id === selection.project) ??
+    workspace?.projects[0];
+  const docs = project?.documents ?? [];
+  const doc =
+    docs.find((item) => item.id === selection.document) ??
+    docs.find((item) => item.category === '需求文档') ??
+    docs[0];
+  const key = documentEditKey(project?.id, doc?.id);
+  const prototype =
+    project && doc ? boardPrototype(project, doc, surface, state) : undefined;
+
+  const persist = useCallback((change: Partial<BoardView>) => {
+    prefs.current = { ...prefs.current, ...change };
+    writeBoardView(prefs.current);
+  }, []);
+  function load(signal?: AbortSignal) {
+    setProblem('');
+    void fetch('/api/workspace', signal ? { signal } : {})
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const next = (await response.json()) as Workspace;
+        if (signal?.aborted || !Array.isArray(next.projects)) return;
+        setWorkspace(next);
+        if (
+          link &&
+          !next.projects.some(
+            (item) =>
+              item.id === link.projectId &&
+              item.documents.some((entry) => entry.id === link.documentId),
+          )
+        )
+          setUnresolved(true);
+      })
+      .catch(() => {
+        if (!signal?.aborted) setProblem('工作台连接失败');
+      });
+  }
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => {
+    const abort = new AbortController();
+    loadRef.current(abort.signal);
+    return () => abort.abort();
+  }, []);
+  useEffect(() => {
+    const known = workspace?.version;
+    if (!readOnly || !known) return;
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      void request<{ version: string }>('/api/version').then(
+        ({ version }) => {
+          if (!cancelled && version !== known) setStale(true);
+        },
+        () => {},
+      );
+    }, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [readOnly, workspace?.version]);
+  useEffect(() => {
+    if (!notice && !copied) return;
+    const timer = window.setTimeout(() => {
+      setNotice('');
+      setCopied(false);
+    }, 2800);
+    return () => window.clearTimeout(timer);
+  }, [notice, copied]);
+  useLayoutEffect(() => {
+    if (!key || !viewport.current || !world.current || !zoomInput.current)
+      return;
+    const matching =
+      `${prefs.current.project}/${prefs.current.document}` === key;
+    const handles = mountCamera(
+      viewport.current,
+      world.current,
+      zoomInput.current,
+      matching ? prefs.current.camera : undefined,
+      (value) => {
+        if (`${prefs.current.project}/${prefs.current.document}` === key)
+          persist({ camera: value });
+      },
+    );
+    camera.current = handles;
+    return () => {
+      handles.dispose();
+      camera.current = null;
+    };
+  }, [key, persist]);
+  const directoryReady = Boolean(workspace);
+  useLayoutEffect(() => {
+    if (!open || !directoryReady) return;
+    if (projectList.current)
+      projectList.current.scrollTop = prefs.current.projectsTop ?? 0;
+    if (documentList.current)
+      documentList.current.scrollTop = prefs.current.documentsTop ?? 0;
+  }, [open, directoryReady]);
+  useEffect(() => {
+    if (!project || !doc || unresolved) return;
+    const path = canvasPath(project.id, doc.id);
+    if (location.pathname !== path) {
+      try {
+        history.replaceState(history.state, '', path);
+      } catch {
+        /* The selected requirement remains open if history is throttled. */
+      }
+    }
+    persist({ project: project.id, document: doc.id });
+  }, [project, doc, unresolved, persist]);
+  const edits = useDocumentEdits(async (projectId, docId, draft) => {
+    const next = await request(apiDocument(projectId, docId), {
+      method: 'PUT',
+      body: draft,
+    });
+    const updated = next.projects
+      .find((entry) => entry.id === projectId)
+      ?.documents.find((entry) => entry.id === docId);
+    if (!updated) throw new Error('未找到已保存的需求');
+    setWorkspace(
+      (current) =>
+        current && {
+          ...current,
+          projects: current.projects.map((item) =>
+            item.id === projectId
+              ? {
+                  ...item,
+                  documents: item.documents.map((entry) =>
+                    entry.id === docId ? updated : entry,
+                  ),
+                }
+              : item,
+          ),
+        },
+    );
+    return updated;
+  });
+
+  function navigate(target: Project, nextDoc?: Doc) {
+    const fallback =
+      target.documents.find((item) => item.category === '需求文档') ??
+      target.documents[0];
+    const next = nextDoc ?? fallback;
+    if (!unresolved && project?.id === target.id && doc?.id === next?.id)
+      return;
+    const {
+      camera: _camera,
+      surface: _surface,
+      state: _state,
+      document: _document,
+      ...rest
+    } = prefs.current;
+    prefs.current = rest;
+    persist({ project: target.id, ...(next ? { document: next.id } : {}) });
+    setUnresolved(false);
+    setSurface(undefined);
+    setState(undefined);
+    select({ project: target.id, document: next?.id });
+    if (next)
+      history.replaceState(history.state, '', canvasPath(target.id, next.id));
+    else history.replaceState(history.state, '', '/canvas');
+    if (!nextDoc) {
+      setQuery('');
+      persist({ query: '', documentsTop: 0 });
+      if (documentList.current) documentList.current.scrollTop = 0;
+    }
+  }
+  function toggleDrawer() {
+    setOpen(!open);
+    persist({ open: !open });
+  }
+  function changeSearch(value: boolean) {
+    setSearch(value);
+    setQuery('');
+    persist({ search: value, query: '', documentsTop: 0 });
+    if (documentList.current) documentList.current.scrollTop = 0;
+    if (value) requestAnimationFrame(() => searchInput.current?.focus());
+    else requestAnimationFrame(() => searchToggle.current?.focus());
+  }
+  async function share() {
+    if (!project || !doc || unresolved) return;
+    if (isLoopbackHost() && !workspace?.lanOrigins?.length) {
+      setNotice('未检测到局域网地址');
+      return;
+    }
+    const url = `${shareOrigin(workspace?.lanOrigins)}${canvasPath(project.id, doc.id)}`;
+    if (await copyText(url)) setCopied(true);
+    else setNotice(url);
+  }
+
+  return (
+    <div className="whiteboard">
+      <a className="whiteboard-skip" href="#canvas-main">
+        跳到需求白板
+      </a>
+      <nav
+        className="whiteboard-library"
+        data-open={open}
+        aria-label="项目与需求"
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+          if (search) changeSearch(false);
+          else if (open) {
+            toggleDrawer();
+            panelToggle.current?.focus();
+          }
+        }}
+      >
+        <div className="whiteboard-brand">
+          <Layers3 size={17} aria-hidden="true" />
+          <strong translate="no">PM Copilot</strong>
+          <IconButton
+            ref={panelToggle}
+            label={open ? '收起项目与需求' : '展开项目与需求'}
+            aria-expanded={open}
+            aria-controls="canvas-library"
+            onClick={toggleDrawer}
+          >
+            <PanelLeft size={16} aria-hidden="true" />
+          </IconButton>
+        </div>
+        <div
+          id="canvas-library"
+          className="whiteboard-library-content"
+          hidden={!open}
+        >
+          <section>
+            <h2>项目</h2>
+            <ul
+              ref={projectList}
+              onScroll={(event) =>
+                persist({ projectsTop: event.currentTarget.scrollTop })
+              }
+            >
+              {workspace?.projects.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    aria-pressed={item.id === project?.id}
+                    onClick={() => navigate(item)}
+                  >
+                    <Folder size={15} aria-hidden="true" />
+                    {item.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section>
+            {search ? (
+              <div className="whiteboard-search-row">
+                <label className="whiteboard-search">
+                  <Search size={15} aria-hidden="true" />
+                  <input
+                    ref={searchInput}
+                    type="search"
+                    aria-label="搜索需求"
+                    autoComplete="off"
+                    placeholder="搜索需求"
+                    value={query}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      setQuery(value);
+                      persist({ query: value, documentsTop: 0 });
+                      if (documentList.current)
+                        documentList.current.scrollTop = 0;
+                    }}
+                  />
+                </label>
+                <IconButton
+                  label="关闭搜索"
+                  onClick={() => changeSearch(false)}
+                >
+                  <X size={17} aria-hidden="true" />
+                </IconButton>
+              </div>
+            ) : (
+              <div className="whiteboard-section-head">
+                <h2>需求</h2>
+                <IconButton
+                  ref={searchToggle}
+                  label="搜索需求"
+                  onClick={() => changeSearch(true)}
+                >
+                  <Search size={17} aria-hidden="true" />
+                </IconButton>
+              </div>
+            )}
+            <ul
+              ref={documentList}
+              aria-label={search ? '搜索结果' : '需求'}
+              onScroll={(event) =>
+                persist({ documentsTop: event.currentTarget.scrollTop })
+              }
+            >
+              {project &&
+                (!search || query.trim()) &&
+                docs
+                  .filter(
+                    (item) =>
+                      !search ||
+                      item.title
+                        .toLowerCase()
+                        .includes(query.trim().toLowerCase()),
+                  )
+                  .map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        aria-current={
+                          item.id === doc?.id && !unresolved
+                            ? 'page'
+                            : undefined
+                        }
+                        onClick={() => navigate(project, item)}
+                      >
+                        <FileText size={15} aria-hidden="true" />
+                        {item.title}
+                      </button>
+                    </li>
+                  ))}
+              {search &&
+                query.trim() &&
+                !docs.some((item) =>
+                  item.title.toLowerCase().includes(query.trim().toLowerCase()),
+                ) && (
+                  <li className="whiteboard-empty" role="status">
+                    无匹配需求
+                  </li>
+                )}
+            </ul>
+          </section>
+        </div>
+      </nav>
+      {doc && !unresolved && (
+        <button
+          type="button"
+          className="whiteboard-share"
+          onClick={() => void share()}
+        >
+          {copied ? (
+            <Check size={16} aria-hidden="true" />
+          ) : (
+            <Link size={16} aria-hidden="true" />
+          )}
+          {copied ? '已复制' : '分享'}
+        </button>
+      )}
+      <main
+        id="canvas-main"
+        className="whiteboard-viewport"
+        ref={viewport}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: The canvas responds to arrow keys and fit shortcut.
+        tabIndex={0}
+        aria-label="需求白板"
+      >
+        <div className="whiteboard-world" ref={world}>
+          {project && doc && !unresolved && (
+            <>
+              <h1>{doc.title}</h1>
+              {prototype &&
+                (prototype.surfaces.length > 1 ||
+                  prototype.states.length > 1) && (
+                  <div className="whiteboard-prototype-controls">
+                    {prototype.surfaces.length > 1 && (
+                      <select
+                        aria-label="原型端"
+                        value={prototype.surface}
+                        onChange={(event) => {
+                          const next = event.currentTarget.value;
+                          setSurface(next);
+                          setState(undefined);
+                          const { state: _state, ...rest } = prefs.current;
+                          prefs.current = rest;
+                          persist({ surface: next });
+                        }}
+                      >
+                        {prototype.surfaces.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {prototype.states.length > 1 && (
+                      <select
+                        aria-label="原型状态"
+                        value={prototype.state}
+                        onChange={(event) => {
+                          const next = event.currentTarget.value;
+                          setState(next);
+                          persist({ state: next });
+                        }}
+                      >
+                        {prototype.states.map((item) => (
+                          <option key={item}>{item}</option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                )}
+              <div className="whiteboard-scene">
+                {prototype && (
+                  <iframe
+                    title={prototype.title}
+                    key={prototype.src}
+                    src={prototype.src}
+                    sandbox="allow-scripts"
+                    width={prototype.width}
+                    height={prototype.height}
+                  />
+                )}
+                <DocumentRules
+                  key={key}
+                  doc={doc}
+                  project={project}
+                  readOnly={readOnly}
+                  edits={edits}
+                  notice={setNotice}
+                />
+              </div>
+            </>
+          )}
+          {unresolved && <h1>需求不存在</h1>}
+          {workspace && !doc && !unresolved && <h1>暂无需求</h1>}
+        </div>
+      </main>
+      <fieldset className="whiteboard-zoom" aria-label="白板视图">
+        <IconButton label="缩小" onClick={() => camera.current?.step(-1)}>
+          <Minus size={16} aria-hidden="true" />
+        </IconButton>
+        <label className="whiteboard-zoom-value">
+          <input
+            ref={zoomInput}
+            aria-label="白板缩放比例"
+            inputMode="decimal"
+            defaultValue="100"
+            autoComplete="off"
+            onFocus={(event) => event.currentTarget.select()}
+            onBlur={() => camera.current?.apply()}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur();
+              if (event.key === 'Escape') {
+                camera.current?.cancelInput();
+                event.currentTarget.blur();
+              }
+            }}
+          />
+          %
+        </label>
+        <IconButton label="放大" onClick={() => camera.current?.step(1)}>
+          <Plus size={16} aria-hidden="true" />
+        </IconButton>
+        <IconButton label="适应全板" onClick={() => camera.current?.fit()}>
+          <Maximize size={16} aria-hidden="true" />
+        </IconButton>
+      </fieldset>
+      {problem && (
+        <button
+          type="button"
+          className="whiteboard-error whiteboard-notice"
+          onClick={() => load()}
+        >
+          {problem} <RefreshCw size={15} aria-hidden="true" />
+        </button>
+      )}
+      {notice && (
+        <div className="whiteboard-notice" role="status">
+          {notice}
+        </div>
+      )}
+      {stale && (
+        <div className="whiteboard-update">
+          <button type="button" onClick={() => location.reload()}>
+            <RefreshCw size={17} aria-hidden="true" />
+            刷新需求
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
