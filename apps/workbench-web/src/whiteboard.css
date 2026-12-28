@@ -345,13 +345,16 @@
   user-select: none;
 }
 
-/* Sections and logic cards share a reading width, independent of prototype size. */
+/* Reading width is independent of prototype size and section width. */
 .whiteboard-outline {
   --prd-ink: #1f2937;
   --prd-muted: #475569;
   --prd-rule: #dce3ec;
   --prd-paper: #fff;
   --prd-measure: 720px;
+}
+.whiteboard-outline[data-hierarchical="true"] .whiteboard-section {
+  width: max-content;
 }
 .whiteboard-outline[data-hierarchical="true"]
   .whiteboard-section
@@ -360,7 +363,8 @@
 }
 .whiteboard-section-heading {
   box-sizing: border-box;
-  width: var(--prd-measure);
+  /* The content below sizes the section, not the heading text. */
+  contain: inline-size;
   margin: 0 0 16px;
   padding: 10px 16px;
   border-radius: 6px;
@@ -391,9 +395,21 @@
 }
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-pages {
   display: grid;
-  grid-template-columns: repeat(3, max-content);
+  grid-template-columns: repeat(var(--prd-state-columns, 1), max-content);
   align-items: start;
   gap: 36px 24px;
+}
+.whiteboard-pages:has(> :nth-child(2 of [data-logic-only="false"])) {
+  --prd-state-columns: 2;
+}
+.whiteboard-pages:has(> :nth-child(3 of [data-logic-only="false"])) {
+  --prd-state-columns: 3;
+}
+.whiteboard-pages:has(> :first-child:last-child) {
+  --prd-columns: 1;
+}
+.whiteboard-pages:has(> :nth-child(2):last-child) {
+  --prd-columns: 2;
 }
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-page {
   min-width: var(--prd-measure);
