@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Doc, Project } from '@pm-copilot/workbench-domain';
 import {
+  boardRuleColumns,
   boardRulesContent,
   groupWhiteboardPages,
   joinWhiteboardPages,
@@ -459,4 +460,22 @@ test('a titled existing page with its own image still uses legacy state renderin
   const [page] = whiteboardPages(project, document(body));
   assert.equal(page?.group, undefined);
   assert.equal(page?.visual?.src, 'assets/login.png');
+});
+
+test('long logic-only rules widen into columns while short ones stay single-column', () => {
+  assert.equal(boardRuleColumns('1. 短规则。\n', true), 1);
+  assert.equal(boardRuleColumns('1. 状态规则。\n', false), 1);
+  const medium = `1. ${'规则'.repeat(700)}\n`;
+  const long = `1. ${'规则'.repeat(1400)}\n`;
+  const huge = `1. ${'规则'.repeat(4000)}\n`;
+  assert.equal(boardRuleColumns(medium, true), 2);
+  assert.equal(boardRuleColumns(long, true), 3);
+  assert.equal(boardRuleColumns(huge, true), 3);
+});
+
+test('rule columns count readable text without markdown markers or whitespace', () => {
+  const short = '1. **粗体** 说明。\n\n#### 二、主题\n';
+  assert.equal(boardRuleColumns(short, true), 1);
+  const filler = '   '.repeat(500);
+  assert.equal(boardRuleColumns(`1. 短规则。${filler}\n`, true), 1);
 });

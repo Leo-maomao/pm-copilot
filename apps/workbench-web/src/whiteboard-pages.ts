@@ -9,6 +9,10 @@ import { boardPrototype } from './whiteboard-view';
 
 const stateSeparator = /\s+[/｜|]\s+/u;
 
+/** Visible characters one 720px rule column holds before the card widens. */
+const ruleColumnCharacters = 1300;
+const ruleColumnLimit = 3;
+
 export interface BoardPage {
   id: string;
   title: string;
@@ -394,6 +398,23 @@ export function groupWhiteboardPages(
 
 export const joinWhiteboardPages = (pages: readonly BoardPage[]) =>
   pages.map((page) => page.prefix + page.body + page.suffix).join('');
+
+/**
+ * Rule-only cards (such as a requirement-wide spec) keep the 720px reading
+ * measure and add columns instead of stretching into one very tall card.
+ */
+export function boardRuleColumns(markdown: string, logicOnly: boolean): number {
+  if (!logicOnly) return 1;
+  const visible = markdown
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}(?:#{1,6}|[-*+]|\d+\.|>)\s+/gm, '')
+    .replace(/\s+/g, '');
+  return Math.min(
+    ruleColumnLimit,
+    Math.max(1, Math.ceil(visible.length / ruleColumnCharacters)),
+  );
+}
 
 const leadingBlankLines = /^(?:[ \t]*\r?\n)+/;
 const trailingLineBreaks = /(?:\r?\n[ \t]*)+$/;

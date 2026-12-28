@@ -427,8 +427,16 @@
 }
 .whiteboard-outline[data-hierarchical="true"]
   .whiteboard-page[data-logic-only="true"] {
+  --prd-rule-columns: 1;
+  --prd-rule-gap: 48px;
   grid-column: 1 / -1;
-  width: var(--prd-measure);
+  /* Long rule-only cards widen by columns of the same reading measure. */
+  width: calc(
+    var(--prd-rule-columns) *
+    var(--prd-measure) +
+    (var(--prd-rule-columns) - 1) *
+    var(--prd-rule-gap)
+  );
 }
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-page-heading {
   box-sizing: border-box;
@@ -528,4 +536,32 @@
 }
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-rules :where(ol ol) {
   padding-left: 2.4em;
+}
+
+/* Long rule-only cards widen into columns of the same reading measure. */
+.whiteboard-outline[data-hierarchical="true"]
+  .whiteboard-page[data-rule-columns]
+  .whiteboard-rules {
+  width: 100%;
+}
+.whiteboard-outline[data-hierarchical="true"]
+  .whiteboard-page[data-rule-columns]
+  .whiteboard-rules
+  .markdown {
+  column-count: var(--prd-rule-columns);
+  column-gap: var(--prd-rule-gap);
+}
+.whiteboard-outline[data-hierarchical="true"]
+  .whiteboard-page[data-rule-columns]
+  .whiteboard-rules
+  .markdown
+  > :where(h3, h4, h5, h6) {
+  break-after: avoid;
+}
+.whiteboard-outline[data-hierarchical="true"]
+  .whiteboard-page[data-rule-columns]
+  .whiteboard-rules
+  .markdown
+  :where(ol, ul, table, pre, blockquote) {
+  break-inside: avoid;
 }

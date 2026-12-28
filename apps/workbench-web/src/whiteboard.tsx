@@ -13,6 +13,7 @@ import {
   Search,
 } from 'lucide-react';
 import {
+  type CSSProperties,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -29,6 +30,7 @@ import { Markdown, safeImage } from './markdown';
 import { apiDocument, isLoopbackHost, request, shareOrigin } from './state';
 import { mountCamera } from './whiteboard-camera';
 import {
+  boardRuleColumns,
   boardRulesContent,
   groupWhiteboardPages,
   joinWhiteboardPages,
@@ -137,6 +139,10 @@ function RequirementPages({
                   const draftRules = pendingPages.find(
                     (pending) => pending.id === page.id,
                   )?.body;
+                  const ruleColumns = boardRuleColumns(
+                    rules,
+                    Boolean(page.logicOnly),
+                  );
                   const PageHeading = module.title
                     ? 'h4'
                     : section.title
@@ -146,6 +152,16 @@ function RequirementPages({
                     <section
                       className="whiteboard-page"
                       data-logic-only={!!page.logicOnly}
+                      data-rule-columns={
+                        ruleColumns > 1 ? ruleColumns : undefined
+                      }
+                      style={
+                        ruleColumns > 1
+                          ? ({
+                              '--prd-rule-columns': ruleColumns,
+                            } as CSSProperties)
+                          : undefined
+                      }
                       key={page.id}
                       aria-label={
                         page.title
