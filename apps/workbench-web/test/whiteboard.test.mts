@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Doc, Project } from '@pm-copilot/workbench-domain';
+import {
+  joinWhiteboardPages,
+  pageRulesMarkdown,
+  whiteboardPages,
+} from '../src/whiteboard-pages.ts';
+import { wheelMovement } from '../src/whiteboard-wheel.ts';
+
+const project: Project = {
+  id: 'example',
+  name: 'Example',
+  description: '',
+  documents: [],
+  prototype: { revision: 'v1', surfaces: [] },
+  history: [],
+  htmlPrototype: { width: 1280, height: 800, label: 'Web', revision: 'v1' },
+};
+const document = (body: string): Doc => ({
+  id: 'doc',
+  title: 'Requirement',
+  body,
+  revision: 'v1',
+  category: '需求文档',
+  status: '进行中',
+  priority: '普通',
+});
+const wheel = (extra = {}) => ({
+  deltaX: 0,
+  deltaY: 40,
+  deltaMode: 0,
+  shiftKey: false,
+  ctrlKey: false,
+  ...extra,
+});
+
+test('wheel pans vertically and Shift pans horizontally without double translating deltaX', () => {
+  assert.deepEqual(wheelMovement(wheel(), 800), { x: 0, y: -40, zoom: 0 });
+  assert.deepEqual(wheelMovement(wheel({ shiftKey: true }), 800), {
+    x: -40,
+    y: 0,
+    zoom: 0,
+  });
+  assert.deepEqual(
+    wheelMovement(wheel({ shiftKey: true, deltaX: 40, deltaY: 0 }), 800),
+    { x: -40, y: 0, zoom: 0 },
+  );
+  assert.deepEqual(wheelMovement(wheel({ deltaX: 10 }), 800), {
+    x: -10,
+    y: -40,
+    zoom: 0,
+  });
+  assert.equal(wheelMovement(wheel({ deltaMode: 1 }), 800).y, -640);
+  assert.equal(wheelMovement(wheel({ deltaMode: 2, deltaY: 1 }), 800).y, -800);
+});
+test('Ctrl zooms around the cursor and takes precedence over Shift', () => {
+  assert.deepEqual(
+    wheelMovement(wheel({ ctrlKey: true, shiftKey: true }), 800),
+    { x: 0, y: 0, zoom: -0.08 },
+  );
+  assert.ok(wheelMovement(wheel({ ctrlKey: true, deltaY: -40 }), 800).zoom > 0);
+});
+test('page states appear simultaneously and editing one preserves other states and bindings', () => {
+  const body =
+    '## 登录 / 正常\n\n![正常](assets/normal.png)\n\n### 一、登录\n1. 输入手机号。\n\n## 登录 / 错误\n\n![错误](assets/error.png)\n\n### 一、反馈\n1. 保留输入。\n';
+  const pages = whiteboardPages(project, document(body));
+  assert.equal(pages.length, 2);
+  assert.deepEqual(
+    pages.map((page) => page.state),
+    ['正常', '错误'],
+  );
+  assert.ok(pages.every((page) => page.visual?.kind === 'image'));
+  assert.equal(joinWhiteboardPages(pages), body);
+  const first = pages[0];
+  assert.ok(first);
+  assert.equal(
+    joinWhiteboardPages([
+      { ...first, body: first.body.replace('手机号', '邮箱') },
+      ...pages.slice(1),
+    ]),
+    body.replace('手机号', '邮箱'),
+  );
+});
+test('legacy illustrations, tables, reference links and code retain all source text', () => {
+  for (const body of [
+    '# Requirement\n\n## 页面\n\n规则先于图。\n\n![页面](assets/image.png)\n\n后续规则。\n\n![状态](assets/state.png)\n',
+    '## 页面\n\n```md\n## 嵌套文本\n![a](assets/image.png)\n```\n\n| 字段 | 说明 |\n|---|---|\n| a | b |\n',
+    '## 页面\n\n![状态][figure]\n\n说明。\n\n[figure]: assets/image.png\n',
+    '## 页面\r\n\r\n![状态](assets/image.png)\r\n\r\n规则。\r\n',
+    '',
+  ])
+    assert.equal(
+      joinWhiteboardPages(whiteboardPages(project, document(body))),
+      body,
+    );
+});
+test('harness state bindings accept only the existing project sandbox and internal routes', () => {
+  const valid = whiteboardPages(
+    project,
+    document(
+      '## 登录 / 过期\n\n[原型](/api/projects/example/prototype?route=%2Flogin%3Fstate%3Dexpired)\n\n### 一、反馈\n1. 显示过期。\n',
+    ),
+  );
+  assert.equal(valid[0]?.visual?.kind, 'frame');
+  assert.match(valid[0]?.visual?.src ?? '', /route=%2Flogin%3Fstate%3Dexpired/);
+  for (const path of [
+    'https://outside.test/a',
+    '/api/projects/other/prototype',
+    '/api/projects/example/prototype?route=https://outside.test',
+    '/api/projects/example/prototype?surface=undeclared',
+  ]) {
+    const body = `## 页面\n\n[原型](${path})\n\n规则。\n`;
+    const pages = whiteboardPages(project, document(body));
+    assert.equal(joinWhiteboardPages(pages), body);
+    assert.ok(pages[0]?.body.includes('[原型]'));
+  }
+});
+
+test('editor serialization preserves separators between adjacent states', () => {
+  const body =
+    '## 页面 / 正常\n\n![正常](assets/ok.png)\n\n1. 原规则。\n\n## 页面 / 失败\n\n![失败](assets/error.png)\n\n1. 保留输入。\n';
+  const pages = whiteboardPages(project, document(body));
+  const first = pages[0];
+  assert.ok(first);
+  const edited = { ...first, body: pageRulesMarkdown(first, '1. 新规则。') };
+  assert.equal(
+    joinWhiteboardPages([edited, ...pages.slice(1)]),
+    body.replace('原规则', '新规则'),
+  );
+  assert.equal(
+    whiteboardPages(
+      project,
+      document(joinWhiteboardPages([edited, ...pages.slice(1)])),
+    ).length,
+    2,
+  );
+});

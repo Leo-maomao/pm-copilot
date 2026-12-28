@@ -17,20 +17,25 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
 import { copyText } from './clipboard';
 import { IconButton } from './controls';
-import { DocumentBody } from './document-editor';
+import { DocumentBody, type RichBodyDraft } from './document-editor';
 import { useDocumentEdits } from './document-edits';
 import { documentEditKey } from './document-save-queue';
-import { Markdown } from './markdown';
+import { Markdown, safeImage } from './markdown';
 import { apiDocument, isLoopbackHost, request, shareOrigin } from './state';
 import { mountCamera } from './whiteboard-camera';
 import {
+  joinWhiteboardPages,
+  pageRulesMarkdown,
+  whiteboardPages,
+} from './whiteboard-pages';
+import {
   type BoardView,
-  boardPrototype,
   canvasLink,
   canvasPath,
   readBoardView,
@@ -40,7 +45,7 @@ import './whiteboard.css';
 
 const noImageControl = () => {};
 
-function DocumentRules({
+function RequirementPages({
   doc,
   project,
   readOnly,
@@ -53,65 +58,147 @@ function DocumentRules({
   edits: ReturnType<typeof useDocumentEdits>;
   notice: (message: string) => void;
 }) {
-  const { base, draft, richBody, error } =
+  const { base, draft, error } =
     edits.views[documentEditKey(project.id, doc.id)] ?? {};
   const { pauseAutoSave, resumeAutoSave } = edits;
+  const partitions = useMemo(
+    () => whiteboardPages(project, base ? { ...doc, body: base.body } : doc),
+    [project, doc, base],
+  );
+  const pendingPages = draft
+    ? whiteboardPages(project, { ...doc, body: draft.body })
+    : partitions;
+  const local = useRef(new Map<string, RichBodyDraft>());
+  useEffect(() => {
+    if (!draft) local.current.clear();
+  }, [draft]);
   useEffect(
     () => () => resumeAutoSave(project.id, doc.id),
     [resumeAutoSave, project.id, doc.id],
   );
-  function save() {
-    void edits.flush(project.id, doc.id).catch(() => {});
+  function update(id: string, value: RichBodyDraft | undefined) {
+    if (value) local.current.set(id, value);
+    else local.current.delete(id);
+    const changes = new Map(local.current);
+    const markdown = joinWhiteboardPages(
+      partitions.map((page) => ({
+        ...page,
+        body: changes.has(page.id)
+          ? pageRulesMarkdown(page, changes.get(page.id)?.markdown ?? '')
+          : (pendingPages.find((pending) => pending.id === page.id)?.body ??
+            page.body),
+      })),
+    );
+    // Each changed slice is checked by the existing lossless Markdown editor.
+    edits.edit(project.id, doc, {
+      richBody:
+        value || changes.size
+          ? {
+              markdown,
+              content: { type: 'doc' },
+              validate: () =>
+                [...changes.values()].every((change) => change.validate()),
+            }
+          : undefined,
+    });
   }
   return (
-    <section
-      className="whiteboard-rules"
-      data-board-text
-      aria-label="需求正文"
-      onKeyDown={(event) => {
-        if (
-          !readOnly &&
-          (event.metaKey || event.ctrlKey) &&
-          event.key.toLowerCase() === 's'
-        ) {
-          event.preventDefault();
-          save();
-        }
-      }}
-    >
-      {readOnly ? (
-        <Markdown
-          text={doc.body}
-          documentTitle={doc.title}
-          projectId={project.id}
-        />
-      ) : (
-        <DocumentBody
-          minimal
-          body={base?.body ?? doc.body}
-          title={doc.title}
-          revision={base?.revision ?? doc.revision}
-          preserveDraft={Boolean(draft)}
-          draftBody={draft?.body}
-          snapshot={richBody}
-          projectId={project.id}
-          locked={false}
-          onChange={(body) => edits.edit(project.id, doc, { richBody: body })}
-          onCompositionChange={(value) =>
-            value
-              ? pauseAutoSave(project.id, doc.id)
-              : resumeAutoSave(project.id, doc.id)
-          }
-          onImageInsertionChange={noImageControl}
-          onNotice={notice}
-        />
-      )}
+    <div className="whiteboard-pages">
+      {partitions.map((page) => {
+        const image =
+          page.visual?.kind === 'image'
+            ? safeImage(page.visual.src, project.id)
+            : undefined;
+        return (
+          <section
+            className="whiteboard-page"
+            key={page.id}
+            aria-label={`${page.title}${page.state ? ` / ${page.state}` : ''}`}
+          >
+            <header className="whiteboard-page-heading">
+              <h2>{page.title}</h2>
+              {page.state && <h3>{page.state}</h3>}
+            </header>
+            <div className="whiteboard-scene">
+              {page.visual?.kind === 'frame' && (
+                <iframe
+                  inert
+                  tabIndex={-1}
+                  title={`${page.title}${page.state ? ` / ${page.state}` : ''}原型`}
+                  src={page.visual.src}
+                  sandbox="allow-scripts"
+                  width={page.visual.width}
+                  height={page.visual.height}
+                />
+              )}
+              {image && (
+                <img
+                  className="whiteboard-prototype-image"
+                  src={image}
+                  alt={page.state || page.title}
+                  loading="lazy"
+                  draggable={false}
+                />
+              )}
+              {page.body.trim() && (
+                <section
+                  className="whiteboard-rules"
+                  data-board-text
+                  aria-label={`${page.title}${page.state ? ` / ${page.state}` : ''}逻辑规则`}
+                  onKeyDown={(event) => {
+                    if (
+                      !readOnly &&
+                      (event.ctrlKey || event.metaKey) &&
+                      event.key.toLowerCase() === 's'
+                    ) {
+                      event.preventDefault();
+                      void edits.flush(project.id, doc.id).catch(() => {});
+                    }
+                  }}
+                >
+                  {readOnly ? (
+                    <Markdown text={page.body} projectId={project.id} />
+                  ) : (
+                    <DocumentBody
+                      minimal
+                      body={page.body}
+                      title=""
+                      revision={`${base?.revision ?? doc.revision}/${page.id}`}
+                      projectId={project.id}
+                      preserveDraft={Boolean(draft)}
+                      draftBody={
+                        local.current.get(page.id)?.markdown ??
+                        pendingPages.find((pending) => pending.id === page.id)
+                          ?.body
+                      }
+                      snapshot={local.current.get(page.id)}
+                      locked={false}
+                      onChange={(value) => update(page.id, value)}
+                      onNotice={notice}
+                      onImageInsertionChange={noImageControl}
+                      onCompositionChange={(value) =>
+                        value
+                          ? pauseAutoSave(project.id, doc.id)
+                          : resumeAutoSave(project.id, doc.id)
+                      }
+                    />
+                  )}
+                </section>
+              )}
+            </div>
+          </section>
+        );
+      })}
       {error && (
-        <button className="whiteboard-error" type="button" onClick={save}>
+        <button
+          className="whiteboard-error"
+          type="button"
+          onClick={() => void edits.flush(project.id, doc.id).catch(() => {})}
+        >
           {error} 重试
         </button>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -133,8 +220,6 @@ export default function Whiteboard() {
   const [open, setOpen] = useState(prefs.current.open);
   const [search, setSearch] = useState(prefs.current.search);
   const [query, setQuery] = useState(prefs.current.query);
-  const [surface, setSurface] = useState(prefs.current.surface);
-  const [state, setState] = useState(prefs.current.state);
   const [notice, setNotice] = useState('');
   const [problem, setProblem] = useState('');
   const [stale, setStale] = useState(false);
@@ -159,8 +244,6 @@ export default function Whiteboard() {
     docs.find((item) => item.category === '需求文档') ??
     docs[0];
   const key = documentEditKey(project?.id, doc?.id);
-  const prototype =
-    project && doc ? boardPrototype(project, doc, surface, state) : undefined;
 
   const persist = useCallback((change: Partial<BoardView>) => {
     prefs.current = { ...prefs.current, ...change };
@@ -307,8 +390,6 @@ export default function Whiteboard() {
     prefs.current = rest;
     persist({ project: target.id, ...(next ? { document: next.id } : {}) });
     setUnresolved(false);
-    setSurface(undefined);
-    setState(undefined);
     select({ project: target.id, document: next?.id });
     if (next)
       history.replaceState(history.state, '', canvasPath(target.id, next.id));
@@ -512,67 +593,14 @@ export default function Whiteboard() {
           {project && doc && !unresolved && (
             <>
               <h1>{doc.title}</h1>
-              {prototype &&
-                (prototype.surfaces.length > 1 ||
-                  prototype.states.length > 1) && (
-                  <div className="whiteboard-prototype-controls">
-                    {prototype.surfaces.length > 1 && (
-                      <select
-                        aria-label="原型端"
-                        value={prototype.surface}
-                        onChange={(event) => {
-                          const next = event.currentTarget.value;
-                          setSurface(next);
-                          setState(undefined);
-                          const { state: _state, ...rest } = prefs.current;
-                          prefs.current = rest;
-                          persist({ surface: next });
-                        }}
-                      >
-                        {prototype.surfaces.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    {prototype.states.length > 1 && (
-                      <select
-                        aria-label="原型状态"
-                        value={prototype.state}
-                        onChange={(event) => {
-                          const next = event.currentTarget.value;
-                          setState(next);
-                          persist({ state: next });
-                        }}
-                      >
-                        {prototype.states.map((item) => (
-                          <option key={item}>{item}</option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-                )}
-              <div className="whiteboard-scene">
-                {prototype && (
-                  <iframe
-                    title={prototype.title}
-                    key={prototype.src}
-                    src={prototype.src}
-                    sandbox="allow-scripts"
-                    width={prototype.width}
-                    height={prototype.height}
-                  />
-                )}
-                <DocumentRules
-                  key={key}
-                  doc={doc}
-                  project={project}
-                  readOnly={readOnly}
-                  edits={edits}
-                  notice={setNotice}
-                />
-              </div>
+              <RequirementPages
+                key={key}
+                doc={doc}
+                project={project}
+                readOnly={readOnly}
+                edits={edits}
+                notice={setNotice}
+              />
             </>
           )}
           {unresolved && <h1>需求不存在</h1>}

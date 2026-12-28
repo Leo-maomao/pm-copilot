@@ -38,23 +38,12 @@
   gap: 32px;
 }
 .whiteboard-scene iframe {
+  pointer-events: none;
+  user-select: none;
   display: block;
   flex: none;
   border: 0;
   background: white;
-}
-.whiteboard-prototype-controls {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.whiteboard-prototype-controls select {
-  font: inherit;
-  color: inherit;
-  background: white;
-  border: 1px solid var(--wb-line);
-  border-radius: 6px;
-  padding: 4px 8px;
 }
 .whiteboard-rules {
   width: 560px;
@@ -320,4 +309,37 @@
 .whiteboard .whiteboard-search input:focus {
   outline: none;
   box-shadow: none;
+}
+
+.whiteboard-pages {
+  display: flex;
+  align-items: flex-start;
+  gap: 80px;
+}
+.whiteboard-page {
+  flex: none;
+}
+.whiteboard-page-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 16px;
+  max-width: 1280px;
+}
+.whiteboard-page-heading h2 {
+  font-size: 20px;
+  margin: 0;
+}
+.whiteboard-page-heading h3 {
+  font-size: 15px;
+  font-weight: 500;
+  margin: 0;
+  color: #565e6d;
+}
+.whiteboard-prototype-image {
+  display: block;
+  flex: none;
+  max-width: none;
+  height: auto;
+  user-select: none;
 }
