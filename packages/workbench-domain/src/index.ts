@@ -66,6 +66,8 @@ export interface Doc {
   revision: string;
   status: string;
   priority: string;
+  /** Last Markdown modification time (ISO), supplied by the server; not stored in project.json. */
+  updatedAt?: string;
   /** Default prototype location opened when this requirement is selected. */
   prototypeRoute?: DocPrototypeRoute;
   managedIllustrations?: {

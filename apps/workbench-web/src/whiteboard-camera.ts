@@ -47,21 +47,22 @@ export function mountCamera(
     });
     zoomField.value = String(level);
   }
-  function fit() {
+  function fit(insetLeft = 0) {
     const width = world.offsetWidth;
     const height = world.offsetHeight;
     if (!width || !height) return;
+    const available = Math.max(160, innerWidth - insetLeft);
     const level = clampZoom(
       Math.min(
         100,
         Math.floor(
           100 *
-            Math.min((innerWidth - 64) / width, (innerHeight - 132) / height),
+            Math.min((available - 64) / width, (innerHeight - 132) / height),
         ),
       ),
     );
     set({
-      x: (innerWidth - (width * level) / 100) / 2,
+      x: insetLeft + (available - (width * level) / 100) / 2,
       y: Math.max(70, (innerHeight - (height * level) / 100) / 2),
       zoom: level,
     });

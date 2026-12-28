@@ -139,9 +139,7 @@
 .prototype .prototype-context .select-menu-trigger:focus-visible,
 .prototype .preview-controls .select-menu-trigger:focus-visible,
 .preview-capture-action:focus-visible {
-  border-color: transparent;
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: none;
 }
 
 .preview-capture-action {

@@ -35,9 +35,7 @@
 }
 
 .select-menu > .select-menu-trigger:focus-visible {
-  border-color: var(--focus-ring);
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
+  outline: none;
 }
 
 .select-menu > .select-menu-trigger:disabled {

@@ -8,6 +8,7 @@ import {
   readFile,
   rename,
   rm,
+  stat,
   unlink,
   writeFile,
 } from 'node:fs/promises';
@@ -134,14 +135,19 @@ export function parsePrototype(value: unknown): Prototype {
 }
 
 type ProjectDisk = Omit<Project, 'documents'> & {
-  documents: Omit<Doc, 'body' | 'revision'>[];
+  documents: Omit<Doc, 'body' | 'revision' | 'updatedAt'>[];
 };
 function envelope(p: Project): ProjectDisk {
   const { documents, ...metadata } = p;
   return {
     ...metadata,
     documents: documents.map(
-      ({ body: _body, revision: _revision, ...metadata }) => metadata,
+      ({
+        body: _body,
+        revision: _revision,
+        updatedAt: _updatedAt,
+        ...metadata
+      }) => metadata,
     ),
   };
 }
@@ -267,7 +273,9 @@ function docPrototypeRoute(value: unknown): Doc['prototypeRoute'] {
 }
 function safeMetadata(d: ProjectDisk, slug: string): ProjectDisk {
   if (d.id !== slug) throw new Error('项目目录和标识不一致');
-  const docs = list(d.documents, 1000) as ProjectDisk['documents'];
+  const docs = list(d.documents, 1000) as (ProjectDisk['documents'][number] & {
+    updatedAt?: unknown;
+  })[];
   const projectCategoryList = projectCategories({
     categories: d.categories,
     documents: docs.map((doc) => ({ ...doc, body: '', revision: '' })),
@@ -324,7 +332,11 @@ function safeMetadata(d: ProjectDisk, slug: string): ProjectDisk {
       : {}),
     documents: docs.map((doc) => {
       const route = docPrototypeRoute(doc.prototypeRoute);
-      const { prototypeRoute: _prototypeRoute, ...rest } = doc;
+      const {
+        prototypeRoute: _prototypeRoute,
+        updatedAt: _updatedAt,
+        ...rest
+      } = doc;
       return route ? { ...rest, prototypeRoute: route } : rest;
     }),
     prototype: parsePrototype(d.prototype),
@@ -346,9 +358,14 @@ export async function readProjects(root: string): Promise<Project[]> {
     );
     const documents = await Promise.all(
       data.documents.map(async (d) => {
-        const body = await readFile(join(dir, 'docs', `${d.id}.md`), 'utf8');
+        const path = join(dir, 'docs', `${d.id}.md`);
+        const [body, info] = await Promise.all([
+          readFile(path, 'utf8'),
+          stat(path),
+        ]);
         if (body.length > 400_000) throw new Error('文档超过大小限制');
-        return withBody({ ...d, body, revision: '' }, body);
+        const updatedAt = new Date(info.mtimeMs).toISOString();
+        return withBody({ ...d, body, revision: '', updatedAt }, body);
       }),
     );
     output.push({ ...data, documents });
@@ -469,9 +486,20 @@ export class Store {
     return project;
   }
   async save(p: Project, assets: readonly ProjectAsset[] = []) {
+    const previous = this.projects.find((item) => item.id === p.id);
+    const savedAt = now();
     const updated = {
       ...p,
-      documents: p.documents.map((d) => withBody(d, d.body)),
+      documents: p.documents.map((d) => {
+        const doc = withBody(d, d.body);
+        const before = previous?.documents.find((item) => item.id === d.id);
+        const updatedAt =
+          before && before.body === d.body
+            ? (before.updatedAt ?? doc.updatedAt)
+            : savedAt;
+        const { updatedAt: _previous, ...rest } = doc;
+        return updatedAt ? { ...rest, updatedAt } : rest;
+      }),
     };
     await this.commit(
       assets.length

@@ -589,6 +589,29 @@ test('illustrated project commits recover attachments together with Markdown aft
   await assert.rejects(readFile(recovery.journal), { code: 'ENOENT' });
 });
 
+test('documents expose Markdown modification time without persisting it', async (t) => {
+  const { get, project, root } = await launch(t);
+  const document = (await project()).documents.find(
+    (doc) => doc.id === 'refund',
+  );
+  assert.match(document.updatedAt, /^\d{4}-\d{2}-\d{2}T/);
+  const saved = await get('/api/workspace');
+  const listed = (await saved.json()).projects
+    .find((p) => p.id === 'shop')
+    .documents.find((doc) => doc.id === 'refund');
+  assert.equal(listed.updatedAt, document.updatedAt);
+  const stored = JSON.parse(
+    await readFile(
+      join(root, 'workspace', 'projects', 'shop', 'project.json'),
+      'utf8',
+    ),
+  );
+  assert.equal(
+    stored.documents.some((doc) => 'updatedAt' in doc),
+    false,
+  );
+});
+
 test('document deletion checks its revision and removes the Markdown', async (t) => {
   const { write, project, root } = await launch(t);
   const previous = await project();

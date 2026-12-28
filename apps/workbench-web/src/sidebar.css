@@ -110,7 +110,7 @@
 
 .tree-row:focus-visible,
 .side-item-actions > .icon-button:focus-visible {
-  outline-offset: -2px;
+  outline: none;
 }
 
 .side-item {
@@ -374,8 +374,7 @@
 }
 
 .wallpaper-range:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: none;
   border-radius: 999px;
 }
 

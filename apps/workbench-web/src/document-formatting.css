@@ -88,7 +88,7 @@
 }
 
 .doc-formatting .table-action-button:focus-visible {
-  outline-color: var(--focus-ring);
+  outline: none;
 }
 
 .doc-formatting .table-action-button:hover:not(:disabled) {

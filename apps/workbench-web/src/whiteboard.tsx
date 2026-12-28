@@ -11,7 +11,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  X,
 } from 'lucide-react';
 import {
   useCallback,
@@ -40,6 +39,7 @@ import {
   type BoardView,
   canvasLink,
   canvasPath,
+  formatDocumentTime,
   readBoardView,
   writeBoardView,
 } from './whiteboard-view';
@@ -271,6 +271,8 @@ export default function Whiteboard() {
     document: link?.documentId ?? initial.document,
   }));
   const [open, setOpen] = useState(prefs.current.open);
+  const openRef = useRef(open);
+  openRef.current = open;
   const [search, setSearch] = useState(prefs.current.search);
   const [query, setQuery] = useState(prefs.current.query);
   const [notice, setNotice] = useState('');
@@ -362,18 +364,35 @@ export default function Whiteboard() {
       return;
     const matching =
       `${prefs.current.project}/${prefs.current.document}` === key;
+    const restore = matching ? prefs.current.camera : undefined;
+    const worldElement = world.current;
+    let touched = false;
+    let fitted = false;
     const handles = mountCamera(
       viewport.current,
       world.current,
       zoomInput.current,
-      matching ? prefs.current.camera : undefined,
+      restore,
       (value) => {
+        touched = true;
         if (`${prefs.current.project}/${prefs.current.document}` === key)
           persist({ camera: value });
       },
     );
     camera.current = handles;
+    // A first visit fits the board; a refresh or saved visit keeps its position.
+    const fitOnce = () => {
+      if (restore || touched || fitted) return;
+      if (!worldElement.offsetWidth || !worldElement.offsetHeight) return;
+      fitted = true;
+      handles.fit(openRef.current ? 264 : 0);
+    };
+    if (!restore) {
+      requestAnimationFrame(() => requestAnimationFrame(fitOnce));
+      worldElement.addEventListener('load', fitOnce, true);
+    }
     return () => {
+      worldElement.removeEventListener('load', fitOnce, true);
       handles.dispose();
       camera.current = null;
     };
@@ -457,14 +476,28 @@ export default function Whiteboard() {
     setOpen(!open);
     persist({ open: !open });
   }
-  function changeSearch(value: boolean) {
-    setSearch(value);
-    setQuery('');
-    persist({ search: value, query: '', documentsTop: 0 });
-    if (documentList.current) documentList.current.scrollTop = 0;
-    if (value) requestAnimationFrame(() => searchInput.current?.focus());
-    else requestAnimationFrame(() => searchToggle.current?.focus());
-  }
+  const changeSearch = useCallback(
+    (value: boolean) => {
+      setSearch(value);
+      setQuery('');
+      persist({ search: value, query: '', documentsTop: 0 });
+      if (documentList.current) documentList.current.scrollTop = 0;
+      if (value) requestAnimationFrame(() => searchInput.current?.focus());
+      else requestAnimationFrame(() => searchToggle.current?.focus());
+    },
+    [persist],
+  );
+  useEffect(() => {
+    if (!search) return;
+    function onPointerDown(event: PointerEvent) {
+      if (!(event.target instanceof Element)) return;
+      if (event.target.closest('.whiteboard-search, .whiteboard-search-list'))
+        return;
+      changeSearch(false);
+    }
+    window.addEventListener('pointerdown', onPointerDown, true);
+    return () => window.removeEventListener('pointerdown', onPointerDown, true);
+  }, [search, changeSearch]);
   async function share() {
     if (!project || !doc || unresolved) return;
     if (isLoopbackHost() && !workspace?.lanOrigins?.length) {
@@ -499,7 +532,7 @@ export default function Whiteboard() {
           <strong translate="no">PM Copilot</strong>
           <IconButton
             ref={panelToggle}
-            label={open ? '收起项目与需求' : '展开项目与需求'}
+            label={open ? '收起' : '展开'}
             aria-expanded={open}
             aria-controls="canvas-library"
             onClick={toggleDrawer}
@@ -555,12 +588,6 @@ export default function Whiteboard() {
                     }}
                   />
                 </label>
-                <IconButton
-                  label="关闭搜索"
-                  onClick={() => changeSearch(false)}
-                >
-                  <X size={17} aria-hidden="true" />
-                </IconButton>
               </div>
             ) : (
               <div className="whiteboard-section-head">
@@ -576,6 +603,7 @@ export default function Whiteboard() {
             )}
             <ul
               ref={documentList}
+              className={search ? 'whiteboard-search-list' : undefined}
               aria-label={search ? '搜索结果' : '需求'}
               onScroll={(event) =>
                 persist({ documentsTop: event.currentTarget.scrollTop })
@@ -600,10 +628,23 @@ export default function Whiteboard() {
                             ? 'page'
                             : undefined
                         }
-                        onClick={() => navigate(project, item)}
+                        onClick={() => {
+                          navigate(project, item);
+                          if (search) changeSearch(false);
+                        }}
                       >
                         <FileText size={15} aria-hidden="true" />
-                        {item.title}
+                        <span className="whiteboard-doc-title">
+                          {item.title}
+                        </span>
+                        {formatDocumentTime(item.updatedAt) && (
+                          <time
+                            className="whiteboard-doc-time"
+                            dateTime={item.updatedAt}
+                          >
+                            {formatDocumentTime(item.updatedAt)}
+                          </time>
+                        )}
                       </button>
                     </li>
                   ))}
@@ -686,7 +727,10 @@ export default function Whiteboard() {
         <IconButton label="放大" onClick={() => camera.current?.step(1)}>
           <Plus size={16} aria-hidden="true" />
         </IconButton>
-        <IconButton label="适应全板" onClick={() => camera.current?.fit()}>
+        <IconButton
+          label="适应全板"
+          onClick={() => camera.current?.fit(open ? 264 : 0)}
+        >
           <Maximize size={16} aria-hidden="true" />
         </IconButton>
       </fieldset>

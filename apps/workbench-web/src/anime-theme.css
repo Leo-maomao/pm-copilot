@@ -163,7 +163,7 @@
 }
 
 .app--anime :is(button, a, input, textarea, [role="separator"]):focus-visible {
-  outline-color: var(--focus-ring);
+  outline: none;
 }
 
 .app--anime .app-header {

@@ -165,6 +165,7 @@ function sharedWorkspace(): Workspace {
         revision: d.revision,
         status: d.status,
         priority: d.priority,
+        ...(d.updatedAt ? { updatedAt: d.updatedAt } : {}),
         ...(d.prototypeRoute ? { prototypeRoute: d.prototypeRoute } : {}),
         ...(d.managedIllustrations
           ? { managedIllustrations: d.managedIllustrations }

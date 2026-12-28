@@ -83,8 +83,7 @@ a {
 a:focus-visible,
 button:focus-visible,
 [role="separator"]:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: none;
 }
 button,
 .icon-button,
@@ -838,8 +837,7 @@ input:not([type="file"], [type="checkbox"]),
   opacity: 1;
 }
 .checkbox-line input:focus-visible + .checkbox-face {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: none;
 }
 .form-field > span {
   display: block;

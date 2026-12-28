@@ -51,8 +51,7 @@
 }
 
 .table-size-grid button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+  outline: none;
 }
 
 .document-pane .doc-breadcrumb-path > svg {
