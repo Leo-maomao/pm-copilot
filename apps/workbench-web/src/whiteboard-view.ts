@@ -17,7 +17,7 @@ export interface BoardView {
 }
 export const canvasPath = (project: string, doc: string) =>
   `/canvas${documentLinkPath(project, doc)}`;
-export const canvasLink = () => readDeepLink(location.pathname.slice(7));
+export const canvasLink = () => readDeepLink(location.pathname);
 export const clampZoom = (zoom: number) =>
   Math.min(500, Math.max(10, Math.round(zoom * 100) / 100));
 

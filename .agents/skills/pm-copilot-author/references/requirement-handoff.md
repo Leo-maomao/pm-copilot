@@ -39,7 +39,7 @@ docs/requirements/<需求短标识>/
 - `id` 是工作台 `docs/<id>.md` 的稳定文件名，使用小写字母、数字、`-`、`_`；创建后不要改名，否则会被当成新需求。
 - `category` 使用工作台项目已有的分类（通常是 `需求文档`）。
 - `status`、`priority` 为工作台展示属性，修改它们不会自动改正文。
-- `prototypeRoute` 是旧版三栏工作区选中该需求时的默认原型入口；可省略（纯规则需求）或指向 HTML 原型的 `surfaceId` + 内部 `route`（结构化原型可写 `surfaceId`、`pageId`、`state`）。白板中每个状态用正文里的原型行单独绑定，不依赖这个默认入口。
+- `prototypeRoute` 是该需求的项目级默认原型入口；可省略（纯规则需求）或指向 HTML 原型的 `surfaceId` + 内部 `route`（结构化原型可写 `surfaceId`、`pageId`、`state`）。白板中每个状态用正文里的原型行单独绑定，不依赖这个默认入口。
 - 不写工作台项目 ID、本机绝对路径、账号或密钥；工作台项目关联仍保存在本机工作台侧。
 
 ### requirement.md

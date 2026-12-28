@@ -13,7 +13,6 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { useLiquidGlassRefraction } from './liquid-glass';
 import './select-menu.css';
 
 interface SelectOption {
@@ -56,12 +55,6 @@ export function OptionPopup({
 }: OptionPopupProps) {
   const list = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<CSSProperties>();
-  useLiquidGlassRefraction(list, {
-    active: Boolean(position),
-    band: 20,
-    radius: 18,
-    strength: 10,
-  });
   const optionWidth = useMemo(() => {
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d');
@@ -164,7 +157,6 @@ export function OptionPopup({
 
   if (!position) return null;
   const anchorElement = anchor.current;
-  const theme = anchorElement?.closest('.app--anime') ? 'anime' : undefined;
   return createPortal(
     options.length === 0 ? (
       <div
@@ -172,7 +164,6 @@ export function OptionPopup({
         id={id}
         role="status"
         className="select-menu-list"
-        data-theme={theme}
         style={position}
       >
         <p className="select-menu-empty">{emptyMessage}</p>
@@ -184,7 +175,6 @@ export function OptionPopup({
         role="listbox"
         aria-label={label}
         className="select-menu-list"
-        data-theme={theme}
         style={position}
       >
         {options.map((option, index) => (

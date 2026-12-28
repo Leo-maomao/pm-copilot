@@ -1,7 +1,5 @@
-import { Maximize2, Minimize2 } from 'lucide-react';
 import type { ComponentPropsWithRef, ReactNode, RefObject } from 'react';
 import { Children, isValidElement, useLayoutEffect, useRef } from 'react';
-import { useLiquidGlassRefraction } from './liquid-glass';
 
 type IconButtonProps = ComponentPropsWithRef<'button'> & {
   label: string;
@@ -39,99 +37,6 @@ export function IconButton({
   );
 }
 
-export function PanelFullscreenButton({
-  active,
-  panel,
-  onToggle,
-}: {
-  active: boolean;
-  panel: string;
-  onToggle: () => void;
-}) {
-  return (
-    <IconButton
-      label={active ? `退出${panel}全屏` : `全屏${panel}`}
-      onClick={onToggle}
-    >
-      {active ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-    </IconButton>
-  );
-}
-
-interface DividerProps {
-  label: string;
-  orientation: 'vertical' | 'horizontal';
-  primary: string;
-  value: number;
-  min: number;
-  max: number;
-  multiplier?: number;
-  onChange: (value: number) => void;
-}
-
-export function Divider({
-  label,
-  orientation,
-  primary,
-  value,
-  min,
-  max,
-  multiplier = 1,
-  onChange,
-}: DividerProps) {
-  const origin = useRef<{ point: number; value: number } | null>(null);
-  const vertical = orientation === 'vertical';
-  function resize(next: number) {
-    onChange(Math.max(min, Math.min(max, Math.round(next))));
-  }
-
-  return (
-    <hr
-      className={`divider divider--${orientation}`}
-      aria-label={label}
-      aria-orientation={orientation}
-      aria-controls={primary}
-      aria-valuemin={min}
-      aria-valuemax={Math.max(max, min)}
-      aria-valuenow={Math.min(max, Math.max(min, value))}
-      tabIndex={0}
-      onKeyDown={(event) => {
-        const step = event.shiftKey ? 32 : 12;
-        const before = vertical ? 'ArrowLeft' : 'ArrowUp';
-        const after = vertical ? 'ArrowRight' : 'ArrowDown';
-        if (event.key === before || event.key === after) {
-          resize(value + (event.key === after ? step : -step) * multiplier);
-        } else if (event.key === 'Home') {
-          resize(min);
-        } else if (event.key === 'End') {
-          resize(max);
-        } else {
-          return;
-        }
-        event.preventDefault();
-      }}
-      onPointerDown={(event) => {
-        if (event.button !== 0) return;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        origin.current = {
-          point: vertical ? event.clientX : event.clientY,
-          value,
-        };
-      }}
-      onPointerMove={(event) => {
-        if (!origin.current) return;
-        const point = vertical ? event.clientX : event.clientY;
-        resize(
-          origin.current.value + (point - origin.current.point) * multiplier,
-        );
-      }}
-      onLostPointerCapture={() => {
-        origin.current = null;
-      }}
-    />
-  );
-}
-
 export function Modal({
   label,
   onClose,
@@ -159,11 +64,6 @@ export function Modal({
     else element.focus({ preventScroll: true });
     return () => element.close();
   }, [initialFocus]);
-  useLiquidGlassRefraction(dialog, {
-    band: 28,
-    radius: 22,
-    strength: 14,
-  });
 
   return (
     <dialog

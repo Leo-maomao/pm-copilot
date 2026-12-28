@@ -731,21 +731,6 @@ const server = createServer(async (req, res) => {
       res.end(rendered);
       return;
     }
-    if (method === 'GET' && parts.length === 2 && parts[1] === 'wallpaper') {
-      // The wallpaper is a per-machine skin asset kept outside the repository.
-      const path =
-        process.env.PM_WORKBENCH_WALLPAPER?.trim() ||
-        join(homedir(), '.config', 'pm-copilot', 'workbench-wallpaper.jpg');
-      const bytes = await readFile(path).catch(() => reject(404, '没有背景图'));
-      if (bytes.length > 8 * 1024 * 1024) reject(404, '没有背景图');
-      res.writeHead(200, {
-        'Content-Type': bytes[0] === 0x89 ? 'image/png' : 'image/jpeg',
-        'Cache-Control': 'private, max-age=3600',
-        'Content-Security-Policy': "default-src 'none'",
-      });
-      res.end(bytes);
-      return;
-    }
     if (method === 'GET' && parts.length === 2 && parts[1] === 'skill')
       return send(res, {
         url: `${lanOrigins()[0] ?? `http://${host}`}/api/skill.zip`,

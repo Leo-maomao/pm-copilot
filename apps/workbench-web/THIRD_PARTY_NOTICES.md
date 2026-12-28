@@ -5,7 +5,7 @@
 - 项目：https://github.com/deepseek-ai/deepseek-harness
 - 固定源码版本：`da0d9842537f4ce472691d53ad9467eaa5a0b0a8`
 - 许可：MIT，Copyright (c) 2026 DeepSeek
-- 适配内容：`AppFrame`、工作区行等布局结构作为视觉和交互参考，应用自己的主题 Token 和配色；没有引入 DSH 宿主或 Lexical 编辑器。
+- 适配内容：仅参考其 Markdown 文档编辑与图片/表格交互边界；当前工作台只保留需求白板界面，没有引入 DSH 宿主、布局组件或 Lexical 编辑器。
 
 ```text
 MIT License
@@ -31,6 +31,3 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## 背景壁纸
-
-工作台的背景壁纸是本机皮肤素材，默认从 `PM_WORKBENCH_WALLPAPER` 或 `~/.config/pm-copilot/workbench-wallpaper.jpg` 读取，不随仓库分发。界面在缺少壁纸时使用主题底色。
