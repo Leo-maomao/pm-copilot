@@ -10,7 +10,10 @@
   "pnpm": {
     "onlyBuiltDependencies": [
       "esbuild"
-    ]
+    ],
+    "overrides": {
+      "esbuild": "0.28.2"
+    }
   },
   "scripts": {
     "dev": "pnpm --filter @pm-copilot/workbench-web dev",
