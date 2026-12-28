@@ -352,10 +352,10 @@
 
 /* Reading width is independent of prototype size and section width. */
 .whiteboard-outline {
-  --prd-ink: #172a43;
-  --prd-muted: #3f5570;
-  --prd-rule: #b8c9dc;
-  --prd-paper: #fff;
+  --prd-ink: #40372d;
+  --prd-muted: #6b5f50;
+  --prd-rule: #ded5c4;
+  --prd-paper: #fdfbf5;
   --prd-measure: 720px;
 }
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-section {
@@ -372,11 +372,10 @@
   contain: inline-size;
   margin: 0 0 20px;
   padding: 11px 16px;
-  border: 1px solid #a9bfd3;
-  border-left: 5px solid #4c7192;
+  border: 1px solid #d2c1a2;
   border-radius: 6px;
-  background: #d9e4ee;
-  color: #183149;
+  background: #ece1c9;
+  color: #3e3020;
   font-size: 23px;
   line-height: 1.4;
   font-weight: 700;
@@ -386,13 +385,13 @@
   box-sizing: border-box;
   width: var(--prd-measure);
   margin: 0 0 16px;
-  padding: 7px 4px 8px 12px;
-  border-left: 3px solid #6f90ac;
-  background: #e8eff5;
-  color: #213a52;
+  padding: 7px 14px;
+  border-radius: 5px;
+  background: #f3ebda;
+  color: #514331;
   font-size: 19px;
   line-height: 1.45;
-  font-weight: 700;
+  font-weight: 680;
   overflow-wrap: anywhere;
 }
 .whiteboard-outline[data-hierarchical="true"]
@@ -427,42 +426,34 @@
   width: var(--prd-measure);
 }
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-page-heading {
-  align-items: baseline;
-  gap: 10px;
-  margin-bottom: 16px;
-  padding-bottom: 7px;
-  border-bottom: 1px solid #d2dde8;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  margin-bottom: 12px;
 }
 .whiteboard-outline[data-hierarchical="true"]
   .whiteboard-page-heading
   :is(h2, h3, h4) {
-  margin: 0 0 -8px;
-  padding-bottom: 6px;
-  border-bottom: 2px solid #527899;
-  color: #1b3147;
+  margin: 0;
+  color: #3c3125;
   font-size: 20px;
-  line-height: 1.35;
-  font-weight: 720;
-  letter-spacing: -0.01em;
+  line-height: 1.4;
+  font-weight: 700;
 }
 .whiteboard-outline[data-hierarchical="true"]
   .whiteboard-page-heading
   .whiteboard-state-label {
   display: inline-flex;
   align-items: center;
-  color: #4a6078;
-  font-size: 15px;
-  line-height: 1.5;
-  font-weight: 560;
+  color: #877257;
+  font-size: 14px;
+  line-height: 1.55;
+  font-weight: 500;
 }
 .whiteboard-outline[data-hierarchical="true"]
   .whiteboard-page-heading
   .whiteboard-state-label::before {
-  content: "/";
-  display: inline-block;
-  margin-right: 9px;
-  color: #9badbf;
-  font-weight: 400;
+  display: none;
 }
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-scene {
   flex-direction: column;
@@ -472,8 +463,8 @@
   box-sizing: border-box;
   width: var(--prd-measure);
   padding: 22px 26px;
-  border: 1px solid #d7d2c8;
-  background: #fdfbf6;
+  border: 1px solid #ded5c4;
+  background: var(--prd-paper);
 }
 .whiteboard-rules :is(.doc-body, .doc-rich-body) {
   margin: 0;
@@ -481,13 +472,13 @@
   min-height: 0;
 }
 .whiteboard-rules .markdown {
-  color: #303b47;
+  color: #453b30;
   font-size: 16px;
   line-height: 1.78;
   letter-spacing: 0.005em;
 }
 .whiteboard-rules .markdown :is(h3, h4, h5) {
-  color: #213548;
+  color: #51402c;
   font-size: 16.5px;
   font-weight: 680;
   margin: 1.25em 0 0.5em;
