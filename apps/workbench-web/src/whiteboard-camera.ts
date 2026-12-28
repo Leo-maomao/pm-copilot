@@ -125,10 +125,19 @@ export function mountCamera(
     },
     { signal },
   );
-  view.addEventListener(
+  window.addEventListener(
     'wheel',
     (event) => {
-      const movement = wheelMovement(event, view.clientHeight, controlHeld);
+      if (
+        event.target instanceof Element &&
+        event.target.closest('.whiteboard-library, .whiteboard-zoom')
+      )
+        return;
+      const movement = wheelMovement(
+        event,
+        view.clientHeight,
+        event.ctrlKey || event.getModifierState('Control') || controlHeld,
+      );
       if (!movement.x && !movement.y && !movement.zoom) return;
       event.preventDefault();
       if (event.ctrlKey || controlHeld) {
@@ -141,7 +150,7 @@ export function mountCamera(
         set({ ...camera, x: camera.x + movement.x, y: camera.y + movement.y });
       }
     },
-    { signal, passive: false },
+    { signal, passive: false, capture: true },
   );
   window.addEventListener(
     'keydown',
