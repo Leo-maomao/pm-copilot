@@ -41,8 +41,9 @@
 }
 .whiteboard-updated {
   color: #5c6b80;
-  font-size: 14px;
+  font-size: inherit;
   font-weight: 400;
+  letter-spacing: normal;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -203,8 +204,8 @@
   flex: none;
   margin-left: 4px;
   color: #7a8699;
-  font-size: 11px;
-  line-height: 19px;
+  font-size: inherit;
+  line-height: inherit;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
