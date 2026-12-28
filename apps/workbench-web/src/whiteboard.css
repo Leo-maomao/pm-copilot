@@ -372,10 +372,10 @@
   contain: inline-size;
   margin: 0 0 20px;
   padding: 11px 16px;
-  border: 1px solid #d2c1a2;
+  border: 1px solid #d4cdd8;
   border-radius: 6px;
-  background: #ece1c9;
-  color: #3e3020;
+  background: #e9e3ec;
+  color: #3b3043;
   font-size: 23px;
   line-height: 1.4;
   font-weight: 700;
@@ -431,6 +431,8 @@
   flex-wrap: nowrap;
   align-items: baseline;
   gap: 10px;
+  width: fit-content;
+  max-width: 100%;
   margin-bottom: 14px;
   padding: 8px 14px;
   border: 1px solid #d2c1a2;
