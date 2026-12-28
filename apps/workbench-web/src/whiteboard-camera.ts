@@ -17,6 +17,7 @@ export function mountCamera(
     | { id: number; x: number; y: number; origin: Camera; moved: boolean }
     | undefined;
   let space = false;
+  let controlHeld = false;
   let pending = 0;
   let saved = camera;
   function paint() {
@@ -127,10 +128,10 @@ export function mountCamera(
   view.addEventListener(
     'wheel',
     (event) => {
-      const movement = wheelMovement(event, view.clientHeight);
+      const movement = wheelMovement(event, view.clientHeight, controlHeld);
       if (!movement.x && !movement.y && !movement.zoom) return;
       event.preventDefault();
-      if (event.ctrlKey) {
+      if (event.ctrlKey || controlHeld) {
         zoom(
           wheelZoom(camera.zoom, movement.zoom),
           event.clientX,
@@ -141,6 +142,27 @@ export function mountCamera(
       }
     },
     { signal, passive: false },
+  );
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key === 'Control') controlHeld = true;
+    },
+    { signal, capture: true },
+  );
+  window.addEventListener(
+    'keyup',
+    (event) => {
+      if (event.key === 'Control') controlHeld = false;
+    },
+    { signal, capture: true },
+  );
+  window.addEventListener(
+    'blur',
+    () => {
+      controlHeld = false;
+    },
+    { signal },
   );
   function clearSpace() {
     space = false;

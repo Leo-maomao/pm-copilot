@@ -58,6 +58,13 @@ test('wheel pans vertically and Shift pans horizontally without double translati
   assert.equal(wheelMovement(wheel({ deltaMode: 1 }), 800).y, -640);
   assert.equal(wheelMovement(wheel({ deltaMode: 2, deltaY: 1 }), 800).y, -800);
 });
+test('held Control state enables zoom when wheel events omit ctrlKey', () => {
+  assert.deepEqual(wheelMovement(wheel({ ctrlKey: false }), 800, true), {
+    x: 0,
+    y: 0,
+    zoom: -0.08,
+  });
+});
 test('Ctrl zooms around the cursor and takes precedence over Shift', () => {
   assert.deepEqual(
     wheelMovement(wheel({ ctrlKey: true, shiftKey: true }), 800),

@@ -7,10 +7,11 @@ export function wheelMovement(
     ctrlKey: boolean;
   },
   viewportHeight: number,
+  controlHeld = false,
 ) {
   const factor =
     event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewportHeight : 1;
-  if (event.ctrlKey)
+  if (event.ctrlKey || controlHeld)
     return { x: 0, y: 0, zoom: -event.deltaY * factor * 0.002 };
   // Chromium can already translate Shift+wheel to deltaX. Never count that twice.
   return event.shiftKey
