@@ -9,7 +9,8 @@ import {
   pageRulesMarkdown,
   whiteboardPages,
 } from '../src/whiteboard-pages.ts';
-import { wheelMovement } from '../src/whiteboard-wheel.ts';
+import { clampZoom } from '../src/whiteboard-view.ts';
+import { wheelMovement, wheelZoom } from '../src/whiteboard-wheel.ts';
 
 const project: Project = {
   id: 'example',
@@ -239,4 +240,23 @@ test('existing image captions provide the state name while generated asset label
     pages.map((page) => page.state),
     ['登录失败', ''],
   );
+});
+
+test('small Ctrl wheel steps change zoom instead of disappearing through integer rounding', () => {
+  for (const current of [10, 25, 80, 100, 200, 499]) {
+    const movement = wheelMovement(wheel({ ctrlKey: true, deltaY: -1 }), 800);
+    const next = clampZoom(wheelZoom(current, movement.zoom));
+    assert.ok(
+      next > current,
+      `${current}% must zoom in for a small wheel step`,
+    );
+  }
+  for (const current of [11, 25, 80, 100, 200, 500]) {
+    assert.ok(clampZoom(wheelZoom(current, -0.002)) < current);
+  }
+  assert.equal(clampZoom(wheelZoom(10, -0.002)), 10);
+  assert.equal(clampZoom(wheelZoom(500, 0.002)), 500);
+  assert.equal(clampZoom(wheelZoom(10, 0.000001)), 10.01);
+  assert.equal(clampZoom(100.2), 100.2);
+  assert.equal(wheelZoom(100, 0), 100);
 });

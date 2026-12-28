@@ -21,3 +21,12 @@ export function wheelMovement(
         zoom: 0,
       };
 }
+
+/** Preserve small mouse/trackpad steps, including at low canvas zoom levels. */
+export function wheelZoom(current: number, movement: number) {
+  if (!movement) return current;
+  const target = current * Math.exp(Math.max(-1, Math.min(1, movement)));
+  const change =
+    Math.sign(movement) * Math.max(0.01, Math.abs(target - current));
+  return current + change;
+}

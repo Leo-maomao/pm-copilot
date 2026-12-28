@@ -1,5 +1,5 @@
 import { type Camera, clampZoom } from './whiteboard-view';
-import { wheelMovement } from './whiteboard-wheel';
+import { wheelMovement, wheelZoom } from './whiteboard-wheel';
 
 const interactive =
   'button, input, select, textarea, a, [contenteditable], [data-board-text]';
@@ -132,7 +132,7 @@ export function mountCamera(
       event.preventDefault();
       if (event.ctrlKey) {
         zoom(
-          camera.zoom * Math.exp(Math.max(-1, Math.min(1, movement.zoom))),
+          wheelZoom(camera.zoom, movement.zoom),
           event.clientX,
           event.clientY,
         );
