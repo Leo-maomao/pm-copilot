@@ -30,6 +30,8 @@ import { Markdown, safeImage } from './markdown';
 import { apiDocument, isLoopbackHost, request, shareOrigin } from './state';
 import { mountCamera } from './whiteboard-camera';
 import {
+  boardRulesContent,
+  groupWhiteboardPages,
   joinWhiteboardPages,
   pageRulesMarkdown,
   whiteboardPages,
@@ -103,92 +105,143 @@ function RequirementPages({
     });
   }
   return (
-    <div className="whiteboard-pages">
-      {partitions.map((page) => {
-        const image =
-          page.visual?.kind === 'image'
-            ? safeImage(page.visual.src, project.id)
-            : undefined;
-        return (
-          <section
-            className="whiteboard-page"
-            key={page.id}
-            aria-label={`${page.title}${page.state ? ` / ${page.state}` : ''}`}
-          >
-            <header className="whiteboard-page-heading">
-              <h2>{page.title}</h2>
-              {page.state && <h3>{page.state}</h3>}
-            </header>
-            <div className="whiteboard-scene">
-              {page.visual?.kind === 'frame' && (
-                <iframe
-                  inert
-                  tabIndex={-1}
-                  title={`${page.title}${page.state ? ` / ${page.state}` : ''}原型`}
-                  src={page.visual.src}
-                  sandbox="allow-scripts"
-                  width={page.visual.width}
-                  height={page.visual.height}
-                />
+    <div
+      className="whiteboard-outline"
+      data-hierarchical={partitions.some((page) => page.group)}
+    >
+      {groupWhiteboardPages(partitions).map((section) => (
+        <section
+          className="whiteboard-section"
+          key={section.id}
+          aria-label={section.title || '需求内容'}
+        >
+          {section.title && (
+            <h2 className="whiteboard-section-heading">{section.title}</h2>
+          )}
+          {section.modules.map((module) => (
+            <section
+              className="whiteboard-module"
+              key={module.id}
+              aria-label={module.title || '页面状态'}
+            >
+              {module.title && (
+                <h3 className="whiteboard-module-heading">{module.title}</h3>
               )}
-              {image && (
-                <img
-                  className="whiteboard-prototype-image"
-                  src={image}
-                  alt={page.state || page.title}
-                  loading="lazy"
-                  draggable={false}
-                />
-              )}
-              {page.body.trim() && (
-                <section
-                  className="whiteboard-rules"
-                  data-board-text
-                  aria-label={`${page.title}${page.state ? ` / ${page.state}` : ''}逻辑规则`}
-                  onKeyDown={(event) => {
-                    if (
-                      !readOnly &&
-                      (event.ctrlKey || event.metaKey) &&
-                      event.key.toLowerCase() === 's'
-                    ) {
-                      event.preventDefault();
-                      void edits.flush(project.id, doc.id).catch(() => {});
-                    }
-                  }}
-                >
-                  {readOnly ? (
-                    <Markdown text={page.body} projectId={project.id} />
-                  ) : (
-                    <DocumentBody
-                      minimal
-                      body={page.body}
-                      title=""
-                      revision={`${base?.revision ?? doc.revision}/${page.id}`}
-                      projectId={project.id}
-                      preserveDraft={Boolean(draft)}
-                      draftBody={
-                        local.current.get(page.id)?.markdown ??
-                        pendingPages.find((pending) => pending.id === page.id)
-                          ?.body
+              <div className="whiteboard-pages">
+                {module.pages.map((page) => {
+                  const image =
+                    page.visual?.kind === 'image'
+                      ? safeImage(page.visual.src, project.id)
+                      : undefined;
+                  const rules = boardRulesContent(page.body);
+                  const draftRules = pendingPages.find(
+                    (pending) => pending.id === page.id,
+                  )?.body;
+                  const PageHeading = module.title
+                    ? 'h4'
+                    : section.title
+                      ? 'h3'
+                      : 'h2';
+                  return (
+                    <section
+                      className="whiteboard-page"
+                      data-logic-only={!!page.logicOnly}
+                      key={page.id}
+                      aria-label={
+                        page.title
+                          ? `${page.title}${page.state ? ` / ${page.state}` : ''}`
+                          : undefined
                       }
-                      snapshot={local.current.get(page.id)}
-                      locked={false}
-                      onChange={(value) => update(page.id, value)}
-                      onNotice={notice}
-                      onImageInsertionChange={noImageControl}
-                      onCompositionChange={(value) =>
-                        value
-                          ? pauseAutoSave(project.id, doc.id)
-                          : resumeAutoSave(project.id, doc.id)
-                      }
-                    />
-                  )}
-                </section>
-              )}
-            </div>
-          </section>
-        );
-      })}
+                    >
+                      {page.title && (
+                        <header className="whiteboard-page-heading">
+                          <PageHeading>{page.title}</PageHeading>
+                          {page.state && (
+                            <span className="whiteboard-state-label">
+                              {page.state}
+                            </span>
+                          )}
+                        </header>
+                      )}
+                      <div className="whiteboard-scene">
+                        {page.visual?.kind === 'frame' && (
+                          <iframe
+                            inert
+                            loading="lazy"
+                            tabIndex={-1}
+                            title={`${page.title}${page.state ? ` / ${page.state}` : ''}原型`}
+                            src={page.visual.src}
+                            sandbox="allow-scripts"
+                            width={page.visual.width}
+                            height={page.visual.height}
+                          />
+                        )}
+                        {image && (
+                          <img
+                            className="whiteboard-prototype-image"
+                            src={image}
+                            alt={page.state || page.title}
+                            loading="lazy"
+                            draggable={false}
+                          />
+                        )}
+                        {rules.trim() && (
+                          <section
+                            className="whiteboard-rules"
+                            data-board-text
+                            aria-label={`${page.title || module.title || section.title || '需求'}${page.state ? ` / ${page.state}` : ''}逻辑规则`}
+                            onKeyDown={(event) => {
+                              if (
+                                !readOnly &&
+                                (event.ctrlKey || event.metaKey) &&
+                                event.key.toLowerCase() === 's'
+                              ) {
+                                event.preventDefault();
+                                void edits
+                                  .flush(project.id, doc.id)
+                                  .catch(() => {});
+                              }
+                            }}
+                          >
+                            {readOnly ? (
+                              <Markdown text={rules} projectId={project.id} />
+                            ) : (
+                              <DocumentBody
+                                minimal
+                                body={rules}
+                                title=""
+                                revision={`${base?.revision ?? doc.revision}/${page.id}`}
+                                projectId={project.id}
+                                preserveDraft={Boolean(draft)}
+                                draftBody={
+                                  local.current.get(page.id)?.markdown ??
+                                  (draftRules === undefined
+                                    ? undefined
+                                    : boardRulesContent(draftRules))
+                                }
+                                snapshot={local.current.get(page.id)}
+                                locked={false}
+                                onChange={(value) => update(page.id, value)}
+                                onNotice={notice}
+                                onImageInsertionChange={noImageControl}
+                                onCompositionChange={(value) =>
+                                  value
+                                    ? pauseAutoSave(project.id, doc.id)
+                                    : resumeAutoSave(project.id, doc.id)
+                                }
+                              />
+                            )}
+                          </section>
+                        )}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </section>
+      ))}
       {error && (
         <button
           className="whiteboard-error"

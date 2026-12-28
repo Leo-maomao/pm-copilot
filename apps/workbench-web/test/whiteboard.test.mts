@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Doc, Project } from '@pm-copilot/workbench-domain';
 import {
+  boardRulesContent,
+  groupWhiteboardPages,
   joinWhiteboardPages,
   pageRulesMarkdown,
   whiteboardPages,
@@ -271,4 +273,190 @@ test('small Ctrl wheel steps change zoom instead of disappearing through integer
   assert.equal(clampZoom(wheelZoom(10, 0.000001)), 10.01);
   assert.equal(clampZoom(100.2), 100.2);
   assert.equal(wheelZoom(100, 0), 100);
+});
+
+test('hierarchical PRD groups arbitrary business sections and retains source order', () => {
+  const body =
+    '# Requirement\n\n## 客户侧\n\n### 下单\n\n#### 订单 / 待确认\n\n![待确认](assets/order.png)\n\n##### 一、提交\n1. 核对后提交。\n   1. 金额必须一致。\n\n#### 订单 / 失败\n\n![失败](assets/failed.png)\n\n##### 一、重试\n1. 保留内容。\n\n## 运营侧\n\n### 审核\n\n#### 申请 / 待审核\n\n[原型](/api/projects/example/prototype?route=%2Freview)\n\n##### 一、核对\n1. 查看记录。\n';
+  const pages = whiteboardPages(project, document(body));
+  assert.equal(pages.length, 3);
+  assert.deepEqual(
+    pages.map((page) => [page.title, page.state]),
+    [
+      ['订单', '待确认'],
+      ['订单', '失败'],
+      ['申请', '待审核'],
+    ],
+  );
+  const groups = groupWhiteboardPages(pages);
+  assert.deepEqual(
+    groups.map((section) => [
+      section.title,
+      section.modules.map((module) => [module.title, module.pages.length]),
+    ]),
+    [
+      ['客户侧', [['下单', 2]]],
+      ['运营侧', [['审核', 1]]],
+    ],
+  );
+  assert.equal(joinWhiteboardPages(pages), body);
+  const first = pages[0];
+  assert.ok(first);
+  const edited = [
+    {
+      ...first,
+      body: pageRulesMarkdown(first, '##### 一、提交\n\n1. 更新这一项。'),
+    },
+    ...pages.slice(1),
+  ];
+  const output = joinWhiteboardPages(edited);
+  assert.ok(
+    output.endsWith(
+      pages
+        .slice(1)
+        .map((page) => page.prefix + page.body + page.suffix)
+        .join(''),
+    ),
+  );
+  assert.deepEqual(
+    groupWhiteboardPages(whiteboardPages(project, document(output))).map(
+      (section) => section.title,
+    ),
+    ['客户侧', '运营侧'],
+  );
+  assert.equal(whiteboardPages(project, document(output)).length, 3);
+});
+
+test('hierarchical PRD preserves intro, trailing and empty group headings without data loss', () => {
+  for (const body of [
+    '# Requirement\n\n目标与范围。\n\n## 前端\n\n### 用户侧\n\n#### 登录 / 默认\n\n![登录](assets/login.png)\n\n##### 一、规则\n1. 登录。\n\n### 尚未展开的模块\n\n保留待决策内容。\n',
+    '## 前端\n\n### 功能\n\n#### 详情 / 空内容\n\n##### 一、规则\n1. 空态。\n',
+  ])
+    assert.equal(
+      joinWhiteboardPages(whiteboardPages(project, document(body))),
+      body,
+    );
+});
+
+test('legacy deep rule headings do not enable the hierarchical PRD format without a second level', () => {
+  const body =
+    '## 页面 / 正常\n\n![正常](assets/normal.png)\n\n#### 一、深层主题\n1. 原格式保持可读。\n';
+  const pages = whiteboardPages(project, document(body));
+  assert.equal(pages[0]?.group, undefined);
+  assert.equal(joinWhiteboardPages(pages), body);
+});
+
+test('duplicate business labels retain independent hierarchy positions and page bindings', () => {
+  const body =
+    '# Requirement\n\n## 前端\n\n### 列表\n\n#### 列表 / 正常\n\n![用户列表](assets/users.png)\n\n##### 一、展示\n1. 用户可见。\n\n## 后台\n\n### 列表\n\n#### 列表 / 正常\n\n![管理列表](assets/admin.png)\n\n##### 一、权限\n1. 运营可见。\n';
+  const pages = whiteboardPages(project, document(body));
+  assert.equal(pages.length, 2);
+  const groups = groupWhiteboardPages(pages);
+  assert.deepEqual(
+    groups.map((section) => section.title),
+    ['前端', '后台'],
+  );
+  assert.equal(
+    groups[0]?.modules[0]?.pages[0]?.visual?.src,
+    'assets/users.png',
+  );
+  assert.equal(
+    groups[1]?.modules[0]?.pages[0]?.visual?.src,
+    'assets/admin.png',
+  );
+  assert.equal(joinWhiteboardPages(pages), body);
+});
+
+test('new state rule headings, code and adjacent images keep their source boundaries', () => {
+  const body =
+    '## 前端\n\n### 画布\n\n#### 配置 / 正常\n\n[原型](/api/projects/example/prototype?route=%2Fconfig)\n\n##### 一、配置\n1. 必填。\n\n```md\n## 不能成为分组\n#### 不能成为页面\n```\n\n![规则配图](assets/reference.png)\n\n#### 配置 / 失败\n\n![失败](assets/failed.png)\n\n##### 一、反馈\n1. 保留内容。\n';
+  const pages = whiteboardPages(project, document(body));
+  assert.equal(pages.length, 2);
+  assert.ok(pages[0]?.body.includes('![规则配图]'));
+  assert.ok(pages[0]?.body.includes('不能成为页面'));
+  assert.equal(joinWhiteboardPages(pages), body);
+});
+
+test('a leading global section is editable and does not inherit a default prototype', () => {
+  const body =
+    '# Requirement\n\n## 全局规范\n\n##### 一、权限\n\n1. 仅管理员。\n\n## 前端\n\n### 画布\n\n#### 配置 / 默认\n\n![状态](assets/state.png)\n\n1. 保留内容。\n';
+  const pages = whiteboardPages(project, document(body));
+  const first = pages[0];
+  assert.ok(first?.logicOnly);
+  assert.equal(first.title, '');
+  assert.equal(first.visual, undefined);
+  assert.match(first.body, /仅管理员/);
+  assert.deepEqual(
+    groupWhiteboardPages(pages).map(({ title }) => title),
+    ['全局规范', '前端'],
+  );
+  const updated = joinWhiteboardPages([
+    {
+      ...first,
+      body: pageRulesMarkdown(first, '##### 一、权限\n\n1. 已授权成员。'),
+    },
+    ...pages.slice(1),
+  ]);
+  assert.equal(updated, body.replace('仅管理员', '已授权成员'));
+});
+
+test('a standalone PRD with one section can have only logic', () => {
+  const body = '# Requirement\n\n## 命名规则\n\n1. 名称不得为空。\n';
+  const pages = whiteboardPages(project, document(body));
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0]?.logicOnly, true);
+  assert.equal(pages[0]?.visual, undefined);
+  assert.equal(groupWhiteboardPages(pages)[0]?.title, '命名规则');
+  assert.equal(joinWhiteboardPages(pages), body);
+});
+
+test('sections accept states directly and group consecutive states without empty module labels', () => {
+  const body =
+    '# Requirement\n\n## 全局规范\n\n### 一、权限\n\n1. 仅管理员。\n\n## 创作端\n\n### 画布 / 默认\n\n![默认](assets/default.png)\n\n#### 进入条件\n\n1. 授权后访问。\n\n### 画布 / 失败\n\n1. 保留内容。\n\n### 应用管理\n\n#### 列表 / 默认\n\n1. 展示列表。\n\n### 申请 / 完成\n\n1. 反馈完成。\n';
+  const pages = whiteboardPages(project, document(body));
+  assert.equal(joinWhiteboardPages(pages), body);
+  assert.deepEqual(
+    groupWhiteboardPages(pages).map(({ title, modules }) => [
+      title,
+      modules.map(({ title, pages }) => [
+        title,
+        pages.map(({ state }) => state),
+      ]),
+    ]),
+    [
+      ['全局规范', [['', ['']]]],
+      [
+        '创作端',
+        [
+          ['', ['默认', '失败']],
+          ['应用管理', ['默认']],
+          ['', ['完成']],
+        ],
+      ],
+    ],
+  );
+  assert.ok(pages[0]?.logicOnly);
+  assert.equal(pages[0]?.visual, undefined);
+  assert.match(pages[1]?.body ?? '', /#### 进入条件/);
+  assert.equal(pages[2]?.visual, undefined);
+});
+
+test('whiteboard rule editors exclude source separators without dropping internal spacing or indentation', () => {
+  const body = '\r\n\r\n    缩进代码\r\n\r\n\r\n保留换行  \r\n下一行\r\n\r\n';
+  const content = '    缩进代码\r\n\r\n\r\n保留换行  \r\n下一行';
+  assert.equal(boardRulesContent(body), content);
+  const page = { id: '0', title: '', state: '', prefix: '', body, suffix: '' };
+  assert.equal(pageRulesMarkdown(page, content), body);
+  assert.equal(
+    pageRulesMarkdown(page, '\n\n新规则\n\n'),
+    '\r\n\r\n新规则\r\n\r\n',
+  );
+});
+
+test('a titled existing page with its own image still uses legacy state rendering', () => {
+  const body =
+    '# Requirement\n\n## 登录\n\n![默认](assets/login.png)\n\n### 一、规则\n\n1. 登录。\n';
+  const [page] = whiteboardPages(project, document(body));
+  assert.equal(page?.group, undefined);
+  assert.equal(page?.visual?.src, 'assets/login.png');
 });

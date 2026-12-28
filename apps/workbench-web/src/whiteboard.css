@@ -17,7 +17,7 @@
   overflow: clip;
   touch-action: none;
   cursor: grab;
-  background: #f7f8fa radial-gradient(circle, #c3c9d5 0.8px, transparent 1px);
+  background: #f4f6f9 radial-gradient(circle, #dce1e8 0.65px, transparent 1px);
 }
 .whiteboard-world {
   position: absolute;
@@ -29,6 +29,8 @@
 .whiteboard-world h1 {
   margin: 0 0 24px;
   max-width: 900px;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
   font-size: 32px;
   line-height: 1.3;
 }
@@ -52,10 +54,6 @@
   border-radius: 8px;
   cursor: text;
   overflow-wrap: anywhere;
-}
-.whiteboard-rules .doc-rich-body {
-  min-height: 44px;
-  outline: none;
 }
 .whiteboard-rules img {
   max-width: 100%;
@@ -322,15 +320,18 @@
 .whiteboard-page-heading {
   display: flex;
   align-items: baseline;
-  gap: 16px;
-  margin-bottom: 16px;
-  max-width: 1280px;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  row-gap: 2px;
+  margin-bottom: 12px;
+  max-width: 720px;
+  overflow-wrap: anywhere;
 }
 .whiteboard-page-heading h2 {
   font-size: 20px;
   margin: 0;
 }
-.whiteboard-page-heading h3 {
+.whiteboard-page-heading .whiteboard-state-label {
   font-size: 15px;
   font-weight: 500;
   margin: 0;
@@ -342,4 +343,136 @@
   max-width: none;
   height: auto;
   user-select: none;
+}
+
+/* Sections and logic cards share a reading width, independent of prototype size. */
+.whiteboard-outline {
+  --prd-ink: #1f2937;
+  --prd-muted: #475569;
+  --prd-rule: #dce3ec;
+  --prd-paper: #fff;
+  --prd-measure: 720px;
+}
+.whiteboard-outline[data-hierarchical="true"]
+  .whiteboard-section
+  + .whiteboard-section {
+  margin-top: 52px;
+}
+.whiteboard-section-heading {
+  box-sizing: border-box;
+  width: var(--prd-measure);
+  margin: 0 0 16px;
+  padding: 10px 16px;
+  border-radius: 6px;
+  background: #e5edf7;
+  color: var(--prd-ink);
+  font-size: 22px;
+  line-height: 1.4;
+  font-weight: 680;
+  overflow-wrap: anywhere;
+}
+.whiteboard-module-heading {
+  box-sizing: border-box;
+  width: var(--prd-measure);
+  margin: 0 0 16px;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--prd-rule);
+  background: #edf2f8;
+  color: var(--prd-ink);
+  font-size: 18px;
+  line-height: 1.5;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.whiteboard-outline[data-hierarchical="true"]
+  .whiteboard-module
+  + .whiteboard-module {
+  margin-top: 32px;
+}
+.whiteboard-outline[data-hierarchical="true"] .whiteboard-pages {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  align-items: start;
+  gap: 36px 24px;
+}
+.whiteboard-outline[data-hierarchical="true"] .whiteboard-page {
+  min-width: var(--prd-measure);
+}
+.whiteboard-outline[data-hierarchical="true"]
+  .whiteboard-page[data-logic-only="true"] {
+  grid-column: 1 / -1;
+  width: var(--prd-measure);
+}
+.whiteboard-outline[data-hierarchical="true"]
+  .whiteboard-page-heading
+  :is(h2, h3, h4) {
+  margin: 0;
+  color: var(--prd-ink);
+  font-size: 18px;
+  font-weight: 680;
+}
+.whiteboard-page-heading .whiteboard-state-label::before {
+  content: "";
+  display: inline-block;
+  width: 1px;
+  height: 0.85em;
+  margin-right: 12px;
+  vertical-align: -0.08em;
+  background: #a0aec0;
+}
+.whiteboard-outline[data-hierarchical="true"] .whiteboard-scene {
+  flex-direction: column;
+  gap: 12px;
+}
+.whiteboard-outline[data-hierarchical="true"] .whiteboard-rules {
+  box-sizing: border-box;
+  width: var(--prd-measure);
+  padding: 20px 24px;
+  border: 1px solid var(--prd-rule);
+  background: var(--prd-paper);
+}
+.whiteboard-rules :is(.doc-body, .doc-rich-body) {
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+}
+.whiteboard-rules .markdown {
+  color: var(--prd-ink);
+  font-size: 16px;
+  line-height: 1.7;
+}
+.whiteboard-rules .markdown :is(h3, h4, h5) {
+  color: var(--prd-ink);
+  font-size: 17px;
+  font-weight: 680;
+  margin: 1.15em 0 0.45em;
+}
+.whiteboard-rules .markdown > :first-child {
+  margin-top: 0;
+}
+.whiteboard-rules .markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.whiteboard-outline[data-hierarchical="true"] .whiteboard-rules :where(ol) {
+  counter-reset: prd-item;
+  list-style: none;
+}
+.whiteboard-outline[data-hierarchical="true"]
+  .whiteboard-rules
+  :where(ol > li) {
+  counter-increment: prd-item;
+  position: relative;
+}
+.whiteboard-outline[data-hierarchical="true"]
+  .whiteboard-rules
+  :where(ol > li)::before {
+  content: counters(prd-item, ".") ".";
+  position: absolute;
+  right: calc(100% + 0.45em);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.whiteboard-outline[data-hierarchical="true"] .whiteboard-rules :where(ol ol) {
+  padding-left: 2.4em;
 }

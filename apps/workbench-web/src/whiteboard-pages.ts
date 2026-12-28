@@ -7,10 +7,19 @@ import {
 import { Lexer, type Token } from 'marked';
 import { boardPrototype } from './whiteboard-view';
 
+const stateSeparator = /\s+[/｜|]\s+/u;
+
 export interface BoardPage {
   id: string;
   title: string;
   state: string;
+  logicOnly?: boolean;
+  group?: {
+    section: string;
+    module: string;
+    sectionId: number;
+    moduleId: number;
+  };
   /** Original Markdown is partitioned exactly; only rules are editable. */
   prefix: string;
   body: string;
@@ -84,6 +93,8 @@ function generatedImageCaption(value: string) {
 export function whiteboardPages(project: Project, doc: Doc): BoardPage[] {
   const heading = mirroredDocumentHeading(doc.body, doc.title);
   const tokens = Lexer.lex(doc.body.slice(heading.length));
+  if (hasWhiteboardHierarchy(tokens, Boolean(heading)))
+    return hierarchicalPages(project, doc, heading, tokens);
   if (
     tokens.map((token) => token.raw).join('') !== doc.body.slice(heading.length)
   ) {
@@ -127,7 +138,7 @@ export function whiteboardPages(project: Project, doc: Doc): BoardPage[] {
       if (page.body.trim() || page.visual || hasPageHeading) {
         flush();
       }
-      const [title, ...state] = token.text.split(/\s+[/｜|]\s+/u);
+      const [title, ...state] = token.text.split(stateSeparator);
       page.title = title ?? doc.title;
       page.state = state.join(' / ');
       if (page.visual && !page.body.trim()) flush();
@@ -197,17 +208,208 @@ export function whiteboardPages(project: Project, doc: Doc): BoardPage[] {
   return pages;
 }
 
+function hasWhiteboardHierarchy(tokens: readonly Token[], hasTitle: boolean) {
+  let inSection = false;
+  let inModule = false;
+  let hasSectionVisual = false;
+  for (const token of tokens) {
+    if (token.type === 'heading' && token.depth === 2) {
+      inSection = !stateSeparator.test(token.text);
+      inModule = false;
+    } else if (inSection && token.type === 'heading' && token.depth === 3) {
+      if (stateSeparator.test(token.text)) return true;
+      inModule = !/^[一二三四五六七八九十]+、/u.test(token.text);
+    } else if (
+      inSection &&
+      inModule &&
+      token.type === 'heading' &&
+      token.depth === 4
+    ) {
+      return true;
+    } else if (
+      inSection &&
+      (imageToken(token) ||
+        (token.type === 'paragraph' &&
+          token.tokens?.some(
+            (part) => part.type === 'link' && part.text === '原型',
+          )))
+    ) {
+      hasSectionVisual = true;
+    }
+  }
+  // Titled logic-only PRDs need no state headings, but keep old ## page + image
+  // documents in the legacy parser even if they mirror the title.
+  return (
+    hasTitle &&
+    !hasSectionVisual &&
+    tokens.some(
+      (token) =>
+        token.type === 'heading' &&
+        token.depth === 2 &&
+        !stateSeparator.test(token.text),
+    )
+  );
+}
+
+function hierarchicalPages(
+  project: Project,
+  doc: Doc,
+  heading: string,
+  tokens: readonly Token[],
+): BoardPage[] {
+  const source = doc.body.slice(heading.length);
+  if (tokens.map((token) => token.raw).join('') !== source) {
+    return [
+      {
+        id: '0',
+        title: doc.title,
+        state: '',
+        prefix: '',
+        body: doc.body,
+        suffix: '',
+      },
+    ];
+  }
+  const pages: BoardPage[] = [];
+  let section = '';
+  let module = '';
+  let sectionId = -1;
+  let moduleId = -1;
+  let pending = heading;
+  let page: BoardPage | undefined;
+  function flush() {
+    if (page) pages.push(page);
+    page = undefined;
+  }
+  function begin(title: string, state: string, raw: string, logicOnly = false) {
+    page = {
+      id: String(pages.length),
+      title,
+      state,
+      prefix: pending + raw,
+      body: '',
+      suffix: '',
+      group: { section, module, sectionId, moduleId },
+      ...(logicOnly ? { logicOnly: true } : {}),
+    };
+    pending = '';
+    return page;
+  }
+  for (const token of tokens) {
+    const shortState =
+      token.type === 'heading' &&
+      token.depth === 3 &&
+      sectionId >= 0 &&
+      stateSeparator.test(token.text);
+    if (
+      token.type === 'heading' &&
+      (shortState || (token.depth === 4 && module))
+    ) {
+      flush();
+      if (shortState && module) {
+        module = '';
+        moduleId += 1;
+      }
+      const [title, ...states] = token.text.split(stateSeparator);
+      begin(title ?? doc.title, states.join(' / '), token.raw);
+    } else if (
+      token.type === 'heading' &&
+      (token.depth === 2 ||
+        (token.depth === 3 && !/^[一二三四五六七八九十]+、/u.test(token.text)))
+    ) {
+      flush();
+      if (token.depth === 2) {
+        section = token.text;
+        module = '';
+        sectionId += 1;
+        moduleId += 1;
+      } else {
+        module = token.text;
+        moduleId += 1;
+      }
+      pending += token.raw;
+    } else {
+      if (!page && !token.raw.trim()) {
+        pending += token.raw;
+        continue;
+      }
+      const current = page ?? begin('', '', '', true);
+      const image = !current.logicOnly && imageToken(token);
+      const binding = !current.logicOnly && prototypeToken(token, project, doc);
+      if (!current.visual && !current.body.trim() && (image || binding)) {
+        current.visual = binding || {
+          kind: 'image',
+          src: image ? image.href : '',
+        };
+        current.prefix += current.body + token.raw;
+        current.body = '';
+      } else current.body += token.raw;
+    }
+  }
+  flush();
+  const last = pages.at(-1);
+  if (last) last.suffix += pending;
+  return pages.length
+    ? pages
+    : [
+        {
+          id: '0',
+          title: doc.title,
+          state: '',
+          prefix: '',
+          body: doc.body,
+          suffix: '',
+        },
+      ];
+}
+
+export interface BoardSection {
+  id: number;
+  title: string;
+  modules: { id: number; title: string; pages: BoardPage[] }[];
+}
+
+export function groupWhiteboardPages(
+  pages: readonly BoardPage[],
+): BoardSection[] {
+  const sections: BoardSection[] = [];
+  for (const page of pages) {
+    const group = page.group;
+    const sectionId = group?.sectionId ?? -1;
+    let section = sections.at(-1);
+    if (!section || section.id !== sectionId) {
+      section = { id: sectionId, title: group?.section ?? '', modules: [] };
+      sections.push(section);
+    }
+    const moduleId = group?.moduleId ?? -1;
+    let module = section.modules.at(-1);
+    if (!module || module.id !== moduleId) {
+      module = { id: moduleId, title: group?.module ?? '', pages: [] };
+      section.modules.push(module);
+    }
+    module.pages.push(page);
+  }
+  return sections;
+}
+
 export const joinWhiteboardPages = (pages: readonly BoardPage[]) =>
   pages.map((page) => page.prefix + page.body + page.suffix).join('');
 
-/** Markdown editor output omits trailing newlines; preserve each original boundary. */
+const leadingBlankLines = /^(?:[ \t]*\r?\n)+/;
+const trailingLineBreaks = /(?:\r?\n[ \t]*)+$/;
+
+/** Keep Markdown separators out of the board's rich-text editor. */
+export function boardRulesContent(markdown: string): string {
+  return markdown
+    .replace(leadingBlankLines, '')
+    .replace(trailingLineBreaks, '');
+}
+
+/** Keep authored separators outside the editor and reuse them on save. */
 export function pageRulesMarkdown(page: BoardPage, markdown: string): string {
-  if (markdown === page.body) return markdown;
-  const leading = page.body.match(/^(?:[ \t]*\r?\n)+/)?.[0] ?? '';
-  const ending = page.body.match(/(?:\r?\n[ \t]*)+$/)?.[0] ?? '\n\n';
-  return (
-    leading +
-    markdown.replace(/^(?:[ \t]*\r?\n)+/, '').replace(/(?:\r?\n[ \t]*)+$/, '') +
-    ending
-  );
+  const content = boardRulesContent(markdown);
+  if (content === boardRulesContent(page.body)) return page.body;
+  const leading = page.body.match(leadingBlankLines)?.[0] ?? '';
+  const ending = page.body.match(trailingLineBreaks)?.[0] ?? '\n\n';
+  return leading + content + ending;
 }
