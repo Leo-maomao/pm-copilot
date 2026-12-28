@@ -26,6 +26,11 @@
   max-width: none;
   transform-origin: top left;
 }
+.whiteboard-world > h1 {
+  color: #14263c;
+  letter-spacing: -0.015em;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 80%);
+}
 .whiteboard-world h1 {
   margin: 0 0 24px;
   max-width: 900px;
@@ -347,9 +352,9 @@
 
 /* Reading width is independent of prototype size and section width. */
 .whiteboard-outline {
-  --prd-ink: #1f2937;
-  --prd-muted: #475569;
-  --prd-rule: #dce3ec;
+  --prd-ink: #172a43;
+  --prd-muted: #3f5570;
+  --prd-rule: #b8c9dc;
   --prd-paper: #fff;
   --prd-measure: 720px;
 }
@@ -368,8 +373,9 @@
   margin: 0 0 16px;
   padding: 10px 16px;
   border-radius: 6px;
-  background: #e5edf7;
-  color: var(--prd-ink);
+  background: #264b73;
+  color: #fff;
+  box-shadow: 0 2px 5px rgb(23 46 76 / 18%);
   font-size: 22px;
   line-height: 1.4;
   font-weight: 680;
@@ -380,8 +386,10 @@
   width: var(--prd-measure);
   margin: 0 0 16px;
   padding: 7px 16px;
-  border-bottom: 1px solid var(--prd-rule);
-  background: #edf2f8;
+  border: 1px solid #a9bfd8;
+  border-left: 4px solid #3d6796;
+  border-radius: 4px;
+  background: #dce8f5;
   color: var(--prd-ink);
   font-size: 18px;
   line-height: 1.5;
@@ -425,7 +433,7 @@
   margin: 0;
   color: var(--prd-ink);
   font-size: 18px;
-  font-weight: 680;
+  font-weight: 700;
 }
 .whiteboard-page-heading .whiteboard-state-label::before {
   content: "";
@@ -446,6 +454,7 @@
   padding: 20px 24px;
   border: 1px solid var(--prd-rule);
   background: var(--prd-paper);
+  box-shadow: 0 2px 6px rgb(23 46 76 / 10%);
 }
 .whiteboard-rules :is(.doc-body, .doc-rich-body) {
   margin: 0;
