@@ -185,6 +185,22 @@
 .whiteboard-library :where(li) > button:hover {
   background: var(--wb-hover);
 }
+.whiteboard-library :where(li) > button:has(.whiteboard-doc-time) {
+  align-items: flex-start;
+}
+.whiteboard-doc-title {
+  min-width: 0;
+  flex: 1;
+}
+.whiteboard-doc-time {
+  flex: none;
+  margin-left: 4px;
+  color: #7a8699;
+  font-size: 11px;
+  line-height: 19px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .whiteboard-library
   li
   > button:is([aria-current="page"], [aria-pressed="true"]) {
@@ -192,6 +208,9 @@
 }
 .whiteboard-library svg {
   flex: none;
+}
+.whiteboard-library :where(li) > button > svg {
+  margin-top: 3px;
 }
 .whiteboard-search {
   display: flex;
@@ -204,7 +223,7 @@
   border-radius: 6px;
 }
 .whiteboard-search:focus-within {
-  border-color: #4d73c8;
+  border-color: var(--wb-line);
 }
 .whiteboard-search input,
 .whiteboard-zoom-value input {
@@ -258,7 +277,7 @@
   font-variant-numeric: tabular-nums;
 }
 .whiteboard-zoom-value:focus-within {
-  border-color: #4d73c8;
+  border-color: transparent;
 }
 .whiteboard-zoom-value input {
   width: 35px;
@@ -306,7 +325,7 @@
 }
 
 .whiteboard-rules:focus-within {
-  box-shadow: inset 0 0 0 1px #4d73c8;
+  box-shadow: none;
 }
 .whiteboard .whiteboard-zoom-value input:focus,
 .whiteboard .whiteboard-search input:focus {
@@ -386,6 +405,7 @@
   width: var(--prd-measure);
   margin: 0 0 16px;
   padding: 7px 14px;
+  border: 1px solid #d2c1a2;
   border-radius: 5px;
   background: #f3ebda;
   color: #514331;
@@ -426,18 +446,24 @@
   width: var(--prd-measure);
 }
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-page-heading {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  margin-bottom: 12px;
+  box-sizing: border-box;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 8px 14px;
+  border: 1px solid #d2c1a2;
+  border-radius: 5px;
+  background: #f3ebda;
 }
 .whiteboard-outline[data-hierarchical="true"]
   .whiteboard-page-heading
   :is(h2, h3, h4) {
+  flex: none;
   margin: 0;
-  color: #3c3125;
-  font-size: 20px;
-  line-height: 1.4;
+  color: #3e3020;
+  font-size: 19px;
+  line-height: 1.45;
   font-weight: 700;
 }
 .whiteboard-outline[data-hierarchical="true"]
@@ -445,10 +471,14 @@
   .whiteboard-state-label {
   display: inline-flex;
   align-items: center;
-  color: #877257;
-  font-size: 14px;
-  line-height: 1.55;
-  font-weight: 500;
+  min-width: 0;
+  padding-left: 10px;
+  border-left: 1px solid #cbb995;
+  color: #6f5a3e;
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 550;
+  overflow-wrap: anywhere;
 }
 .whiteboard-outline[data-hierarchical="true"]
   .whiteboard-page-heading
