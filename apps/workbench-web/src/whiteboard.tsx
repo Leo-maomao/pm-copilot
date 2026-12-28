@@ -686,12 +686,14 @@ export default function Whiteboard() {
         <div className="whiteboard-world" ref={world}>
           {project && doc && !unresolved && (
             <>
-              <h1>{doc.title}</h1>
-              {formatDocumentTime(doc.updatedAt) && (
-                <p className="whiteboard-updated">
-                  更新于 {formatDocumentTime(doc.updatedAt)}
-                </p>
-              )}
+              <h1>
+                {doc.title}
+                {formatDocumentTime(doc.updatedAt) && (
+                  <time className="whiteboard-updated" dateTime={doc.updatedAt}>
+                    ——{formatDocumentTime(doc.updatedAt)}
+                  </time>
+                )}
+              </h1>
               <RequirementPages
                 key={key}
                 doc={doc}

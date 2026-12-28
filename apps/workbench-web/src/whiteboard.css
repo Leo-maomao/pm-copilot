@@ -32,7 +32,7 @@
   text-shadow: 0 1px 0 rgb(255 255 255 / 80%);
 }
 .whiteboard-world > h1 {
-  margin: 0 0 8px;
+  margin: 0 0 24px;
   max-width: 900px;
   text-wrap: balance;
   overflow-wrap: anywhere;
@@ -40,10 +40,11 @@
   line-height: 1.3;
 }
 .whiteboard-updated {
-  margin: 0 0 24px;
   color: #5c6b80;
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .whiteboard-scene {
   display: flex;
