@@ -103,7 +103,7 @@ docs/requirements/<需求短标识>/
 把 docs/requirements/<需求短标识>/ 按 pm-copilot-author 规范导入工作台项目 <工作台项目ID>，按当前白板标准呈现，并给出 /canvas 链接。
 ```
 
-本机写入 Skill 已安装到 `~/.codex/skills/pm-copilot-author` 与 `~/.agents/skills/pm-copilot-author`，Codex 新会话可直接发现；更新后运行仓库内 `.agents/skills/pm-copilot-author/scripts/install-local-skill.sh` 覆盖本机副本。没有安装时先按仓库内 `.agents/skills/pm-copilot-author/SKILL.md` 导入本机技能。不要为此新增后台定时扫描或让工作台服务端直接读取业务仓库。
+按需把本机写入 Skill 安装到 `~/.codex/skills/pm-copilot-author` 与 `~/.agents/skills/pm-copilot-author`，Codex 新会话即可发现；更新后运行仓库内 `.agents/skills/pm-copilot-author/scripts/install-local-skill.sh` 覆盖本机副本。不要为此新增后台定时扫描或让工作台服务端直接读取业务仓库。
 
 ## 常见问题
 

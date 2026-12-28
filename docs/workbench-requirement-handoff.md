@@ -6,7 +6,7 @@
 
 工作台服务端不会读取或监听业务仓库，也不把工作台资料写回业务仓库。**导入由对应业务项目里的 Codex 会话或仓库内导入脚本完成**：本机安装的 `pm-copilot-author` Skill 附带确定性导入脚本，把业务仓库中的需求稿转成工作台项目 `docs/<id>.md`、`assets/` 与 `project.json` 元数据，并转换原型引用（状态绑定由正文中的每个 `prototype:` 行逐条核对）。导入后的白板直接读取这份 Markdown，不需要另写一套白板数据。
 
-本机 Codex 已自动安装该 Skill 的副本到 `~/.codex/skills/pm-copilot-author` 和 `~/.agents/skills/pm-copilot-author`；如果换机器或仓库 Skill 更新，运行 `.agents/skills/pm-copilot-author/scripts/install-local-skill.sh` 重新安装。
+需要本机安装时，运行 `.agents/skills/pm-copilot-author/scripts/install-local-skill.sh`，把仓库内 Skill 复制到 `~/.codex/skills/pm-copilot-author` 和 `~/.agents/skills/pm-copilot-author`；仓库 Skill 更新后重新运行即可覆盖本机副本。
 
 ## 业务仓库需要准备什么
 
