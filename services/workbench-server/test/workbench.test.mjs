@@ -1408,7 +1408,10 @@ test('legacy publication fields are dropped from stored project files on startup
         id: 'legacy',
         name: '旧项目',
         description: '',
-        index: { id: 'doxcnIndex', url: 'https://docs.example.invalid/doc/index' },
+        index: {
+          id: 'doxcnIndex',
+          url: 'https://docs.example.invalid/doc/index',
+        },
         prototype: { revision: 'empty', surfaces: [] },
         history: [],
         documents: [
