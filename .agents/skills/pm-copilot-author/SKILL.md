@@ -60,7 +60,7 @@ description: 写入 PM Copilot 本机工作台。产品经理在某个业务 Cod
 
 业务仓库只保存需求原稿；工作台服务端不会直接读取业务仓库。产品经理在业务仓库的交接目录放 `requirement.md`、`handoff.json` 和 `assets/`，再由当前 Codex 会话里的本机 Skill 导入到工作台项目目录。工作台仍是同一份 Markdown 渲染，不需要手工复制到第二套白板文件。
 
-交接目录约定、`handoff.json` 字段、正文格式、导入步骤、冲突处理和故障定位见 [需求导入](references/requirement-handoff.md)。可直接把 `assets/requirement-handoff/` 拷进业务仓库开始写；写完后运行 `scripts/validate-requirement-handoff.mjs <交接目录>`，再按该说明转换原型占位、复制附件、写入 `docs/<id>.md` 和 `project.json` 同 ID 元数据。业务仓库只读，所有写入都在工作台项目目录；有同 ID 文档时先比较，不能静默覆盖工作台里的手工修改。项目仓库中的原稿如已改写原型引用或本机路径，不要视为可直接渲染的工作台文档。
+交接目录约定、`handoff.json` 字段、正文格式、导入步骤、冲突处理和故障定位见 [需求导入](references/requirement-handoff.md)。可直接把 `assets/requirement-handoff/` 拷进业务仓库开始写；写完后运行 `scripts/import-requirement.mjs <交接目录> --project <工作台项目ID或Codex项目名>`（加 `--dry-run` 可先预览，`--replace` 才允许覆盖工作台里已改过的同 ID 文档并自动备份）。脚本会先做结构校验，再转换原型占位、复制附件、写入 `docs/<id>.md` 和 `project.json` 同 ID 元数据。业务仓库只读，所有写入都在工作台项目目录；有同 ID 文档时先比较正文，有差异默认拒绝，确认后加 `--replace` 才覆盖，并自动备份旧稿。项目仓库中的原稿如已改写原型引用或本机路径，不要视为可直接渲染的工作台文档。
 
 ## 需求白板的 PRD 写法
 

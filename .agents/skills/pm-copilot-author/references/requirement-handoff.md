@@ -89,9 +89,9 @@ docs/requirements/<需求短标识>/
 ## 导入步骤（Skill 执行）
 
 1. **定位工作台项目。** 先看用户是否明确给出工作台项目 ID/名称；否则按当前业务 Codex 项目名匹配各工作台项目 `AGENTS.md` / `project.json` 的 `codexProjects`。匹配不唯一或没有匹配时列出候选项目请用户确认，不能猜 ID。
-2. **校验交接目录。** 运行 `scripts/validate-requirement-handoff.mjs <交接目录>`。有结构错误、缺少图片、非法原型占位或禁用内容时先修正；只有警告（例如某个界面状态暂时没有原型）可以继续，但导入结果要说明未完成项。
-3. **转换请求。** 读取 `handoff.json` 和 `requirement.md`。保留 Markdown 原意和标题结构，不改业务仓库文件。把 `[原型](prototype:surface=<端ID>&route=<路由>)` 改写为 `[原型](/api/projects/<工作台项目ID>/prototype?surface=<端ID>&route=<URL 编码的 route>)`；把每张 `assets/...` 复制到工作台项目 `assets/`（安全文件名；同名不同内容时用带短哈希的新名字），并同步改写正文图片引用。正文不保留 `handoff.json` 或本机绝对路径。
-4. **写入文档与元数据。** 写 `docs/<id>.md`；在 `project.json` 的 `documents` 中新增或更新同 ID 条目（`id`、`title`、`category`、`status`、`priority`、可选 `prototypeRoute`）。标题取 `#` 后的标题。不要改其他文档、其他端、历史记录或无关字段。已有同 ID 文档时先和工作台现有正文比较：无差异只更新元数据；有差异先说明差异并确认，不静默覆盖工作台手工修改；确认覆盖前把旧稿备份到工作台 `backups/`。
+2. **校验交接目录。** 运行 `scripts/validate-requirement-handoff.mjs <交接目录>`（导入脚本也会自动执行）。有结构错误、缺少图片、非法原型占位或禁用内容时先修正；只有警告（例如某个界面状态暂时没有原型）可以继续，但导入结果要说明未完成项。
+3. **运行导入脚本（推荐）。** 执行 `node .agents/skills/pm-copilot-author/scripts/import-requirement.mjs <交接目录> --project <工作台项目ID或Codex项目名>`。脚本会先运行结构校验，再读取 `handoff.json` 和 `requirement.md`，把 `[原型](prototype:surface=<端ID>&route=<路由>)` 改写为工作台沙箱地址，把 `assets/...` 复制到工作台项目 `assets/`（必要时规范文件名），写 `docs/<id>.md` 与 `project.json` 同 ID 元数据，并核对原型端与路由、分类和默认入口。业务仓库只读；不传 `--project` 时按当前目录名匹配工作台项目 ID，匹配不到会失败而不猜。`--dry-run` 只预览；`--replace` 才允许覆盖同 ID 且正文不同的工作台文档，覆盖前自动备份到工作台 `backups/`。脚本失败后用 `--dry-run` 排查；不要绕过冲突保护手工覆盖。
+4. **手工补充（脚本只处理可机械转换部分）。** 若需求新增了原型状态或界面，先按当前项目原型源码更新 `prototype*.html` 并递增对应端 `revision`，再重跑导入。脚本不创建原型，也不改业务仓库。
 5. **检查原型，而不是只写链接。** `surface` 必须存在于项目 `htmlPrototype.surfaces`（或结构化 `prototype.surfaces`）。每个 `prototype:` 指向的状态必须由当前项目原型实际渲染，并读取 `window.__workbenchRoute` 进入；入口态和弹窗态等独立状态各有自己的画面。项目原型修改后同步递增 `project.json` 对应端的 `revision`。已有界面用授权现网截图或当前版本真实组件；拟议状态在真实页面壳和组件上实际做出界面，用模拟数据并标注拟议边界，不能用近似手绘或只写标注冒充已上线界面。无法兑现的链接不要写成已完成绑定，先报告待补项。
 6. **刷新并验收。** 用本机工作台地址打开 `/canvas/r/<项目ID>/<文档ID>`：检查一级主题、二级「界面对象 / 状态」、每个状态的原型、规则正文、附件加载与页面无横向溢出；确认 `project.json` 与 `docs/*.md` 一一对应。最后报告工作台直达链接、导入文档 ID、状态数量，以及仍待补充的原型或决策项。
 
@@ -103,7 +103,7 @@ docs/requirements/<需求短标识>/
 把 docs/requirements/<需求短标识>/ 按 pm-copilot-author 规范导入工作台项目 <工作台项目ID>，按当前白板标准呈现，并给出 /canvas 链接。
 ```
 
-如果当前 Codex 项目已登录安装本机写入 Skill，它会自动定位工作台并执行导入；没有安装时先按仓库内 `.agents/skills/pm-copilot-author/SKILL.md` 导入本机技能。不要为此新增后台定时扫描或让工作台服务端直接读取业务仓库。
+本机写入 Skill 已安装到 `~/.codex/skills/pm-copilot-author` 与 `~/.agents/skills/pm-copilot-author`，Codex 新会话可直接发现；更新后运行仓库内 `.agents/skills/pm-copilot-author/scripts/install-local-skill.sh` 覆盖本机副本。没有安装时先按仓库内 `.agents/skills/pm-copilot-author/SKILL.md` 导入本机技能。不要为此新增后台定时扫描或让工作台服务端直接读取业务仓库。
 
 ## 常见问题
 

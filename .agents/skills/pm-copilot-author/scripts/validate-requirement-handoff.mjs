@@ -41,8 +41,10 @@ function parsePrototypePlaceholder(href, line) {
     );
     const surface = params.get('surface');
     const route = params.get('route');
-    if (!surface || !safeId.test(surface))
-      errors.push(`第 ${line} 行: prototype 链接缺少合法的 surface`);
+    if (surface !== null && !safeId.test(surface))
+      errors.push(
+        `第 ${line} 行: prototype 链接的 surface 不合法；使用项目默认原型时可省略 surface`,
+      );
     if (!validRoute(route))
       errors.push(
         `第 ${line} 行: prototype 链接缺少合法 route（以 / 或 # 开头，不能是协议相对地址）`,
@@ -53,8 +55,12 @@ function parsePrototypePlaceholder(href, line) {
           `第 ${line} 行: prototype 链接中的 \`${key}\` 参数不会被导入转换`,
         );
     }
-    if (surface && route && safeId.test(surface) && validRoute(route))
-      return { surface, route };
+    if (
+      (surface === null || safeId.test(surface)) &&
+      route &&
+      validRoute(route)
+    )
+      return { ...(surface ? { surface } : {}), route };
   }
   return undefined;
 }
@@ -305,9 +311,12 @@ if (markdown) {
         !filename ||
         filename.includes('..') ||
         filename.includes('\\') ||
+        filename.includes('/') ||
         !imageExt.test(filename)
       ) {
-        errors.push(`第 ${lineNumber} 行: 图片路径无效 ${href}`);
+        errors.push(
+          `第 ${lineNumber} 行: 图片路径无效 ${href}（图片平铺在 assets/，不能带子目录）`,
+        );
         continue;
       }
       if (!safeAsset.test(filename))
