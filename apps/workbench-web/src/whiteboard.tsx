@@ -636,15 +636,9 @@ export default function Whiteboard() {
                         <FileText size={15} aria-hidden="true" />
                         <span className="whiteboard-doc-title">
                           {item.title}
+                          {formatDocumentTime(item.updatedAt) &&
+                            `——${formatDocumentTime(item.updatedAt)}`}
                         </span>
-                        {formatDocumentTime(item.updatedAt) && (
-                          <time
-                            className="whiteboard-doc-time"
-                            dateTime={item.updatedAt}
-                          >
-                            {formatDocumentTime(item.updatedAt)}
-                          </time>
-                        )}
                       </button>
                     </li>
                   ))}
@@ -688,11 +682,8 @@ export default function Whiteboard() {
             <>
               <h1>
                 {doc.title}
-                {formatDocumentTime(doc.updatedAt) && (
-                  <time className="whiteboard-updated" dateTime={doc.updatedAt}>
-                    ——{formatDocumentTime(doc.updatedAt)}
-                  </time>
-                )}
+                {formatDocumentTime(doc.updatedAt) &&
+                  `——${formatDocumentTime(doc.updatedAt)}`}
               </h1>
               <RequirementPages
                 key={key}
