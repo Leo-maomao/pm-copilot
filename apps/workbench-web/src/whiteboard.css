@@ -370,30 +370,29 @@
   box-sizing: border-box;
   /* The content below sizes the section, not the heading text. */
   contain: inline-size;
-  margin: 0 0 16px;
-  padding: 10px 16px;
+  margin: 0 0 20px;
+  padding: 11px 16px;
+  border: 1px solid #a9bfd3;
+  border-left: 5px solid #4c7192;
   border-radius: 6px;
-  background: #264b73;
-  color: #fff;
-  box-shadow: 0 2px 5px rgb(23 46 76 / 18%);
-  font-size: 22px;
+  background: #d9e4ee;
+  color: #183149;
+  font-size: 23px;
   line-height: 1.4;
-  font-weight: 680;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 .whiteboard-module-heading {
   box-sizing: border-box;
   width: var(--prd-measure);
   margin: 0 0 16px;
-  padding: 7px 16px;
-  border: 1px solid #a9bfd8;
-  border-left: 4px solid #3d6796;
-  border-radius: 4px;
-  background: #dce8f5;
-  color: var(--prd-ink);
-  font-size: 18px;
-  line-height: 1.5;
-  font-weight: 650;
+  padding: 7px 4px 8px 12px;
+  border-left: 3px solid #6f90ac;
+  background: #e8eff5;
+  color: #213a52;
+  font-size: 19px;
+  line-height: 1.45;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 .whiteboard-outline[data-hierarchical="true"]
@@ -427,13 +426,19 @@
   grid-column: 1 / -1;
   width: var(--prd-measure);
 }
+.whiteboard-outline[data-hierarchical="true"] .whiteboard-page-heading {
+  align-items: center;
+  margin-bottom: 14px;
+}
 .whiteboard-outline[data-hierarchical="true"]
   .whiteboard-page-heading
   :is(h2, h3, h4) {
   margin: 0;
-  color: var(--prd-ink);
-  font-size: 18px;
-  font-weight: 700;
+  color: #1b3147;
+  font-size: 20px;
+  line-height: 1.35;
+  font-weight: 720;
+  letter-spacing: -0.01em;
 }
 .whiteboard-page-heading .whiteboard-state-label::before {
   content: "";
@@ -444,6 +449,24 @@
   vertical-align: -0.08em;
   background: #a0aec0;
 }
+.whiteboard-outline[data-hierarchical="true"]
+  .whiteboard-page-heading
+  .whiteboard-state-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #e2eaf2;
+  color: #2c455f;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.whiteboard-outline[data-hierarchical="true"]
+  .whiteboard-page-heading
+  .whiteboard-state-label::before {
+  display: none;
+}
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-scene {
   flex-direction: column;
   gap: 12px;
@@ -451,10 +474,9 @@
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-rules {
   box-sizing: border-box;
   width: var(--prd-measure);
-  padding: 20px 24px;
-  border: 1px solid var(--prd-rule);
-  background: var(--prd-paper);
-  box-shadow: 0 2px 6px rgb(23 46 76 / 10%);
+  padding: 22px 26px;
+  border: 1px solid #d7d2c8;
+  background: #fdfbf6;
 }
 .whiteboard-rules :is(.doc-body, .doc-rich-body) {
   margin: 0;
@@ -462,15 +484,16 @@
   min-height: 0;
 }
 .whiteboard-rules .markdown {
-  color: var(--prd-ink);
+  color: #303b47;
   font-size: 16px;
-  line-height: 1.7;
+  line-height: 1.78;
+  letter-spacing: 0.005em;
 }
 .whiteboard-rules .markdown :is(h3, h4, h5) {
-  color: var(--prd-ink);
-  font-size: 17px;
+  color: #213548;
+  font-size: 16.5px;
   font-weight: 680;
-  margin: 1.15em 0 0.45em;
+  margin: 1.25em 0 0.5em;
 }
 .whiteboard-rules .markdown > :first-child {
   margin-top: 0;
