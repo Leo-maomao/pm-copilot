@@ -1,0 +1,10 @@
+{
+  "id": "requirement-sample",
+  "category": "需求文档",
+  "status": "进行中",
+  "priority": "普通",
+  "prototypeRoute": {
+    "surfaceId": "main",
+    "route": "/main/entry"
+  }
+}

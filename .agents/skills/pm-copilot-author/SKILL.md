@@ -56,6 +56,12 @@ description: 写入 PM Copilot 本机工作台。产品经理在某个业务 Cod
 - HTML 原型已读取 `window.__workbenchRoute` 并能进入该路由，`revision` 已递增；
 - 不要修改其他工作台项目、业务仓库文件或把本机绝对路径写进需求正文。
 
+## 从业务仓库交接需求
+
+业务仓库只保存需求原稿；工作台服务端不会直接读取业务仓库。产品经理在业务仓库的交接目录放 `requirement.md`、`handoff.json` 和 `assets/`，再由当前 Codex 会话里的本机 Skill 导入到工作台项目目录。工作台仍是同一份 Markdown 渲染，不需要手工复制到第二套白板文件。
+
+交接目录约定、`handoff.json` 字段、正文格式、导入步骤、冲突处理和故障定位见 [需求导入](references/requirement-handoff.md)。可直接把 `assets/requirement-handoff/` 拷进业务仓库开始写；写完后运行 `scripts/validate-requirement-handoff.mjs <交接目录>`，再按该说明转换原型占位、复制附件、写入 `docs/<id>.md` 和 `project.json` 同 ID 元数据。业务仓库只读，所有写入都在工作台项目目录；有同 ID 文档时先比较，不能静默覆盖工作台里的手工修改。项目仓库中的原稿如已改写原型引用或本机路径，不要视为可直接渲染的工作台文档。
+
 ## 需求白板的 PRD 写法
 
 - `#` 为需求标题，和项目登记的文档标题一致，用「动词 + 对象」说明需求做什么，不用「前端」或产品端名称代替需求目标。
