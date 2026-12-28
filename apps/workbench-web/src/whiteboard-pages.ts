@@ -74,6 +74,12 @@ function prototypeToken(token: Token, project: Project, doc: Doc) {
   };
 }
 
+function generatedImageCaption(value: string) {
+  return /^(?:image[-_]|migrated[-_]|[a-f0-9]{16,}|[a-z0-9]+(?:[-_][a-z0-9]+)+$)/iu.test(
+    value,
+  );
+}
+
 /** Group Markdown into page and state units while preserving every source token in order. */
 export function whiteboardPages(project: Project, doc: Doc): BoardPage[] {
   const heading = mirroredDocumentHeading(doc.body, doc.title);
@@ -118,10 +124,13 @@ export function whiteboardPages(project: Project, doc: Doc): BoardPage[] {
   }
   for (const token of tokens) {
     if (token.type === 'heading' && token.depth === 2) {
-      if (page.body.trim() || page.visual || hasPageHeading) flush();
+      if (page.body.trim() || page.visual || hasPageHeading) {
+        flush();
+      }
       const [title, ...state] = token.text.split(/\s+[/｜|]\s+/u);
       page.title = title ?? doc.title;
       page.state = state.join(' / ');
+      if (page.visual && !page.body.trim()) flush();
       page.prefix += page.body + token.raw;
       page.body = '';
       hasPageHeading = true;
@@ -132,24 +141,36 @@ export function whiteboardPages(project: Project, doc: Doc): BoardPage[] {
     if (image || binding) {
       if (hasVisual) flush();
       const meaningfulCaption =
-        image?.text &&
-        !/^(?:image[-_]|migrated[-_]|[a-z0-9]+(?:[-_][a-z0-9]+)+$)/i.test(
-          image.text,
-        );
+        image?.text && !generatedImageCaption(image.text);
       if (!page.state && meaningfulCaption && image.text !== page.title)
         page.state = image.text;
-      page.visual = binding ?? { kind: 'image', src: image?.href ?? '' };
-      if (page.body.trim()) page.suffix = token.raw;
-      else {
+      if (hasPageHeading && page.body.trim()) {
+        const prose = Lexer.lex(page.body);
+        const imageAfterHeading = prose.some(
+          (part) => part.type === 'heading' && part.depth >= 3,
+        );
+        if (imageAfterHeading) {
+          flush();
+          page.visual = binding ?? { kind: 'image', src: image?.href ?? '' };
+          page.prefix += token.raw;
+          hasVisual = true;
+          continue;
+        }
+        if (hasVisual) flush();
+        page.visual = binding ?? { kind: 'image', src: image?.href ?? '' };
         page.prefix += page.body + token.raw;
         page.body = '';
+        hasVisual = true;
+        continue;
+      } else {
+        page.visual = binding ?? { kind: 'image', src: image?.href ?? '' };
+        page.prefix += page.body + token.raw;
+        page.body = '';
+        hasVisual = true;
       }
-      hasVisual = true;
       continue;
     }
-    if (page.suffix && token.raw.trim()) flush();
-    if (page.suffix) page.suffix += token.raw;
-    else page.body += token.raw;
+    page.body += token.raw;
   }
   flush();
   if (!pages.length)

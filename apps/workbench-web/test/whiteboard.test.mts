@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Doc, Project } from '@pm-copilot/workbench-domain';
 import {
@@ -117,6 +120,20 @@ test('harness state bindings accept only the existing project sandbox and intern
   }
 });
 
+test('each second-level page heading starts its own independent page state', () => {
+  const body =
+    '## 页面一 / 正常\n\n![正常](assets/normal.png)\n\n### 一、规则\n1. A。\n\n## 页面二 / 错误\n\n![错误](assets/error.png)\n\n### 一、规则\n1. B。\n';
+  const pages = whiteboardPages(project, document(body));
+  assert.deepEqual(
+    pages.map(({ title, state }) => [title, state]),
+    [
+      ['页面一', '正常'],
+      ['页面二', '错误'],
+    ],
+  );
+  assert.equal(joinWhiteboardPages(pages), body);
+});
+
 test('editor serialization preserves separators between adjacent states', () => {
   const body =
     '## 页面 / 正常\n\n![正常](assets/ok.png)\n\n1. 原规则。\n\n## 页面 / 失败\n\n![失败](assets/error.png)\n\n1. 保留输入。\n';
@@ -134,5 +151,92 @@ test('editor serialization preserves separators between adjacent states', () => 
       document(joinWhiteboardPages([edited, ...pages.slice(1)])),
     ).length,
     2,
+  );
+});
+
+test('each design image after a state heading gets its own standalone state unit', () => {
+  const body =
+    '## 会员入口 / 初始状态\n\n![会员状态-基础](assets/member-basic.png)\n\n### 一、入口\n1. 展示当前订阅。\n\n## 会员入口 / 可升级状态\n\n![会员状态-可升级](assets/member-upgrade.png)\n\n### 一、升级\n1. 展示升级价格。\n';
+  const pages = whiteboardPages(project, document(body));
+  assert.equal(pages.length, 2);
+  assert.equal(pages[1]?.title, '会员入口');
+  assert.equal(pages[1]?.state, '可升级状态');
+  assert.equal(pages[1]?.visual?.src, 'assets/member-upgrade.png');
+  assert.match(pages[1]?.body ?? '', /展示升级价格/);
+  assert.equal(joinWhiteboardPages(pages), body);
+  const first = pages[0];
+  const second = pages[1];
+  assert.ok(first && second);
+  const editedFirst = {
+    ...first,
+    body: pageRulesMarkdown(first, '1. 修改第一个状态。'),
+  };
+  const saved = joinWhiteboardPages([editedFirst, second]);
+  const reparsed = whiteboardPages(project, document(saved));
+  assert.equal(reparsed.length, 2);
+  assert.match(reparsed[1]?.body ?? '', /展示升级价格/);
+  assert.equal(reparsed[1]?.visual?.src, 'assets/member-upgrade.png');
+});
+
+test('all workbench Markdown remains exactly reconstructable after state grouping', async () => {
+  const root = join(
+    homedir(),
+    '.local/share/pm-copilot-workbench/workspace/projects',
+  );
+  const entries = await (await import('node:fs/promises')).readdir(root, {
+    withFileTypes: true,
+  });
+  const ids = new Set();
+  let count = 0;
+  for (const entry of entries.filter((item) => item.isDirectory())) {
+    const project = JSON.parse(
+      await readFile(join(root, entry.name, 'project.json'), 'utf8'),
+    );
+    for (const item of project.documents as {
+      id: string;
+      title: string;
+      category: string;
+      status: string;
+      priority: string;
+      prototypeRoute?: Doc['prototypeRoute'];
+    }[]) {
+      const body = await readFile(
+        join(root, entry.name, 'docs', `${item.id}.md`),
+        'utf8',
+      );
+      assert.equal(
+        joinWhiteboardPages(
+          whiteboardPages(
+            {
+              ...project,
+              prototype: project.prototype ?? {
+                revision: 'empty',
+                surfaces: [],
+              },
+            },
+            { ...item, body, revision: 'test' },
+          ),
+        ),
+        body,
+        `${entry.name}/${item.id}`,
+      );
+      if (item.prototypeRoute) ids.add(entry.name);
+      count += 1;
+    }
+  }
+  assert.equal(count, 134);
+  assert.equal(ids.size, 3);
+});
+
+test('existing image captions provide the state name while generated asset labels do not', () => {
+  const pages = whiteboardPages(
+    project,
+    document(
+      '## 登录\n\n![登录失败](assets/login-failed.png)\n\n1. 保留登录信息。\n\n![8f7c493a0b6c5e22](assets/another.png)\n\n1. 更新验证码。\n',
+    ),
+  );
+  assert.deepEqual(
+    pages.map((page) => page.state),
+    ['登录失败', ''],
   );
 });
