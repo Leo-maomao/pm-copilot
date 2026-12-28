@@ -21,19 +21,14 @@ export const canvasLink = () => readDeepLink(location.pathname.slice(7));
 export const clampZoom = (zoom: number) =>
   Math.min(500, Math.max(10, Math.round(zoom * 100) / 100));
 
-/** Local short date for a requirement; same-year dates omit the year. */
-export function formatDocumentTime(
-  value: string | undefined,
-  now = new Date(),
-) {
+/** Local calendar date for a requirement; requirements cross years, so always full. */
+export function formatDocumentTime(value: string | undefined) {
   if (!value) return '';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
-  return date.getFullYear() === now.getFullYear()
-    ? `${month}/${day}`
-    : `${date.getFullYear()}/${month}/${day}`;
+  return `${date.getFullYear()}/${month}/${day}`;
 }
 
 export function readBoardView(): BoardView {
