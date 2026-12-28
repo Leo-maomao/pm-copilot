@@ -66,6 +66,11 @@ test('held Control state enables zoom when wheel events omit ctrlKey', () => {
   });
 });
 test('Ctrl zooms around the cursor and takes precedence over Shift', () => {
+  assert.deepEqual(wheelMovement(wheel({ metaKey: true }), 800), {
+    x: 0,
+    y: 0,
+    zoom: -0.08,
+  });
   assert.deepEqual(
     wheelMovement(wheel({ ctrlKey: true, shiftKey: true }), 800),
     { x: 0, y: 0, zoom: -0.08 },

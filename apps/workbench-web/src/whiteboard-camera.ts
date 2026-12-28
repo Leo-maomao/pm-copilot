@@ -17,7 +17,7 @@ export function mountCamera(
     | { id: number; x: number; y: number; origin: Camera; moved: boolean }
     | undefined;
   let space = false;
-  let controlHeld = false;
+  let zoomModifierHeld = false;
   let pending = 0;
   let saved = camera;
   function paint() {
@@ -136,11 +136,15 @@ export function mountCamera(
       const movement = wheelMovement(
         event,
         view.clientHeight,
-        event.ctrlKey || event.getModifierState('Control') || controlHeld,
+        event.ctrlKey ||
+          event.metaKey ||
+          event.getModifierState('Control') ||
+          event.getModifierState('Meta') ||
+          zoomModifierHeld,
       );
       if (!movement.x && !movement.y && !movement.zoom) return;
       event.preventDefault();
-      if (event.ctrlKey || controlHeld) {
+      if (movement.zoom) {
         zoom(
           wheelZoom(camera.zoom, movement.zoom),
           event.clientX,
@@ -155,21 +159,37 @@ export function mountCamera(
   window.addEventListener(
     'keydown',
     (event) => {
-      if (event.key === 'Control') controlHeld = true;
+      if (
+        event.key === 'Control' ||
+        event.key === 'Meta' ||
+        event.code === 'ControlLeft' ||
+        event.code === 'ControlRight' ||
+        event.code === 'MetaLeft' ||
+        event.code === 'MetaRight'
+      )
+        zoomModifierHeld = true;
     },
     { signal, capture: true },
   );
   window.addEventListener(
     'keyup',
     (event) => {
-      if (event.key === 'Control') controlHeld = false;
+      if (
+        event.key === 'Control' ||
+        event.key === 'Meta' ||
+        event.code === 'ControlLeft' ||
+        event.code === 'ControlRight' ||
+        event.code === 'MetaLeft' ||
+        event.code === 'MetaRight'
+      )
+        zoomModifierHeld = false;
     },
     { signal, capture: true },
   );
   window.addEventListener(
     'blur',
     () => {
-      controlHeld = false;
+      zoomModifierHeld = false;
     },
     { signal },
   );
