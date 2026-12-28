@@ -80,7 +80,8 @@
 .whiteboard-library,
 .whiteboard-share,
 .whiteboard-zoom,
-.whiteboard-notice {
+.whiteboard-notice,
+.whiteboard-skill {
   position: fixed;
   z-index: 2;
   border: 1px solid var(--wb-line);
@@ -229,6 +230,20 @@
 .whiteboard-empty {
   padding: 8px;
   font-size: 12px;
+}
+.whiteboard-skill {
+  left: 14px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+}
+.whiteboard-skill:hover {
+  background: var(--wb-hover);
 }
 .whiteboard-share {
   top: 11px;

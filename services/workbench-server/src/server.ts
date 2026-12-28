@@ -624,7 +624,7 @@ const server = createServer(async (req, res) => {
     }
     if (parts[0] !== 'api') {
       if (method !== 'GET' && method !== 'HEAD') reject(405, '请求方式不支持');
-      // Shared requirement links (`/r/<project>/<document>`) have no file
+      // Shared requirement links (`/canvas/r/<project>/<document>`, legacy `/r/...`) have no file
       // behind them; unknown routes answer with the app shell, while missing
       // bundle files keep their 404 so a stale build is not hidden.
       const requested = parts.join('/');
@@ -914,7 +914,7 @@ const server = createServer(async (req, res) => {
       return send(res, {
         project: { id: p.id, name: p.name },
         document: d,
-        link: `/r/${encodeURIComponent(p.id)}/${encodeURIComponent(d.id)}`,
+        link: `/canvas/r/${encodeURIComponent(p.id)}/${encodeURIComponent(d.id)}`,
       });
     }
     if (method === 'PUT' && parts.length === 5 && topic === 'documents') {
@@ -989,6 +989,6 @@ if (portRaw !== '0')
     // The first capture will retry and surface the concrete browser error.
   });
 const shared = lanOrigins();
-console.info(`PM Copilot 产品工作台（本机编辑）→ ${origin}`);
+console.info(`PM Copilot 需求白板（本机编辑）→ ${origin}`);
 if (shared.length) console.info(`发给同事（只读）→ ${shared.join('  ')}`);
 else console.info('未发现可用局域网地址；同事暂时无法访问，只可从本机编辑。');

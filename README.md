@@ -17,8 +17,8 @@ pnpm workbench
 
 ## 文档导航
 
-- 产品行为与试用范围：[AI 产品工作台试用](./docs/workbench.md)、[产品决策](./docs/workbench-product.md)
-- 技术边界与工程约束：[架构概览](./docs/architecture.md#ai-产品工作台)、[AGENTS.md](./AGENTS.md)、[工作台开发规范](./docs/workbench-development-constraints.md)
+- 产品行为与试用范围：[需求白板试用](./docs/workbench.md)、[产品决策](./docs/workbench-product.md)
+- 技术边界与工程约束：[架构概览](./docs/architecture.md#pm-copilot-需求白板)、[AGENTS.md](./AGENTS.md)、[工作台开发规范](./docs/workbench-development-constraints.md)
 - 需求白板与需求导入：[需求白板 ADR](./docs/decisions/0019-workbench-requirement-whiteboard.md)、[从业务仓库把需求带进工作台](./docs/workbench-requirement-handoff.md)
 - 本机配置与素材：[本机配置](./docs/local-config.md)。Git 同步配置和工作区资料都在仓库外
 - 技术决策记录：[docs/decisions](./docs/decisions/README.md)

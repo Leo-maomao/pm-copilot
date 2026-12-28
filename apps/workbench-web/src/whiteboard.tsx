@@ -1,6 +1,7 @@
 import type { Doc, Project, Workspace } from '@pm-copilot/workbench-domain';
 import {
   Check,
+  Download,
   FileText,
   Folder,
   Layers3,
@@ -685,6 +686,15 @@ export default function Whiteboard() {
           {copied ? '已复制' : '分享'}
         </button>
       )}
+      <a
+        className="whiteboard-skill"
+        href="/api/skill.zip"
+        download
+        aria-label="下载需求 Skill"
+      >
+        <Download size={15} aria-hidden="true" />
+        下载需求 Skill
+      </a>
       <main
         id="canvas-main"
         className="whiteboard-viewport"

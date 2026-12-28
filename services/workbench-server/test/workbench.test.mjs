@@ -995,7 +995,7 @@ test('directory, single document, version and deep links serve readers and skill
   assert.equal(single.project.name, first.name);
   assert.equal(single.document.id, 'refund');
   assert.ok(single.document.body.length > 0);
-  assert.equal(single.link, '/r/shop/refund');
+  assert.equal(single.link, '/canvas/r/shop/refund');
   assert.equal((await get('/api/projects/shop/documents/missing')).status, 404);
 
   const version = await (await get('/api/version')).json();

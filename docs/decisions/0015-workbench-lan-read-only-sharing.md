@@ -16,7 +16,7 @@
 - 分享链接为 `/r/<项目ID>/<文档ID>`，使用稳定 ID 而非可改名的项目名。非 `api/`、非 `assets/` 的未知路径回退到页面入口，刷新与转发链接都能打开。分享地址的 origin 在回环下取探测到的局域网地址。
 - 只读页复用同一套前端：文档为纯阅读态，目录可展开但不能新建、重命名、移动、删除；不显示会话、AI 输入、上传与模型选择。两类原型的控件统一为「原型端 / 演示状态 / 全屏 / 折叠」，结构化原型不再提供设备分辨率与截图插图（AI 配图仍走服务端截图）。
 - 只读页定时查询 `GET /api/version`，发现内容变化弹出不可关闭的刷新遮罩；刷新后回到原来的项目、文档与阅读位置。
-- 只读接口同时服务同事的 Agent：`GET /api/workspace?bodies=0`（目录，不含正文）、`GET /api/projects/:id/documents/:docId`（单篇元数据与 Markdown 正文）、`GET /api/projects/:id/prototype`、`GET /api/assets/:projectId/:file`、`GET /api/version`。左侧底部「下载需求 Skill」下载的 zip（`/api/skill.zip`）由服务现场生成，内含已写好当前局域网地址的 skill 文件，不新增依赖。
+- 只读接口同时服务同事的 Agent：`GET /api/workspace?bodies=0`（目录，不含正文）、`GET /api/projects/:id/documents/:docId`（单篇元数据与 Markdown 正文）、`GET /api/projects/:id/prototype`、`GET /api/assets/:projectId/:file`、`GET /api/version`。左下角「下载需求 Skill」下载的 zip（`/api/skill.zip`）由服务现场生成，内含已写好当前局域网地址的 skill 文件，不新增依赖。
 
 ## 后果
 

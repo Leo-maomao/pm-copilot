@@ -15,7 +15,7 @@
 - New dependencies, persisted formats, browser permissions, network listeners, and cross-package interfaces require a decision record in `docs/decisions/`.
 - Add and run the smallest relevant tests in proportion to the changed behavior and risk. Use targeted lint, type checks, builds, and interactive checks for the affected package. Reserve full-workspace checks for changes whose impact spans the workspace, and report the actual verification scope.
 
-## AI 产品工作台
+## PM Copilot 需求白板
 
 - 修改 `apps/workbench-web`、`services/workbench-server` 或 `packages/workbench-domain` 前，必须阅读[工作台开发约束](./docs/workbench-development-constraints.md)及其相关产品决策和技术决策。
 - 开工前按规范确认用户目标、范围、受影响的数据/API 边界和验收方式；交付时按变更类型完成检查并报告验证结果。

@@ -91,14 +91,14 @@ description: 读取产品经理工作台里的需求与产品资料。当用户�
 4. 需要时取原型：目录里项目的 \`prototype.surfaces\`（结构化原型）或 \`htmlPrototype\`（离线 HTML 原型）列出可用的端。
    - 结构化原型某端某页：\`${baseUrl}/preview/<项目ID>/<端ID>?page=<页面ID>&state=<状态>\`
    - 离线 HTML 原型：\`${baseUrl}/api/projects/<项目ID>/prototype\`（可加 \`?surface=<端ID>\`）
-   - 页面上给用户看的链接：\`${baseUrl}/r/<项目ID>/<文档ID>\`
+   - 页面上给用户看的链接：\`${baseUrl}/canvas/r/<项目ID>/<文档ID>\`
 5. 正文里的 \`![说明](assets/<文件名>)\` 是配图，地址为 \`${baseUrl}/api/assets/<项目ID>/<文件名>\`。需要看图时用图片查看工具打开该地址；Markdown 里其他写法（如 \`assets/xxx\`）同理取文件名。
 6. \`GET ${baseUrl}/api/version\` 返回 \`{ "version": "..." }\`，同一轮任务里内容可能变化，需要最新内容时重新读取单篇文档。
 
 ## 结果怎么用
 
 - 实现或核对代码时，以正文中的规则、操作、异常和验收为准；遇到「待确认」「待定」的条目要明确列出，不要替产品做决定。
-- 引用需求时给出文档标题、所属项目，以及 \`/r/<项目ID>/<文档ID>\` 页面链接，方便用户点开。
+- 引用需求时给出文档标题、所属项目，以及 \`/canvas/r/<项目ID>/<文档ID>\` 页面链接，方便用户点开。
 - 正文是 Markdown，保留标题层级和编号；配图链接一并说明位置。
 - 接口没有返回的内容就是没有，不要编造。请求失败如实说明原因。
 
@@ -112,7 +112,7 @@ description: 读取产品经理工作台里的需求与产品资料。当用户�
 | 配图 | \`GET /api/assets/<项目ID>/<文件名>\` |
 | 离线 HTML 原型 | \`GET /api/projects/<项目ID>/prototype[?surface=<端ID>]\` |
 | 结构化原型页面 | \`GET /preview/<项目ID>/<端ID>?page=<页面ID>&state=<状态>\` |
-| 给用户的需求页面 | \`${baseUrl}/r/<项目ID>/<文档ID>\` |
+| 给用户的需求页面 | \`${baseUrl}/canvas/r/<项目ID>/<文档ID>\` |
 `;
 }
 
@@ -128,7 +128,7 @@ function readme(baseUrl: string) {
 | 其他支持 skills 的 Agent | 对应的 skills 目录 |
 
 - 工作台地址：${baseUrl}
-- 页面入口：${baseUrl}
+- 页面入口：${baseUrl}/canvas
 - 只读：不能编辑或删除内容。
 - 打不开时先确认你和产品经理在同一个局域网，并确认地址里的 IP 是否变了（换了网络会变，找产品经理重新下载一份即可）。
 `;
