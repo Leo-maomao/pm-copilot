@@ -375,7 +375,13 @@
   --prd-muted: #6b5f50;
   --prd-rule: #ded5c4;
   --prd-paper: #fdfbf5;
+  /* Layout geometry is set from whiteboard-layout.ts on the outline element. */
   --prd-measure: 720px;
+  --prd-state-gap: 24px;
+  --prd-row-gap: 36px;
+  --prd-section-gap: 52px;
+  --prd-module-gap: 32px;
+  --prd-rule-gap: 48px;
 }
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-section {
   width: max-content;
@@ -383,7 +389,7 @@
 .whiteboard-outline[data-hierarchical="true"]
   .whiteboard-section
   + .whiteboard-section {
-  margin-top: 52px;
+  margin-top: var(--prd-section-gap);
 }
 .whiteboard-section-heading {
   box-sizing: border-box;
@@ -417,25 +423,14 @@
 .whiteboard-outline[data-hierarchical="true"]
   .whiteboard-module
   + .whiteboard-module {
-  margin-top: 32px;
+  margin-top: var(--prd-module-gap);
 }
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-pages {
   display: grid;
+  /* State cards per row come from the board's square-fit layout. */
   grid-template-columns: repeat(var(--prd-state-columns, 1), max-content);
   align-items: start;
-  gap: 36px 24px;
-}
-.whiteboard-pages:has(> :nth-child(2 of [data-logic-only="false"])) {
-  --prd-state-columns: 2;
-}
-.whiteboard-pages:has(> :nth-child(3 of [data-logic-only="false"])) {
-  --prd-state-columns: 3;
-}
-.whiteboard-pages:has(> :first-child:last-child) {
-  --prd-columns: 1;
-}
-.whiteboard-pages:has(> :nth-child(2):last-child) {
-  --prd-columns: 2;
+  gap: var(--prd-row-gap) var(--prd-state-gap);
 }
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-page {
   min-width: var(--prd-measure);
@@ -443,9 +438,8 @@
 .whiteboard-outline[data-hierarchical="true"]
   .whiteboard-page[data-logic-only="true"] {
   --prd-rule-columns: 1;
-  --prd-rule-gap: 48px;
   grid-column: 1 / -1;
-  /* Long rule-only cards widen by columns of the same reading measure. */
+  /* Rule-only cards keep the 720px reading measure and add columns. */
   width: calc(
     var(--prd-rule-columns) *
     var(--prd-measure) +
@@ -553,7 +547,7 @@
   padding-left: 2.4em;
 }
 
-/* Long rule-only cards widen into columns of the same reading measure. */
+/* Rule-only cards keep the reading measure and add columns as text grows. */
 .whiteboard-outline[data-hierarchical="true"]
   .whiteboard-page[data-rule-columns]
   .whiteboard-rules {

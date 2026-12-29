@@ -5,6 +5,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Doc, Project } from '@pm-copilot/workbench-domain';
 import {
+  boardGeometry,
+  chooseBoardLayout,
+  ruleCardWidth,
+} from '../src/whiteboard-layout.ts';
+import {
   boardRuleColumns,
   boardRulesContent,
   groupWhiteboardPages,
@@ -462,7 +467,7 @@ test('a titled existing page with its own image still uses legacy state renderin
   assert.equal(page?.visual?.src, 'assets/login.png');
 });
 
-test('long logic-only rules widen into columns while short ones stay single-column', () => {
+test('long logic-only rules keep adding columns instead of a fixed cap', () => {
   assert.equal(boardRuleColumns('1. 短规则。\n', true), 1);
   assert.equal(boardRuleColumns('1. 状态规则。\n', false), 1);
   const medium = `1. ${'规则'.repeat(700)}\n`;
@@ -470,7 +475,7 @@ test('long logic-only rules widen into columns while short ones stay single-colu
   const huge = `1. ${'规则'.repeat(4000)}\n`;
   assert.equal(boardRuleColumns(medium, true), 2);
   assert.equal(boardRuleColumns(long, true), 3);
-  assert.equal(boardRuleColumns(huge, true), 3);
+  assert.equal(boardRuleColumns(huge, true), 7);
 });
 
 test('rule columns count readable text without markdown markers or whitespace', () => {
@@ -478,4 +483,66 @@ test('rule columns count readable text without markdown markers or whitespace', 
   assert.equal(boardRuleColumns(short, true), 1);
   const filler = '   '.repeat(500);
   assert.equal(boardRuleColumns(`1. 短规则。${filler}\n`, true), 1);
+});
+
+test('the board picks the row count that lands closest to a square', () => {
+  const states = Array.from({ length: 12 }, () => ({
+    width: 1280,
+    height: 1100,
+  }));
+  const layout = chooseBoardLayout([{ modules: [{ states, rules: [] }] }]);
+  assert.equal(layout.columns, 3);
+  assert.ok(layout.width >= layout.height * 0.6);
+  assert.ok(layout.height >= layout.width * 0.6);
+});
+
+test('a short requirement stays one card wide', () => {
+  const layout = chooseBoardLayout([
+    {
+      modules: [
+        { states: [{ width: 1280, height: 1100 }], rules: [] },
+        { states: [{ width: 1280, height: 1100 }], rules: [] },
+      ],
+    },
+  ]);
+  assert.equal(layout.columns, 1);
+  assert.equal(layout.width, 1280);
+  assert.ok(layout.width >= boardGeometry.measure);
+});
+
+test('rule-only sections widen with their reading columns', () => {
+  const layout = chooseBoardLayout([
+    {
+      modules: [
+        { states: [], rules: [{ width: ruleCardWidth(4), height: 1100 }] },
+      ],
+    },
+  ]);
+  assert.equal(layout.columns, 1);
+  assert.equal(layout.width, ruleCardWidth(4));
+  assert.equal(
+    layout.height,
+    1100 + boardGeometry.headingBlock + boardGeometry.sectionGap,
+  );
+});
+
+test('an unchanged column count keeps the board from reflowing on small edits', () => {
+  const states = Array.from({ length: 12 }, () => ({
+    width: 1280,
+    height: 1100,
+  }));
+  const before = chooseBoardLayout([{ modules: [{ states, rules: [] }] }]);
+  assert.equal(
+    chooseBoardLayout([{ modules: [{ states, rules: [] }] }], before.columns)
+      .columns,
+    before.columns,
+  );
+  const taller = states.map((state) => ({ ...state, height: 1200 }));
+  assert.equal(
+    chooseBoardLayout(
+      [{ modules: [{ states: taller, rules: [] }] }],
+      before.columns,
+    ).columns,
+    before.columns,
+  );
 });

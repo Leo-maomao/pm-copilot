@@ -31,6 +31,11 @@ import { Markdown, safeImage } from './markdown';
 import { apiDocument, isLoopbackHost, request, shareOrigin } from './state';
 import { mountCamera } from './whiteboard-camera';
 import {
+  boardGeometry,
+  chooseBoardLayout,
+  type MeasuredSection,
+} from './whiteboard-layout';
+import {
   boardRuleColumns,
   boardRulesContent,
   groupWhiteboardPages,
@@ -49,6 +54,33 @@ import {
 import './whiteboard.css';
 
 const noImageControl = () => {};
+
+/** Cards keep their own size; the board picks how many share a row. */
+function measureSections(root: HTMLElement): MeasuredSection[] {
+  return [...root.querySelectorAll('.whiteboard-section')].map((section) => ({
+    modules: [...section.querySelectorAll('.whiteboard-module')].map(
+      (module) => {
+        const pages = [
+          ...module.querySelectorAll<HTMLElement>(
+            ':scope > .whiteboard-pages > .whiteboard-page',
+          ),
+        ];
+        const size = (node: HTMLElement) => ({
+          width: node.offsetWidth,
+          height: node.offsetHeight,
+        });
+        return {
+          states: pages
+            .filter((page) => page.dataset.logicOnly !== 'true')
+            .map(size),
+          rules: pages
+            .filter((page) => page.dataset.logicOnly === 'true')
+            .map(size),
+        };
+      },
+    ),
+  }));
+}
 
 function RequirementPages({
   doc,
@@ -74,9 +106,40 @@ function RequirementPages({
     ? whiteboardPages(project, { ...doc, body: draft.body })
     : partitions;
   const local = useRef(new Map<string, RichBodyDraft>());
+  const outline = useRef<HTMLDivElement>(null);
+  const [stateColumns, setStateColumns] = useState(1);
   useEffect(() => {
     if (!draft) local.current.clear();
   }, [draft]);
+  // Lay the whole requirement out as close to a square as the canvas allows.
+  useLayoutEffect(() => {
+    const element = outline.current;
+    if (!element) return;
+    let frame = 0;
+    let settled = 0;
+    const measure = () => {
+      frame = 0;
+      if (!element.querySelector('.whiteboard-section')) return;
+      const next = chooseBoardLayout(
+        measureSections(element),
+        settled || undefined,
+      );
+      settled = next.columns;
+      setStateColumns((current) =>
+        current === next.columns ? current : next.columns,
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(() => {
+      if (frame) return;
+      frame = requestAnimationFrame(measure);
+    });
+    observer.observe(element);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, []);
   useEffect(
     () => () => resumeAutoSave(project.id, doc.id),
     [resumeAutoSave, project.id, doc.id],
@@ -111,6 +174,18 @@ function RequirementPages({
     <div
       className="whiteboard-outline"
       data-hierarchical={partitions.some((page) => page.group)}
+      ref={outline}
+      style={
+        {
+          '--prd-measure': `${boardGeometry.measure}px`,
+          '--prd-state-gap': `${boardGeometry.stateGap}px`,
+          '--prd-row-gap': `${boardGeometry.rowGap}px`,
+          '--prd-section-gap': `${boardGeometry.sectionGap}px`,
+          '--prd-module-gap': `${boardGeometry.moduleGap}px`,
+          '--prd-rule-gap': `${boardGeometry.ruleGap}px`,
+          '--prd-state-columns': stateColumns,
+        } as CSSProperties
+      }
     >
       {groupWhiteboardPages(partitions).map((section) => (
         <section

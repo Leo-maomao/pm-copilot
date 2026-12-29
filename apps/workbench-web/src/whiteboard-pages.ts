@@ -11,7 +11,6 @@ const stateSeparator = /\s+[/｜|]\s+/u;
 
 /** Visible characters one 720px rule column holds before the card widens. */
 const ruleColumnCharacters = 1300;
-const ruleColumnLimit = 3;
 
 export interface BoardPage {
   id: string;
@@ -410,10 +409,8 @@ export function boardRuleColumns(markdown: string, logicOnly: boolean): number {
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s{0,3}(?:#{1,6}|[-*+]|\d+\.|>)\s+/gm, '')
     .replace(/\s+/g, '');
-  return Math.min(
-    ruleColumnLimit,
-    Math.max(1, Math.ceil(visible.length / ruleColumnCharacters)),
-  );
+  // No fixed cap: each extra column keeps the same 720px reading measure.
+  return Math.max(1, Math.ceil(visible.length / ruleColumnCharacters));
 }
 
 const leadingBlankLines = /^(?:[ \t]*\r?\n)+/;
