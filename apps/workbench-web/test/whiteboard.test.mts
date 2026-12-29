@@ -9,8 +9,11 @@ import {
   chooseBoardLayout,
   maxRuleColumns,
   minRuleColumnWidth,
+  narrowVisual,
   ruleCardPadding,
   ruleCardWidth,
+  statePageWidth,
+  stateRuleCardWidth,
 } from '../src/whiteboard-layout.ts';
 import {
   boardRuleColumns,
@@ -471,25 +474,25 @@ test('a titled existing page with its own image still uses legacy state renderin
 });
 
 test('long logic-only rules keep adding columns instead of a fixed cap', () => {
-  assert.equal(boardRuleColumns('1. 短规则。\n', true), 1);
-  assert.equal(boardRuleColumns('1. 状态规则。\n', false), 1);
+  assert.equal(boardRuleColumns('1. 短规则。\n', 'logic'), 1);
+  assert.equal(boardRuleColumns('1. 状态规则。\n', 'below'), 1);
   const medium = `1. ${'规则'.repeat(700)}\n`;
   const long = `1. ${'规则'.repeat(1400)}\n`;
   const huge = `1. ${'规则'.repeat(4000)}\n`;
-  assert.equal(boardRuleColumns(medium, true), 2);
-  assert.equal(boardRuleColumns(long, true), 3);
-  assert.equal(boardRuleColumns(huge, true), 7);
+  assert.equal(boardRuleColumns(medium, 'logic'), 2);
+  assert.equal(boardRuleColumns(long, 'logic'), 3);
+  assert.equal(boardRuleColumns(huge, 'logic'), 7);
 });
 
-test('state rule cards add columns only within their prototype width', () => {
+test('state rule cards below a wide prototype add columns only within its width', () => {
   const huge = `1. ${'规则'.repeat(4000)}\n`;
   const medium = `1. ${'规则'.repeat(560)}\n`;
   // 1280px prototypes leave room for two 560px columns, not three.
   assert.equal(maxRuleColumns(1280), 2);
-  assert.equal(boardRuleColumns(huge, false, maxRuleColumns(1280)), 2);
+  assert.equal(boardRuleColumns(huge, 'below', maxRuleColumns(1280)), 2);
   // 720px prototypes keep a single 720px reading column.
   assert.equal(maxRuleColumns(720), 1);
-  assert.equal(boardRuleColumns(huge, false, maxRuleColumns(720)), 1);
+  assert.equal(boardRuleColumns(huge, 'below', maxRuleColumns(720)), 1);
   // Each column keeps the minimum readable width inside the prototype width.
   for (const prototypeWidth of [720, 1280, 1920]) {
     const columns = maxRuleColumns(prototypeWidth);
@@ -500,17 +503,48 @@ test('state rule cards add columns only within their prototype width', () => {
     assert.ok(columnWidth <= prototypeWidth);
   }
   assert.equal(maxRuleColumns(1920), 3);
-  assert.equal(boardRuleColumns(huge, false, 1), 1);
+  assert.equal(boardRuleColumns(huge, 'below', 1), 1);
   // A long state rule card widens at 650 visible chars so its height stays
   // close to the prototype above it instead of stretching the whole row.
-  assert.equal(boardRuleColumns(medium, false, maxRuleColumns(1280)), 2);
+  assert.equal(boardRuleColumns(medium, 'below', maxRuleColumns(1280)), 2);
+});
+
+test('narrow phone prototypes put their rule card beside the visual', () => {
+  assert.equal(narrowVisual(375), true);
+  assert.equal(narrowVisual(719), true);
+  assert.equal(narrowVisual(720), false);
+  assert.equal(narrowVisual(1280), false);
+  assert.equal(narrowVisual(undefined), false);
+  // Beside a 375px phone shot the card uses the free canvas on the right, so
+  // long rules widen past the 720px measure instead of making a tall column,
+  // and keep adding columns without a cap like a logic-only card does.
+  assert.equal(stateRuleCardWidth(2, 375), ruleCardWidth(2));
+  assert.equal(
+    statePageWidth(2, 375),
+    375 + boardGeometry.sceneGap + ruleCardWidth(2),
+  );
+  assert.equal(stateRuleCardWidth(4, 375), ruleCardWidth(4));
+  const long = `1. ${'规则'.repeat(4000)}\n`;
+  assert.equal(
+    boardRuleColumns(long, 'beside'),
+    boardRuleColumns(long, 'logic'),
+  );
+  assert.equal(boardRuleColumns(long, 'beside'), 7);
+  // The same rules below a 1280px web prototype stay capped at its width.
+  assert.equal(stateRuleCardWidth(3, 1280), 1280);
+  assert.equal(statePageWidth(3, 1280), 1280);
+  assert.equal(stateRuleCardWidth(1, 1280), boardGeometry.measure);
+  assert.equal(statePageWidth(1, 1280), 1280);
+  // A state without a visual keeps the reading measure and stays below.
+  assert.equal(stateRuleCardWidth(1, undefined), boardGeometry.measure);
+  assert.equal(statePageWidth(1, undefined), boardGeometry.measure);
 });
 
 test('rule columns count readable text without markdown markers or whitespace', () => {
   const short = '1. **粗体** 说明。\n\n#### 二、主题\n';
-  assert.equal(boardRuleColumns(short, true), 1);
+  assert.equal(boardRuleColumns(short, 'logic'), 1);
   const filler = '   '.repeat(500);
-  assert.equal(boardRuleColumns(`1. 短规则。${filler}\n`, true), 1);
+  assert.equal(boardRuleColumns(`1. 短规则。${filler}\n`, 'logic'), 1);
 });
 
 test('the board picks the row count that lands closest to a square', () => {

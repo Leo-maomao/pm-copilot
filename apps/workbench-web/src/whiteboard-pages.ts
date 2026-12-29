@@ -9,10 +9,17 @@ import { boardPrototype } from './whiteboard-view';
 
 const stateSeparator = /\s+[/｜|]\s+/u;
 
-/** Visible characters one 720px rule column holds before the card widens. */
+/** Visible characters one full-height 720px rule column holds before widening. */
 const ruleColumnCharacters = 1300;
-/** Visible characters one narrow state-card column holds before widening. */
+/** Visible characters one short column below a state prototype holds. */
 const stateRuleColumnCharacters = 650;
+
+/**
+ * Where a rules card sits, which decides when it adds a column: a logic-only
+ * or beside-the-visual card fills a tall column, while a card below a state
+ * prototype keeps columns short so it stays close to the prototype's height.
+ */
+export type RulePlacement = 'logic' | 'beside' | 'below';
 
 export interface BoardPage {
   id: string;
@@ -402,27 +409,27 @@ export const joinWhiteboardPages = (pages: readonly BoardPage[]) =>
 
 /**
  * Rules cards keep the 720px reading measure and add columns instead of
- * stretching into one very tall card. Logic-only cards have no cap; state
- * cards are capped by the width of their prototype visual so the card never
- * grows wider than the visual above it.
+ * stretching into one very tall card. Logic-only cards and cards beside a
+ * narrow prototype (such as a phone screenshot) use the free canvas to the
+ * right and add columns without a cap; cards below a wide prototype are capped
+ * by the visual's width so the card never grows wider than the visual above it.
  */
 export function boardRuleColumns(
   markdown: string,
-  logicOnly: boolean,
+  placement: RulePlacement,
   maxColumns = Number.POSITIVE_INFINITY,
 ): number {
   const cap = Number.isFinite(maxColumns)
     ? Math.max(1, Math.floor(maxColumns))
     : Number.POSITIVE_INFINITY;
-  if (!logicOnly && cap <= 1) return 1;
+  if (placement === 'below' && cap <= 1) return 1;
   const visible = markdown
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s{0,3}(?:#{1,6}|[-*+]|\d+\.|>)\s+/gm, '')
     .replace(/\s+/g, '');
-  const perColumn = logicOnly
-    ? ruleColumnCharacters
-    : stateRuleColumnCharacters;
+  const perColumn =
+    placement === 'below' ? stateRuleColumnCharacters : ruleColumnCharacters;
   const wanted = Math.max(1, Math.ceil(visible.length / perColumn));
   return Math.min(wanted, cap);
 }

@@ -35,7 +35,9 @@ import {
   chooseBoardLayout,
   type MeasuredSection,
   maxRuleColumns,
+  narrowVisual,
   ruleCardWidth,
+  statePageWidth,
   stateRuleCardWidth,
 } from './whiteboard-layout';
 import {
@@ -111,6 +113,15 @@ function RequirementPages({
   const local = useRef(new Map<string, RichBodyDraft>());
   const outline = useRef<HTMLDivElement>(null);
   const [stateColumns, setStateColumns] = useState(1);
+  // Screenshot visuals carry no size in Markdown, so narrow phone shots are
+  // recognised from the loaded image before their rules move beside them.
+  const [imageWidths, setImageWidths] = useState<Record<string, number>>({});
+  const recordImageWidth = useCallback((id: string, width: number) => {
+    if (!width) return;
+    setImageWidths((current) =>
+      current[id] === width ? current : { ...current, [id]: width },
+    );
+  }, []);
   useEffect(() => {
     if (!draft) local.current.clear();
   }, [draft]);
@@ -186,6 +197,7 @@ function RequirementPages({
           '--prd-section-gap': `${boardGeometry.sectionGap}px`,
           '--prd-module-gap': `${boardGeometry.moduleGap}px`,
           '--prd-rule-gap': `${boardGeometry.ruleGap}px`,
+          '--prd-scene-gap': `${boardGeometry.sceneGap}px`,
           '--prd-state-columns': stateColumns,
         } as CSSProperties
       }
@@ -218,22 +230,46 @@ function RequirementPages({
                   const draftRules = pendingPages.find(
                     (pending) => pending.id === page.id,
                   )?.body;
-                  const prototypeWidth =
-                    page.group && page.visual?.kind === 'frame'
+                  const visualWidth =
+                    page.visual?.kind === 'frame'
                       ? page.visual.width
-                      : undefined;
+                      : imageWidths[page.id];
+                  // A state with a phone-narrow visual keeps its rules beside
+                  // the visual, where the canvas to the right is free; wide
+                  // web visuals keep the rules underneath them. A state
+                  // without rules keeps its plain visual width.
+                  const rulesBeside =
+                    Boolean(page.group) &&
+                    narrowVisual(visualWidth) &&
+                    Boolean(rules.trim());
+                  // A screenshot that will sit beside its rules loads right
+                  // away, so the board learns its width before the user pans
+                  // to it instead of reflowing mid-read.
+                  const measureImage =
+                    Boolean(page.group) && Boolean(rules.trim());
+                  // Logic-only cards and cards beside a narrow visual use the
+                  // free canvas and keep adding columns; cards below a wide
+                  // visual stop at the visual's width.
+                  const placement = page.logicOnly
+                    ? 'logic'
+                    : rulesBeside
+                      ? 'beside'
+                      : 'below';
                   const ruleColumns = boardRuleColumns(
                     rules,
-                    Boolean(page.logicOnly),
-                    page.logicOnly
-                      ? Number.POSITIVE_INFINITY
-                      : prototypeWidth
-                        ? maxRuleColumns(prototypeWidth)
-                        : 1,
+                    placement,
+                    placement === 'below'
+                      ? visualWidth
+                        ? maxRuleColumns(visualWidth)
+                        : 1
+                      : Number.POSITIVE_INFINITY,
                   );
                   const ruleWidth = page.logicOnly
                     ? ruleCardWidth(ruleColumns)
-                    : stateRuleCardWidth(ruleColumns, prototypeWidth);
+                    : stateRuleCardWidth(ruleColumns, visualWidth, rulesBeside);
+                  const pageWidth = rulesBeside
+                    ? statePageWidth(ruleColumns, visualWidth, true)
+                    : undefined;
                   const PageHeading = module.title
                     ? 'h4'
                     : section.title
@@ -243,14 +279,18 @@ function RequirementPages({
                     <section
                       className="whiteboard-page"
                       data-logic-only={!!page.logicOnly}
+                      data-rule-beside={rulesBeside || undefined}
                       data-rule-columns={
                         ruleColumns > 1 ? ruleColumns : undefined
                       }
                       style={
                         {
                           '--prd-rule-columns': ruleColumns,
-                          ...(page.logicOnly || ruleColumns > 1
+                          ...(page.logicOnly || rulesBeside || ruleColumns > 1
                             ? { '--prd-rule-width': `${ruleWidth}px` }
+                            : {}),
+                          ...(pageWidth
+                            ? { '--prd-page-width': `${pageWidth}px` }
                             : {}),
                         } as CSSProperties
                       }
@@ -289,8 +329,14 @@ function RequirementPages({
                             className="whiteboard-prototype-image"
                             src={image}
                             alt={page.state || page.title}
-                            loading="lazy"
+                            loading={measureImage ? 'eager' : 'lazy'}
                             draggable={false}
+                            onLoad={(event) =>
+                              recordImageWidth(
+                                page.id,
+                                event.currentTarget.naturalWidth,
+                              )
+                            }
                           />
                         )}
                         {rules.trim() && (

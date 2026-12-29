@@ -382,6 +382,7 @@
   --prd-section-gap: 52px;
   --prd-module-gap: 32px;
   --prd-rule-gap: 48px;
+  --prd-scene-gap: 32px;
 }
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-section {
   width: max-content;
@@ -441,6 +442,12 @@
   --prd-rule-columns: 1;
   grid-column: 1 / -1;
 }
+/* A narrow prototype (such as a phone screen) puts its rules beside it, so the
+   card can use the free canvas on the right without stretching the row. */
+.whiteboard-outline[data-hierarchical="true"]
+.whiteboard-page[data-rule-beside="true"] {
+  width: var(--prd-page-width, auto);
+}
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-page-heading {
   box-sizing: border-box;
   flex-wrap: nowrap;
@@ -487,12 +494,25 @@
   flex-direction: column;
   gap: 12px;
 }
+.whiteboard-outline[data-hierarchical="true"]
+  .whiteboard-page[data-rule-beside="true"]
+  .whiteboard-scene {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--prd-scene-gap);
+}
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-rules {
   box-sizing: border-box;
   width: var(--prd-measure);
   padding: 22px 26px;
   border: 1px solid #ded5c4;
   background: var(--prd-paper);
+}
+.whiteboard-outline[data-hierarchical="true"]
+  .whiteboard-page[data-rule-beside="true"]
+  .whiteboard-rules {
+  flex: none;
+  width: var(--prd-rule-width, var(--prd-measure));
 }
 .whiteboard-rules :is(.doc-body, .doc-rich-body) {
   margin: 0;
@@ -543,7 +563,7 @@
 
 /* Rule-only cards keep the reading measure and add columns as text grows. */
 .whiteboard-outline[data-hierarchical="true"]
-  .whiteboard-page[data-rule-columns]
+  .whiteboard-page[data-rule-columns]:not([data-rule-beside="true"])
   .whiteboard-rules {
   width: 100%;
 }

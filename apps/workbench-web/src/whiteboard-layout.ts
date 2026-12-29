@@ -14,6 +14,8 @@ export const boardGeometry = {
   headingBlock: 76,
   /** Space between two rule columns. */
   ruleGap: 48,
+  /** Space between a narrow prototype and the rules card beside it. */
+  sceneGap: 32,
 } as const;
 
 /** One module as rendered on the board. */
@@ -54,6 +56,15 @@ export const minRuleColumnWidth = 560;
 export const ruleCardPadding = 52;
 
 /**
+ * Whether a visual is narrower than the reading measure, such as a phone
+ * prototype. Its rules sit beside it instead of below it, so the card uses the
+ * canvas to the right and the row only grows as tall as the prototype needs.
+ */
+export function narrowVisual(width: number | undefined): boolean {
+  return width !== undefined && width < boardGeometry.measure;
+}
+
+/**
  * How many rule columns fit within a state card of this width without making
  * the rules card wider than its prototype visual (or than the base measure).
  */
@@ -69,18 +80,41 @@ export function maxRuleColumns(width: number): number {
 }
 
 /**
- * Width of a state rule card: it widens for extra columns but never grows
- * wider than the prototype visual above it.
+ * Width of a state rule card. Beside a narrow prototype the canvas to the
+ * right is free, so the card widens for extra columns without a cap. Below a
+ * wide prototype it widens for extra columns but never grows wider than the
+ * visual above it.
  */
 export function stateRuleCardWidth(
   columns: number,
   prototypeWidth: number | undefined,
+  beside = narrowVisual(prototypeWidth),
 ): number {
+  if (beside) return ruleCardWidth(columns);
   const limit = Math.max(
     boardGeometry.measure,
     prototypeWidth ?? boardGeometry.measure,
   );
   return Math.min(ruleCardWidth(columns), limit);
+}
+
+/**
+ * Width of a whole state unit: beside a narrow prototype the row spans the
+ * visual, the scene gap and the rules card; below a wide prototype the page
+ * is as wide as its widest part.
+ */
+export function statePageWidth(
+  columns: number,
+  prototypeWidth: number | undefined,
+  beside = narrowVisual(prototypeWidth),
+): number {
+  const card = stateRuleCardWidth(columns, prototypeWidth, beside);
+  if (beside && prototypeWidth !== undefined)
+    return Math.max(
+      prototypeWidth + boardGeometry.sceneGap + card,
+      boardGeometry.measure,
+    );
+  return Math.max(boardGeometry.measure, prototypeWidth ?? 0, card);
 }
 
 function boardAt(
