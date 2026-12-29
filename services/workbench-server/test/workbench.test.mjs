@@ -1051,6 +1051,47 @@ test('editors push updates to connected read-only readers without polling', asyn
   controller.abort();
 });
 
+test('one read-only page counts once even after reconnecting, and pushes always signal', async (t) => {
+  const { get, write } = await launch(t);
+  const open = async (page) => {
+    const controller = new AbortController();
+    const response = await get(`/api/events?page=${page}`, {
+      signal: controller.signal,
+    });
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    const nextFrame = async () => {
+      let text = '';
+      while (!text.includes('\n\n')) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        text += decoder.decode(value, { stream: true });
+      }
+      return JSON.parse(text.split('\n\n')[0].replace(/^data: /, ''));
+    };
+    return { controller, nextFrame };
+  };
+
+  const first = await open('pagea');
+  const initial = await first.nextFrame();
+  // The same page reconnecting replaces its old stream instead of adding one.
+  const second = await open('pagea');
+  await second.nextFrame();
+  const other = await open('pageb');
+  await other.nextFrame();
+  const pushed = await (await write('/api/publish', {})).json();
+  assert.equal(pushed.readers, 2);
+  assert.ok(pushed.push > (initial.push ?? 0));
+  assert.equal((await second.nextFrame()).push, pushed.push);
+  // Pushing again without editing still carries a newer sequence for the reader.
+  const again = await (await write('/api/publish', {})).json();
+  assert.ok(again.push > pushed.push);
+  assert.equal((await second.nextFrame()).push, again.push);
+  first.controller.abort();
+  second.controller.abort();
+  other.controller.abort();
+});
+
 test('skill package downloads a zip with the LAN address', async (t) => {
   const { get } = await launch(t);
   const info = await (await get('/api/skill')).json();

@@ -260,6 +260,13 @@
 .whiteboard-share:hover {
   background: var(--wb-hover);
 }
+.whiteboard-publish {
+  /* Fixed size: the label swaps in place, so neighbors never shift. */
+  width: 132px;
+  justify-content: center;
+  white-space: nowrap;
+  overflow: hidden;
+}
 .whiteboard-publish:disabled {
   color: var(--wb-muted, #6b7280);
   cursor: default;

@@ -85,8 +85,25 @@ const reject = (status: number, message: string): never => {
   throw new HttpError(status, message);
 };
 const projectLock = new Set<string>();
-/** Open read-only pages waiting for a manual update push. */
-const readerStreams = new Set<ServerResponse>();
+/** Open read-only pages waiting for a manual update push, keyed by page. */
+const readerStreams = new Map<string, ServerResponse>();
+/** Monotonic counter so a push reaches readers even when content is unchanged. */
+let pushSequence = 0;
+/** Drop connections that closed without a close event and keep the stream warm. */
+const readerHeartbeat = setInterval(() => {
+  for (const [page, client] of readerStreams) {
+    if (client.destroyed || client.writableEnded) {
+      readerStreams.delete(page);
+      continue;
+    }
+    try {
+      client.write(': ping\n\n');
+    } catch {
+      readerStreams.delete(page);
+    }
+  }
+}, 20_000);
+readerHeartbeat.unref();
 const captureLimit = 2;
 let capturesRunning = 0;
 let syncing = false;
@@ -665,31 +682,49 @@ const server = createServer(async (req, res) => {
       reject(403, '只读访问，不能修改工作台内容');
     if (method === 'GET' && parts.length === 2 && parts[1] === 'events') {
       await refreshWorkspaceFromDisk();
+      // One page keeps one stream; a reconnect replaces its previous stream
+      // instead of counting as another reader.
+      const requested = url.searchParams.get('page');
+      const page = safeId(requested) ? requested : id();
+      const previous = readerStreams.get(page);
+      readerStreams.set(page, res);
+      if (previous && previous !== res) previous.end();
       res.setTimeout(0);
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-store',
         Connection: 'keep-alive',
       });
-      res.write(`data: ${JSON.stringify({ version: workspaceVersion() })}\n\n`);
-      readerStreams.add(res);
-      const cleanup = () => readerStreams.delete(res);
+      res.write(
+        `data: ${JSON.stringify({ version: workspaceVersion(), push: pushSequence })}\n\n`,
+      );
+      const cleanup = () => {
+        if (readerStreams.get(page) === res) readerStreams.delete(page);
+      };
       res.on('close', cleanup);
+      res.on('error', cleanup);
       return;
     }
     if (method === 'POST' && parts.length === 2 && parts[1] === 'publish') {
       await params(req);
       await refreshWorkspaceFromDisk();
       const version = workspaceVersion();
-      const payload = `data: ${JSON.stringify({ version })}\n\n`;
-      for (const client of readerStreams) {
+      pushSequence += 1;
+      const payload = `data: ${JSON.stringify({ version, push: pushSequence })}\n\n`;
+      let delivered = 0;
+      for (const [page, client] of readerStreams) {
+        if (client.destroyed || client.writableEnded) {
+          readerStreams.delete(page);
+          continue;
+        }
         try {
           client.write(payload);
+          delivered += 1;
         } catch {
-          readerStreams.delete(client);
+          readerStreams.delete(page);
         }
       }
-      return send(res, { version, readers: readerStreams.size });
+      return send(res, { version, push: pushSequence, readers: delivered });
     }
     if (method === 'GET' && parts.length === 2 && parts[1] === 'version') {
       await refreshWorkspaceFromDisk();

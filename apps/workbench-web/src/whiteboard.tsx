@@ -67,6 +67,36 @@ import './whiteboard.css';
 
 const noImageControl = () => {};
 
+/**
+ * Stable per-browser-tab id so a reconnect replaces the same read-only page.
+ * `crypto.randomUUID` is unavailable on plain-HTTP LAN origins, so fall back
+ * to `getRandomValues`, then to a plain random id.
+ */
+function whiteboardTabId() {
+  let created = '';
+  try {
+    const existing = sessionStorage.getItem('pm-copilot.whiteboard.tab');
+    if (existing) return existing;
+  } catch {
+    /* Storage can be blocked; the page still gets a per-load id. */
+  }
+  try {
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    created = [...bytes]
+      .map((byte) => byte.toString(16).padStart(2, '0'))
+      .join('');
+  } catch {
+    created = Math.random().toString(16).slice(2, 14);
+  }
+  try {
+    sessionStorage.setItem('pm-copilot.whiteboard.tab', created);
+  } catch {
+    /* Without storage the id lives for this page load only. */
+  }
+  return created;
+}
+
 /** Cards keep their own size; the board picks how many share a row. */
 function measureSections(root: HTMLElement): MeasuredSection[] {
   return [...root.querySelectorAll('.whiteboard-section')].map((section) => ({
@@ -451,6 +481,9 @@ export default function Whiteboard() {
   const [unresolved, setUnresolved] = useState(false);
   const [copied, setCopied] = useState(false);
   const [pushing, setPushing] = useState(false);
+  const [pushed, setPushed] = useState('');
+  const pushedTimer = useRef<number | undefined>(undefined);
+  const tabId = useRef(whiteboardTabId());
   const viewport = useRef<HTMLElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const zoomInput = useRef<HTMLInputElement>(null);
@@ -509,12 +542,29 @@ export default function Whiteboard() {
     const known = workspace?.version;
     if (!readOnly || !known) return;
     let cancelled = false;
-    const source = new EventSource('/api/events');
+    let seenPush: number | undefined;
+    const source = new EventSource(
+      `/api/events?page=${encodeURIComponent(tabId.current)}`,
+    );
     source.onmessage = (event) => {
       if (cancelled) return;
       try {
-        const next = JSON.parse(event.data) as { version?: string };
-        if (next.version && next.version !== known) setStale(true);
+        const next = JSON.parse(event.data) as {
+          version?: string;
+          push?: number;
+        };
+        const push = next.push ?? 0;
+        if (seenPush === undefined) {
+          // First frame marks where this page starts listening; a version that
+          // already moved while we were disconnected still needs a refresh.
+          seenPush = push;
+          if (next.version && next.version !== known) setStale(true);
+          return;
+        }
+        if (push > seenPush || (next.version && next.version !== known)) {
+          seenPush = push;
+          setStale(true);
+        }
       } catch {
         /* Ignore malformed frames; the next push or reconnect repeats it. */
       }
@@ -684,23 +734,25 @@ export default function Whiteboard() {
   async function publish() {
     if (!project || !doc || unresolved || pushing) return;
     setPushing(true);
+    setPushed('');
+    window.clearTimeout(pushedTimer.current);
     try {
       await edits.flush(project.id, doc.id);
       const result = await request<{ version: string; readers: number }>(
         '/api/publish',
         { method: 'POST', body: {} },
       );
-      setNotice(
-        result.readers
-          ? `已推送给 ${result.readers} 位同事`
-          : '已推送更新；当前没有同事打开页面',
-      );
+      setPushed(result.readers ? `已推送 ${result.readers} 页` : '已推送');
+      pushedTimer.current = window.setTimeout(() => setPushed(''), 2200);
     } catch (error) {
+      setPushed('推送失败');
       setNotice(showError(error));
+      pushedTimer.current = window.setTimeout(() => setPushed(''), 2200);
     } finally {
       setPushing(false);
     }
   }
+  useEffect(() => () => window.clearTimeout(pushedTimer.current), []);
 
   return (
     <div className="whiteboard">
@@ -863,10 +915,16 @@ export default function Whiteboard() {
             type="button"
             className="whiteboard-publish"
             disabled={pushing}
+            aria-live="polite"
+            title={pushed || '把当前需求推送给已打开的只读页面'}
             onClick={() => void publish()}
           >
-            <Send size={15} aria-hidden="true" />
-            {pushing ? '推送中' : '推送更新'}
+            {pushed ? (
+              <Check size={15} aria-hidden="true" />
+            ) : (
+              <Send size={15} aria-hidden="true" />
+            )}
+            <span>{pushed || '推送更新'}</span>
           </button>
         )}
         {doc && !unresolved && (
