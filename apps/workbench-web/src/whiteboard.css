@@ -241,6 +241,7 @@
   gap: 8px;
 }
 .whiteboard-skill,
+.whiteboard-publish,
 .whiteboard-share {
   display: flex;
   align-items: center;
@@ -255,8 +256,13 @@
   box-shadow: 0 2px 8px #222b4010;
 }
 .whiteboard-skill:hover,
+.whiteboard-publish:hover:not(:disabled),
 .whiteboard-share:hover {
   background: var(--wb-hover);
+}
+.whiteboard-publish:disabled {
+  color: var(--wb-muted, #6b7280);
+  cursor: default;
 }
 .whiteboard-zoom {
   bottom: 16px;

@@ -85,6 +85,8 @@ const reject = (status: number, message: string): never => {
   throw new HttpError(status, message);
 };
 const projectLock = new Set<string>();
+/** Open read-only pages waiting for a manual update push. */
+const readerStreams = new Set<ServerResponse>();
 const captureLimit = 2;
 let capturesRunning = 0;
 let syncing = false;
@@ -661,6 +663,34 @@ const server = createServer(async (req, res) => {
       reject(403, '仅接受同源写入');
     if (readOnly && method !== 'GET' && method !== 'HEAD')
       reject(403, '只读访问，不能修改工作台内容');
+    if (method === 'GET' && parts.length === 2 && parts[1] === 'events') {
+      await refreshWorkspaceFromDisk();
+      res.setTimeout(0);
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-store',
+        Connection: 'keep-alive',
+      });
+      res.write(`data: ${JSON.stringify({ version: workspaceVersion() })}\n\n`);
+      readerStreams.add(res);
+      const cleanup = () => readerStreams.delete(res);
+      res.on('close', cleanup);
+      return;
+    }
+    if (method === 'POST' && parts.length === 2 && parts[1] === 'publish') {
+      await params(req);
+      await refreshWorkspaceFromDisk();
+      const version = workspaceVersion();
+      const payload = `data: ${JSON.stringify({ version })}\n\n`;
+      for (const client of readerStreams) {
+        try {
+          client.write(payload);
+        } catch {
+          readerStreams.delete(client);
+        }
+      }
+      return send(res, { version, readers: readerStreams.size });
+    }
     if (method === 'GET' && parts.length === 2 && parts[1] === 'version') {
       await refreshWorkspaceFromDisk();
       return send(res, { version: workspaceVersion() });

@@ -924,6 +924,7 @@ test('LAN readers get a trimmed read-only workspace and cannot write', async (t)
       { body: 'x', revision: 'x' },
     ],
     ['/api/sync', 'POST', {}],
+    ['/api/publish', 'POST', {}],
   ]) {
     const result = await lanWrite(path, body, method);
     assert.equal(result.status, 403, `${method} ${path}`);
@@ -1012,6 +1013,42 @@ test('directory, single document, version and deep links serve readers and skill
   assert.equal(shell.status, 200);
   assert.match(await shell.text(), /<div id="root">/);
   assert.equal((await get('/assets/missing.js')).status, 404);
+});
+
+test('editors push updates to connected read-only readers without polling', async (t) => {
+  const { get, write, project } = await launch(t);
+  const controller = new AbortController();
+  const events = await get('/api/events', { signal: controller.signal });
+  assert.equal(events.status, 200);
+  assert.match(events.headers.get('content-type') ?? '', /text\/event-stream/);
+  const reader = events.body.getReader();
+  const decoder = new TextDecoder();
+  const nextFrame = async () => {
+    let text = '';
+    while (!text.includes('\n\n')) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+    }
+    const line = text.split('\n\n')[0];
+    return JSON.parse(line.replace(/^data: /, ''));
+  };
+
+  const initial = await nextFrame();
+  assert.ok(initial.version);
+  const doc = (await project()).documents.find((d) => d.id === 'refund');
+  await write(
+    '/api/projects/shop/documents/refund',
+    { body: `${doc.body}\n推送更新`, revision: doc.revision },
+    'PUT',
+  );
+  const pushed = await write('/api/publish', {});
+  assert.equal(pushed.status, 200);
+  const result = await pushed.json();
+  assert.notEqual(result.version, initial.version);
+  assert.equal(result.readers, 1);
+  assert.equal((await nextFrame()).version, result.version);
+  controller.abort();
 });
 
 test('skill package downloads a zip with the LAN address', async (t) => {

@@ -15,8 +15,8 @@
 - 只读工作区响应裁剪掉会话与 AI 记录、模型与连接状态、项目外链与关联仓库、机器路径和原型历史；保留项目名与说明、分类、文档标题/分类/状态/优先级/正文、结构化原型与离线 HTML 原型。
 - 分享链接为 `/r/<项目ID>/<文档ID>`，使用稳定 ID 而非可改名的项目名。非 `api/`、非 `assets/` 的未知路径回退到页面入口，刷新与转发链接都能打开。分享地址的 origin 在回环下取探测到的局域网地址。
 - 只读页复用同一套前端：文档为纯阅读态，目录可展开但不能新建、重命名、移动、删除；不显示会话、AI 输入、上传与模型选择。两类原型的控件统一为「原型端 / 演示状态 / 全屏 / 折叠」，结构化原型不再提供设备分辨率与截图插图（AI 配图仍走服务端截图）。
-- 只读页定时查询 `GET /api/version`，发现内容变化弹出不可关闭的刷新遮罩；刷新后回到原来的项目、文档与阅读位置。
-- 只读接口同时服务同事的 Agent：`GET /api/workspace?bodies=0`（目录，不含正文）、`GET /api/projects/:id/documents/:docId`（单篇元数据与 Markdown 正文）、`GET /api/projects/:id/prototype`、`GET /api/assets/:projectId/:file`、`GET /api/version`。右上角「分享」左侧「下载 Skill」下载的 zip（`/api/skill.zip`）由服务现场生成，内含已写好当前局域网地址的 skill 文件，不新增依赖。
+- 只读页不再定时轮询，改为保持一条 `GET /api/events` 事件流（Server-Sent Events）等待推送；本机编辑页右上角「推送更新」会先保存当前需求再 `POST /api/publish`，服务端把最新版本号推给所有已连接的只读页，收到后就地弹出不可关闭的刷新遮罩，刷新后回到原来的项目、文档与阅读位置。推送只由本机编辑者触发，非本机连接仍不能调用；`GET /api/version` 继续保留给同事的 Agent 按需核对版本。
+- 只读接口同时服务同事的 Agent：`GET /api/workspace?bodies=0`（目录，不含正文）、`GET /api/projects/:id/documents/:docId`（单篇元数据与 Markdown 正文）、`GET /api/projects/:id/prototype`、`GET /api/assets/:projectId/:file`、`GET /api/version`、`GET /api/events`。右上角「分享」左侧「下载 Skill」下载的 zip（`/api/skill.zip`）由服务现场生成，内含已写好当前局域网地址的 skill 文件，不新增依赖。
 
 ## 后果
 

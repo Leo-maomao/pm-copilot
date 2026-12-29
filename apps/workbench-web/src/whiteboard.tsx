@@ -12,6 +12,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Send,
 } from 'lucide-react';
 import {
   type CSSProperties,
@@ -28,7 +29,13 @@ import { DocumentBody, type RichBodyDraft } from './document-editor';
 import { useDocumentEdits } from './document-edits';
 import { documentEditKey } from './document-save-queue';
 import { Markdown, safeImage } from './markdown';
-import { apiDocument, isLoopbackHost, request, shareOrigin } from './state';
+import {
+  apiDocument,
+  isLoopbackHost,
+  request,
+  shareOrigin,
+  showError,
+} from './state';
 import { mountCamera } from './whiteboard-camera';
 import {
   boardGeometry,
@@ -443,6 +450,7 @@ export default function Whiteboard() {
   const [stale, setStale] = useState(false);
   const [unresolved, setUnresolved] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [pushing, setPushing] = useState(false);
   const viewport = useRef<HTMLElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const zoomInput = useRef<HTMLInputElement>(null);
@@ -496,22 +504,24 @@ export default function Whiteboard() {
     loadRef.current(abort.signal);
     return () => abort.abort();
   }, []);
+  // Read-only pages wait for the editor to push an update instead of polling.
   useEffect(() => {
     const known = workspace?.version;
     if (!readOnly || !known) return;
     let cancelled = false;
-    const timer = window.setInterval(() => {
-      if (document.hidden) return;
-      void request<{ version: string }>('/api/version').then(
-        ({ version }) => {
-          if (!cancelled && version !== known) setStale(true);
-        },
-        () => {},
-      );
-    }, 4000);
+    const source = new EventSource('/api/events');
+    source.onmessage = (event) => {
+      if (cancelled) return;
+      try {
+        const next = JSON.parse(event.data) as { version?: string };
+        if (next.version && next.version !== known) setStale(true);
+      } catch {
+        /* Ignore malformed frames; the next push or reconnect repeats it. */
+      }
+    };
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      source.close();
     };
   }, [readOnly, workspace?.version]);
   useEffect(() => {
@@ -671,6 +681,26 @@ export default function Whiteboard() {
     if (await copyText(url)) setCopied(true);
     else setNotice(url);
   }
+  async function publish() {
+    if (!project || !doc || unresolved || pushing) return;
+    setPushing(true);
+    try {
+      await edits.flush(project.id, doc.id);
+      const result = await request<{ version: string; readers: number }>(
+        '/api/publish',
+        { method: 'POST', body: {} },
+      );
+      setNotice(
+        result.readers
+          ? `已推送给 ${result.readers} 位同事`
+          : '已推送更新；当前没有同事打开页面',
+      );
+    } catch (error) {
+      setNotice(showError(error));
+    } finally {
+      setPushing(false);
+    }
+  }
 
   return (
     <div className="whiteboard">
@@ -828,6 +858,17 @@ export default function Whiteboard() {
           <Download size={15} aria-hidden="true" />
           下载 Skill
         </a>
+        {doc && !unresolved && !readOnly && (
+          <button
+            type="button"
+            className="whiteboard-publish"
+            disabled={pushing}
+            onClick={() => void publish()}
+          >
+            <Send size={15} aria-hidden="true" />
+            {pushing ? '推送中' : '推送更新'}
+          </button>
+        )}
         {doc && !unresolved && (
           <button
             type="button"
