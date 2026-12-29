@@ -1,18 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="PM Copilot 需求白板">
   <title>PM Copilot 需求白板</title>
   <defs>
-    <linearGradient id="tile" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#4a77e0"/>
-      <stop offset="1" stop-color="#213fa3"/>
+    <linearGradient id="tile" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4f7ce6"/>
+      <stop offset="1" stop-color="#2444a8"/>
     </linearGradient>
   </defs>
   <rect width="64" height="64" rx="15" fill="url(#tile)"/>
+  <path d="M32 15 53 26.5 32 38 11 26.5z" fill="#ffffff"/>
   <path
-    d="M20 47V17h11a10 10 0 0 1 0 20H25"
+    d="M12 41 32 51.5 52 41"
     fill="none"
-    stroke="#ffffff"
-    stroke-width="8"
+    stroke="#ffb93d"
+    stroke-width="6.4"
     stroke-linecap="round"
+    stroke-linejoin="round"
   />
-  <circle cx="45.5" cy="44" r="5.6" fill="#ffb93d"/>
 </svg>

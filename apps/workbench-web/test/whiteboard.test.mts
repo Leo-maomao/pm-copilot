@@ -535,9 +535,39 @@ test('narrow phone prototypes put their rule card beside the visual', () => {
   assert.equal(statePageWidth(3, 1280), 1280);
   assert.equal(stateRuleCardWidth(1, 1280), boardGeometry.measure);
   assert.equal(statePageWidth(1, 1280), 1280);
-  // A state without a visual keeps the reading measure and stays below.
+  // A state without a visual is uncapped like a logic-only card.
   assert.equal(stateRuleCardWidth(1, undefined), boardGeometry.measure);
   assert.equal(statePageWidth(1, undefined), boardGeometry.measure);
+  assert.equal(stateRuleCardWidth(3, undefined), ruleCardWidth(3));
+  assert.equal(statePageWidth(3, undefined), ruleCardWidth(3));
+});
+
+test('text-only requirements become rule cards instead of borrowing a default prototype', () => {
+  const body =
+    '# Requirement\n\n## 框选状态保持\n\n### 一、规则\n\n1. 框选期间不中断。\n\n### 二、边界\n\n1. 松开后结束。\n';
+  const pages = whiteboardPages(project, document(body));
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0]?.logicOnly, true);
+  assert.equal(pages[0]?.visual, undefined);
+  assert.equal(groupWhiteboardPages(pages)[0]?.title, '框选状态保持');
+  assert.equal(joinWhiteboardPages(pages), body);
+});
+
+test('a text-only state keeps its own card without a visual or a borrowed frame', () => {
+  const body =
+    '# Requirement\n\n## 创作端\n\n### 画布 / 默认\n\n1. 进入画布。\n\n### 画布 / 失败\n\n1. 保留内容。\n';
+  const pages = whiteboardPages(project, document(body));
+  assert.equal(joinWhiteboardPages(pages), body);
+  assert.deepEqual(
+    pages.map((page) => [page.state, page.visual, page.logicOnly]),
+    [
+      ['默认', undefined, undefined],
+      ['失败', undefined, undefined],
+    ],
+  );
+  // Long rules in such a state use the free canvas instead of one tall column.
+  assert.equal(stateRuleCardWidth(3, undefined), ruleCardWidth(3));
+  assert.equal(boardRuleColumns(`1. ${'规则'.repeat(2000)}\n`, 'logic'), 4);
 });
 
 test('rule columns count readable text without markdown markers or whitespace', () => {

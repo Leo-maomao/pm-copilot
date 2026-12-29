@@ -240,6 +240,7 @@ function RequirementPages({
                   // without rules keeps its plain visual width.
                   const rulesBeside =
                     Boolean(page.group) &&
+                    Boolean(page.visual) &&
                     narrowVisual(visualWidth) &&
                     Boolean(rules.trim());
                   // A screenshot that will sit beside its rules loads right
@@ -247,26 +248,34 @@ function RequirementPages({
                   // to it instead of reflowing mid-read.
                   const measureImage =
                     Boolean(page.group) && Boolean(rules.trim());
-                  // Logic-only cards and cards beside a narrow visual use the
-                  // free canvas and keep adding columns; cards below a wide
-                  // visual stop at the visual's width.
-                  const placement = page.logicOnly
-                    ? 'logic'
-                    : rulesBeside
-                      ? 'beside'
-                      : 'below';
+                  // A card without a visual (a pure-logic section or a
+                  // text-only state) and a card beside a narrow visual use the
+                  // free canvas and keep adding columns; a card below a wide
+                  // visual stops at that visual's width.
+                  const hasVisual = Boolean(page.visual);
+                  const placement =
+                    page.logicOnly || !hasVisual
+                      ? 'logic'
+                      : rulesBeside
+                        ? 'beside'
+                        : 'below';
                   const ruleColumns = boardRuleColumns(
                     rules,
                     placement,
-                    placement === 'below'
-                      ? visualWidth
+                    placement !== 'below'
+                      ? Number.POSITIVE_INFINITY
+                      : visualWidth
                         ? maxRuleColumns(visualWidth)
-                        : 1
-                      : Number.POSITIVE_INFINITY,
+                        : 1,
                   );
-                  const ruleWidth = page.logicOnly
-                    ? ruleCardWidth(ruleColumns)
-                    : stateRuleCardWidth(ruleColumns, visualWidth, rulesBeside);
+                  const ruleWidth =
+                    placement === 'logic'
+                      ? ruleCardWidth(ruleColumns)
+                      : stateRuleCardWidth(
+                          ruleColumns,
+                          visualWidth,
+                          rulesBeside,
+                        );
                   const pageWidth = rulesBeside
                     ? statePageWidth(ruleColumns, visualWidth, true)
                     : undefined;

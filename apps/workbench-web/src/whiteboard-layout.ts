@@ -80,22 +80,33 @@ export function maxRuleColumns(width: number): number {
 }
 
 /**
- * Width of a state rule card. Beside a narrow prototype the canvas to the
- * right is free, so the card widens for extra columns without a cap. Below a
- * wide prototype it widens for extra columns but never grows wider than the
- * visual above it.
+ * Whether a state rule card is capped by the width of a visual above it. Only
+ * a wide visual caps it; beside a narrow prototype, and in a state with no
+ * visual at all, the card widens with its reading columns.
+ */
+function cappedByVisual(
+  prototypeWidth: number | undefined,
+  beside: boolean,
+): boolean {
+  return !beside && prototypeWidth !== undefined;
+}
+
+/**
+ * Width of a state rule card. Beside a narrow prototype, or in a state with no
+ * visual, the canvas is free, so the card widens for extra columns without a
+ * cap. Below a wide prototype it widens for extra columns but never grows
+ * wider than the visual above it.
  */
 export function stateRuleCardWidth(
   columns: number,
   prototypeWidth: number | undefined,
   beside = narrowVisual(prototypeWidth),
 ): number {
-  if (beside) return ruleCardWidth(columns);
-  const limit = Math.max(
-    boardGeometry.measure,
-    prototypeWidth ?? boardGeometry.measure,
+  if (!cappedByVisual(prototypeWidth, beside)) return ruleCardWidth(columns);
+  return Math.min(
+    ruleCardWidth(columns),
+    Math.max(boardGeometry.measure, prototypeWidth ?? boardGeometry.measure),
   );
-  return Math.min(ruleCardWidth(columns), limit);
 }
 
 /**

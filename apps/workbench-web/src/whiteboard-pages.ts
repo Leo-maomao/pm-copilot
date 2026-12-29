@@ -15,9 +15,10 @@ const ruleColumnCharacters = 1300;
 const stateRuleColumnCharacters = 650;
 
 /**
- * Where a rules card sits, which decides when it adds a column: a logic-only
- * or beside-the-visual card fills a tall column, while a card below a state
- * prototype keeps columns short so it stays close to the prototype's height.
+ * Where a rules card sits, which decides when it adds a column: a card without
+ * a visual (a pure-logic section or a text-only state) or beside a narrow
+ * prototype fills a tall column, while a card below a wide prototype keeps
+ * columns short so it stays close to the prototype's height.
  */
 export type RulePlacement = 'logic' | 'beside' | 'below';
 
@@ -95,6 +96,19 @@ function prototypeToken(token: Token, project: Project, doc: Doc) {
   };
 }
 
+/** A standalone image or prototype link that would give a state a visual. */
+function visualToken(token: Token) {
+  return (
+    Boolean(imageToken(token)) ||
+    (token.type === 'paragraph' &&
+      Boolean(
+        token.tokens?.some(
+          (part) => part.type === 'link' && part.text === '原型',
+        ),
+      ))
+  );
+}
+
 function generatedImageCaption(value: string) {
   return /^(?:image[-_]|migrated[-_]|[a-f0-9]{16,}|[a-z0-9]+(?:[-_][a-z0-9]+)+$)/iu.test(
     value,
@@ -120,6 +134,20 @@ export function whiteboardPages(project: Project, doc: Doc): BoardPage[] {
         suffix: '',
       },
     ];
+  }
+  // A requirement with no prototype link and no screenshot anywhere is a
+  // text-only PRD: its headings are rule sections and its cards are rules
+  // cards, not legacy page states waiting for a visual. Documents that name
+  // states with `## 页面 / 状态` keep the legacy page-state parser.
+  const namedStates = tokens.some(
+    (token) =>
+      token.type === 'heading' &&
+      (token.depth === 2 || token.depth === 3) &&
+      stateSeparator.test(token.text),
+  );
+  if (!namedStates && !tokens.some((token) => visualToken(token))) {
+    const pages = hierarchicalPages(project, doc, heading, tokens);
+    if (joinWhiteboardPages(pages) === doc.body) return pages;
   }
   const pages: BoardPage[] = [];
   let page: BoardPage = {
@@ -205,18 +233,6 @@ export function whiteboardPages(project: Project, doc: Doc): BoardPage[] {
       body: doc.body.slice(heading.length),
       suffix: '',
     });
-  // Legacy text-only requirements still have an explicit, authored default page.
-  if (!pages.some((entry) => entry.visual)) {
-    const prototype = boardPrototype(project, doc);
-    const first = pages[0];
-    if (prototype && first)
-      first.visual = {
-        kind: 'frame',
-        src: prototype.src,
-        width: prototype.width,
-        height: prototype.height,
-      };
-  }
   return pages;
 }
 
@@ -409,10 +425,10 @@ export const joinWhiteboardPages = (pages: readonly BoardPage[]) =>
 
 /**
  * Rules cards keep the 720px reading measure and add columns instead of
- * stretching into one very tall card. Logic-only cards and cards beside a
- * narrow prototype (such as a phone screenshot) use the free canvas to the
- * right and add columns without a cap; cards below a wide prototype are capped
- * by the visual's width so the card never grows wider than the visual above it.
+ * stretching into one very tall card. Cards without a visual and cards beside
+ * a narrow prototype (such as a phone screenshot) use the free canvas and add
+ * columns without a cap; cards below a wide prototype are capped by the
+ * visual's width so the card never grows wider than the visual above it.
  */
 export function boardRuleColumns(
   markdown: string,
