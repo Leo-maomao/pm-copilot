@@ -48,6 +48,41 @@ export function ruleCardWidth(columns: number): number {
   return safe * boardGeometry.measure + (safe - 1) * boardGeometry.ruleGap;
 }
 
+/** Narrowest rule column content kept when a state card's visual leaves room. */
+export const minRuleColumnWidth = 560;
+/** Horizontal padding of a rules card (`22px 26px` in whiteboard.css). */
+export const ruleCardPadding = 52;
+
+/**
+ * How many rule columns fit within a state card of this width without making
+ * the rules card wider than its prototype visual (or than the base measure).
+ */
+export function maxRuleColumns(width: number): number {
+  const available = Math.max(boardGeometry.measure, width) - ruleCardPadding;
+  return Math.max(
+    1,
+    Math.floor(
+      (available + boardGeometry.ruleGap) /
+        (minRuleColumnWidth + boardGeometry.ruleGap),
+    ),
+  );
+}
+
+/**
+ * Width of a state rule card: it widens for extra columns but never grows
+ * wider than the prototype visual above it.
+ */
+export function stateRuleCardWidth(
+  columns: number,
+  prototypeWidth: number | undefined,
+): number {
+  const limit = Math.max(
+    boardGeometry.measure,
+    prototypeWidth ?? boardGeometry.measure,
+  );
+  return Math.min(ruleCardWidth(columns), limit);
+}
+
 function boardAt(
   sections: readonly MeasuredSection[],
   columns: number,

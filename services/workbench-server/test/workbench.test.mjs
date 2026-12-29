@@ -1048,8 +1048,11 @@ test('skill package downloads a zip with the LAN address', async (t) => {
   assert.match(skill, /\/api\/workspace\?bodies=0/);
   assert.match(skill, /\/api\/projects\/<项目ID>\/documents\/<文档ID>/);
   assert.match(skill, /\/api\/assets\/<项目ID>\/<文件名>/);
-  assert.match(skill, /\/r\/<项目ID>\/<文档ID>/);
+  assert.match(skill, /\/canvas\/r\/<项目ID>\/<文档ID>/);
   assert.match(skill, /\/preview\/<项目ID>\/<端ID>/);
+  assert.match(skill, /__workbenchRoute|window\.__workbenchRoute/);
+  assert.match(skill, /### 界面对象 \/ 状态/);
+  assert.match(skill, /## 主题/);
 });
 
 test('requirement routes bind a document to a structured prototype location and persist', async (t) => {

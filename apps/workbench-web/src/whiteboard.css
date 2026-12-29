@@ -78,16 +78,18 @@
   pointer-events: none;
 }
 .whiteboard-library,
-.whiteboard-share,
 .whiteboard-zoom,
-.whiteboard-notice,
-.whiteboard-skill {
+.whiteboard-notice {
   position: fixed;
   z-index: 2;
   border: 1px solid var(--wb-line);
   border-radius: 10px;
   background: white;
   box-shadow: 0 2px 8px #222b4010;
+}
+.whiteboard-actions {
+  position: fixed;
+  z-index: 2;
 }
 .whiteboard-library {
   top: 10px;
@@ -231,30 +233,28 @@
   padding: 8px;
   font-size: 12px;
 }
-.whiteboard-skill {
-  left: 14px;
-  bottom: 16px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 12px;
-  color: inherit;
-  font: inherit;
-  text-decoration: none;
-}
-.whiteboard-skill:hover {
-  background: var(--wb-hover);
-}
-.whiteboard-share {
+.whiteboard-actions {
   top: 11px;
   right: 14px;
   display: flex;
   align-items: center;
+  gap: 8px;
+}
+.whiteboard-skill,
+.whiteboard-share {
+  display: flex;
+  align-items: center;
   gap: 7px;
   padding: 8px 12px;
+  border: 1px solid var(--wb-line);
+  border-radius: 10px;
+  background: white;
   color: inherit;
   font: inherit;
+  text-decoration: none;
+  box-shadow: 0 2px 8px #222b4010;
 }
+.whiteboard-skill:hover,
 .whiteboard-share:hover {
   background: var(--wb-hover);
 }
@@ -434,18 +434,12 @@
 }
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-page {
   min-width: var(--prd-measure);
+  width: var(--prd-rule-width, auto);
 }
 .whiteboard-outline[data-hierarchical="true"]
   .whiteboard-page[data-logic-only="true"] {
   --prd-rule-columns: 1;
   grid-column: 1 / -1;
-  /* Rule-only cards keep the 720px reading measure and add columns. */
-  width: calc(
-    var(--prd-rule-columns) *
-    var(--prd-measure) +
-    (var(--prd-rule-columns) - 1) *
-    var(--prd-rule-gap)
-  );
 }
 .whiteboard-outline[data-hierarchical="true"] .whiteboard-page-heading {
   box-sizing: border-box;
@@ -552,6 +546,11 @@
   .whiteboard-page[data-rule-columns]
   .whiteboard-rules {
   width: 100%;
+}
+.whiteboard-outline[data-hierarchical="true"]
+  .whiteboard-page[data-rule-columns]
+  .whiteboard-page-heading {
+  max-width: 100%;
 }
 .whiteboard-outline[data-hierarchical="true"]
   .whiteboard-page[data-rule-columns]

@@ -34,6 +34,9 @@ import {
   boardGeometry,
   chooseBoardLayout,
   type MeasuredSection,
+  maxRuleColumns,
+  ruleCardWidth,
+  stateRuleCardWidth,
 } from './whiteboard-layout';
 import {
   boardRuleColumns,
@@ -215,10 +218,22 @@ function RequirementPages({
                   const draftRules = pendingPages.find(
                     (pending) => pending.id === page.id,
                   )?.body;
+                  const prototypeWidth =
+                    page.group && page.visual?.kind === 'frame'
+                      ? page.visual.width
+                      : undefined;
                   const ruleColumns = boardRuleColumns(
                     rules,
                     Boolean(page.logicOnly),
+                    page.logicOnly
+                      ? Number.POSITIVE_INFINITY
+                      : prototypeWidth
+                        ? maxRuleColumns(prototypeWidth)
+                        : 1,
                   );
+                  const ruleWidth = page.logicOnly
+                    ? ruleCardWidth(ruleColumns)
+                    : stateRuleCardWidth(ruleColumns, prototypeWidth);
                   const PageHeading = module.title
                     ? 'h4'
                     : section.title
@@ -232,11 +247,12 @@ function RequirementPages({
                         ruleColumns > 1 ? ruleColumns : undefined
                       }
                       style={
-                        ruleColumns > 1
-                          ? ({
-                              '--prd-rule-columns': ruleColumns,
-                            } as CSSProperties)
-                          : undefined
+                        {
+                          '--prd-rule-columns': ruleColumns,
+                          ...(page.logicOnly || ruleColumns > 1
+                            ? { '--prd-rule-width': `${ruleWidth}px` }
+                            : {}),
+                        } as CSSProperties
                       }
                       key={page.id}
                       aria-label={
@@ -747,29 +763,31 @@ export default function Whiteboard() {
           </section>
         </div>
       </nav>
-      {doc && !unresolved && (
-        <button
-          type="button"
-          className="whiteboard-share"
-          onClick={() => void share()}
+      <div className="whiteboard-actions">
+        <a
+          className="whiteboard-skill"
+          href="/api/skill.zip"
+          download
+          aria-label="下载 Skill"
         >
-          {copied ? (
-            <Check size={16} aria-hidden="true" />
-          ) : (
-            <Link size={16} aria-hidden="true" />
-          )}
-          {copied ? '已复制' : '分享'}
-        </button>
-      )}
-      <a
-        className="whiteboard-skill"
-        href="/api/skill.zip"
-        download
-        aria-label="下载需求 Skill"
-      >
-        <Download size={15} aria-hidden="true" />
-        下载需求 Skill
-      </a>
+          <Download size={15} aria-hidden="true" />
+          下载 Skill
+        </a>
+        {doc && !unresolved && (
+          <button
+            type="button"
+            className="whiteboard-share"
+            onClick={() => void share()}
+          >
+            {copied ? (
+              <Check size={16} aria-hidden="true" />
+            ) : (
+              <Link size={16} aria-hidden="true" />
+            )}
+            {copied ? '已复制' : '分享'}
+          </button>
+        )}
+      </div>
       <main
         id="canvas-main"
         className="whiteboard-viewport"

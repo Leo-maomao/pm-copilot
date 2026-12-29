@@ -7,6 +7,9 @@ import type { Doc, Project } from '@pm-copilot/workbench-domain';
 import {
   boardGeometry,
   chooseBoardLayout,
+  maxRuleColumns,
+  minRuleColumnWidth,
+  ruleCardPadding,
   ruleCardWidth,
 } from '../src/whiteboard-layout.ts';
 import {
@@ -476,6 +479,31 @@ test('long logic-only rules keep adding columns instead of a fixed cap', () => {
   assert.equal(boardRuleColumns(medium, true), 2);
   assert.equal(boardRuleColumns(long, true), 3);
   assert.equal(boardRuleColumns(huge, true), 7);
+});
+
+test('state rule cards add columns only within their prototype width', () => {
+  const huge = `1. ${'规则'.repeat(4000)}\n`;
+  const medium = `1. ${'规则'.repeat(560)}\n`;
+  // 1280px prototypes leave room for two 560px columns, not three.
+  assert.equal(maxRuleColumns(1280), 2);
+  assert.equal(boardRuleColumns(huge, false, maxRuleColumns(1280)), 2);
+  // 720px prototypes keep a single 720px reading column.
+  assert.equal(maxRuleColumns(720), 1);
+  assert.equal(boardRuleColumns(huge, false, maxRuleColumns(720)), 1);
+  // Each column keeps the minimum readable width inside the prototype width.
+  for (const prototypeWidth of [720, 1280, 1920]) {
+    const columns = maxRuleColumns(prototypeWidth);
+    const content = prototypeWidth - ruleCardPadding;
+    const columnWidth =
+      (content - (columns - 1) * boardGeometry.ruleGap) / columns;
+    assert.ok(columnWidth >= minRuleColumnWidth);
+    assert.ok(columnWidth <= prototypeWidth);
+  }
+  assert.equal(maxRuleColumns(1920), 3);
+  assert.equal(boardRuleColumns(huge, false, 1), 1);
+  // A long state rule card widens at 650 visible chars so its height stays
+  // close to the prototype above it instead of stretching the whole row.
+  assert.equal(boardRuleColumns(medium, false, maxRuleColumns(1280)), 2);
 });
 
 test('rule columns count readable text without markdown markers or whitespace', () => {

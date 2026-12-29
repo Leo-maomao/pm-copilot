@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="PM Copilot 需求白板">
+  <title>PM Copilot 需求白板</title>
+  <defs>
+    <linearGradient id="bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1b2a4a"/>
+      <stop offset="0.55" stop-color="#27407a"/>
+      <stop offset="1" stop-color="#3c63c8"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="16" y1="14" x2="48" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fffdf8"/>
+      <stop offset="1" stop-color="#f2e6cf"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="14" y1="42" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f0c36a"/>
+      <stop offset="1" stop-color="#e39a54"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.4" flood-color="#0d1730" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#bg)"/>
+  <rect x="12.5" y="10.5" width="39" height="43" rx="6" fill="url(#paper)" filter="url(#shadow)"/>
+  <rect x="12.5" y="10.5" width="39" height="12" rx="6" fill="#fbf3cf"/>
+  <path d="M12.5 22.5h39" stroke="#e0d18d" stroke-width="1.4"/>
+  <circle cx="18.2" cy="16.6" r="1.8" fill="#c9953c"/>
+  <path d="M23 16.6h20" stroke="#8a6a2c" stroke-width="2.2" stroke-linecap="round"/>
+  <rect x="18.5" y="27.5" width="9" height="8.5" rx="1.8" fill="#27407a" opacity="0.9"/>
+  <rect x="30" y="27.5" width="16" height="3.4" rx="1.7" fill="#7b8db8" opacity="0.85"/>
+  <rect x="30" y="33" width="12" height="3" rx="1.5" fill="#b3bed8" opacity="0.9"/>
+  <rect x="18.5" y="40" width="27.5" height="3.2" rx="1.6" fill="url(#accent)"/>
+  <rect x="18.5" y="46" width="19" height="3" rx="1.5" fill="#c3b392" opacity="0.85"/>
+</svg>
