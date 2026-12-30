@@ -905,6 +905,11 @@ export default function Whiteboard() {
         </div>
       </nav>
       <div className="whiteboard-actions">
+        {pushed && (
+          <span className="whiteboard-publish-status" role="status">
+            {pushed}
+          </span>
+        )}
         <a
           className="whiteboard-skill"
           href="/api/skill.zip"
@@ -919,16 +924,11 @@ export default function Whiteboard() {
             type="button"
             className="whiteboard-publish"
             disabled={pushing}
-            aria-live="polite"
-            title={pushed || '把当前需求推送给已打开的只读页面'}
+            title="把当前需求推送给已打开的只读页面"
             onClick={() => void publish()}
           >
-            {pushed ? (
-              <Check size={15} aria-hidden="true" />
-            ) : (
-              <Send size={15} aria-hidden="true" />
-            )}
-            <span>{pushed || '推送更新'}</span>
+            <Send size={15} aria-hidden="true" />
+            推送更新
           </button>
         )}
         {doc && !unresolved && (
