@@ -64,6 +64,11 @@
   max-width: 100%;
   height: auto;
 }
+/* Headings read as text you can copy, not as a draggable surface. */
+.whiteboard [data-board-selectable] {
+  cursor: text;
+  user-select: text;
+}
 .whiteboard-viewport.is-hand,
 .whiteboard-viewport.is-hand * {
   cursor: grab;

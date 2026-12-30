@@ -246,7 +246,9 @@ function RequirementPages({
           aria-label={section.title || '需求内容'}
         >
           {section.title && (
-            <h2 className="whiteboard-section-heading">{section.title}</h2>
+            <h2 className="whiteboard-section-heading" data-board-selectable>
+              {section.title}
+            </h2>
           )}
           {section.modules.map((module) => (
             <section
@@ -255,7 +257,9 @@ function RequirementPages({
               aria-label={module.title || '页面状态'}
             >
               {module.title && (
-                <h3 className="whiteboard-module-heading">{module.title}</h3>
+                <h3 className="whiteboard-module-heading" data-board-selectable>
+                  {module.title}
+                </h3>
               )}
               <div className="whiteboard-pages">
                 {module.pages.map((page) => {
@@ -348,7 +352,10 @@ function RequirementPages({
                       }
                     >
                       {page.title && (
-                        <header className="whiteboard-page-heading">
+                        <header
+                          className="whiteboard-page-heading"
+                          data-board-selectable
+                        >
                           <PageHeading>{page.title}</PageHeading>
                           {page.state && (
                             <span className="whiteboard-state-label">

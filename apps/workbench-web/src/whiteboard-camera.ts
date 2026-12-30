@@ -2,7 +2,7 @@ import { type Camera, clampZoom } from './whiteboard-view';
 import { wheelMovement, wheelZoom } from './whiteboard-wheel';
 
 const interactive =
-  'button, input, select, textarea, a, [contenteditable], [data-board-text]';
+  'button, input, select, textarea, a, [contenteditable], [data-board-text], [data-board-selectable]';
 export function mountCamera(
   view: HTMLElement,
   world: HTMLElement,
