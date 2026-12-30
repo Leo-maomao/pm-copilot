@@ -484,6 +484,7 @@ export default function Whiteboard() {
   const [pushed, setPushed] = useState('');
   const pushedTimer = useRef<number | undefined>(undefined);
   const tabId = useRef(whiteboardTabId());
+  const refreshButton = useRef<HTMLButtonElement>(null);
   const viewport = useRef<HTMLElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const zoomInput = useRef<HTMLInputElement>(null);
@@ -574,6 +575,9 @@ export default function Whiteboard() {
       source.close();
     };
   }, [readOnly, workspace?.version]);
+  useEffect(() => {
+    if (stale) refreshButton.current?.focus();
+  }, [stale]);
   useEffect(() => {
     if (!notice && !copied) return;
     const timer = window.setTimeout(() => {
@@ -1020,11 +1024,30 @@ export default function Whiteboard() {
         </div>
       )}
       {stale && (
-        <div className="whiteboard-update">
-          <button type="button" onClick={() => location.reload()}>
-            <RefreshCw size={17} aria-hidden="true" />
-            刷新需求
-          </button>
+        <div
+          className="whiteboard-update"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="whiteboard-update-title"
+          aria-describedby="whiteboard-update-body"
+        >
+          <div className="whiteboard-update-card">
+            <span className="whiteboard-update-icon" aria-hidden="true">
+              <RefreshCw size={20} />
+            </span>
+            <h2 id="whiteboard-update-title">需求有更新</h2>
+            <p id="whiteboard-update-body">
+              产品经理刚刚更新了这份需求，你现在看到的是旧版本。刷新后会回到你原来查看的位置。
+            </p>
+            <button
+              ref={refreshButton}
+              type="button"
+              onClick={() => location.reload()}
+            >
+              <RefreshCw size={15} aria-hidden="true" />
+              刷新需求
+            </button>
+          </div>
         </div>
       )}
     </div>
