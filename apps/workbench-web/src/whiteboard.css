@@ -78,8 +78,7 @@
   pointer-events: none;
 }
 .whiteboard-library,
-.whiteboard-zoom,
-.whiteboard-notice {
+.whiteboard-zoom {
   position: fixed;
   z-index: 2;
   border: 1px solid var(--wb-line);
@@ -293,15 +292,45 @@
   width: 35px;
   text-align: right;
 }
+/* Toast sits centered below the top edge, on a dark surface of its own so it
+   never blends into the white board controls. */
 .whiteboard-notice {
-  top: 55px;
-  right: 14px;
-  padding: 8px 12px;
-  max-width: calc(100% - 28px);
+  position: fixed;
+  top: 62px;
+  left: 50%;
+  z-index: 4;
+  transform: translateX(-50%);
+  padding: 9px 16px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 10px;
+  background: #232a36;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+  max-width: min(520px, calc(100% - 28px));
   overflow-wrap: anywhere;
+  box-shadow: 0 10px 28px rgb(14 20 30 / 28%);
+  animation: whiteboard-notice-enter 160ms ease-out;
 }
 .whiteboard-error {
   color: #8f2626;
+}
+.whiteboard-error.whiteboard-notice {
+  border-color: rgb(255 255 255 / 18%);
+  background: #5b2328;
+  color: #ffe4e1;
+  cursor: pointer;
+}
+@keyframes whiteboard-notice-enter {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -4px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
 }
 .whiteboard-update {
   position: fixed;
