@@ -1032,20 +1032,16 @@ export default function Whiteboard() {
           aria-describedby="whiteboard-update-body"
         >
           <div className="whiteboard-update-card">
-            <span className="whiteboard-update-icon" aria-hidden="true">
-              <RefreshCw size={20} />
-            </span>
             <h2 id="whiteboard-update-title">需求有更新</h2>
             <p id="whiteboard-update-body">
-              产品经理刚刚更新了这份需求，你现在看到的是旧版本。刷新后会回到你原来查看的位置。
+              产品经理已更新内容，刷新后查看最新版本。
             </p>
             <button
               ref={refreshButton}
               type="button"
               onClick={() => location.reload()}
             >
-              <RefreshCw size={15} aria-hidden="true" />
-              刷新需求
+              立即刷新
             </button>
           </div>
         </div>
