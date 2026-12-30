@@ -27,17 +27,40 @@
   transform-origin: top left;
 }
 .whiteboard-world > h1 {
+  margin: 0 0 24px;
+  max-width: 900px;
   color: #14263c;
   letter-spacing: -0.015em;
   text-shadow: 0 1px 0 rgb(255 255 255 / 80%);
-}
-.whiteboard-world > h1 {
-  margin: 0 0 24px;
-  max-width: 900px;
   text-wrap: balance;
   overflow-wrap: anywhere;
   font-size: 32px;
   line-height: 1.3;
+}
+/* Headings read as text; a double click swaps in an inline input. */
+.whiteboard [data-board-selectable] {
+  cursor: text;
+  user-select: text;
+}
+.whiteboard .is-editing {
+  cursor: text;
+}
+.whiteboard-heading-input {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  outline: none;
+  box-shadow: none;
+  caret-color: var(--accent, #3c63c8);
+}
+.whiteboard .is-editing:focus-within {
+  box-shadow: 0 0 0 2px var(--selected-border, #c8d5f4);
 }
 .whiteboard-scene {
   display: flex;
@@ -174,11 +197,11 @@
   padding: 0;
   list-style: none;
 }
-.whiteboard-library :where(li) > button {
+.whiteboard-library :where(li) > button,
+.whiteboard-row-main {
   display: flex;
   gap: 7px;
   align-items: center;
-  width: 100%;
   min-height: 31px;
   border: 0;
   border-radius: 5px;
@@ -189,8 +212,76 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.whiteboard-library :where(li) > button:hover {
+.whiteboard-library :where(li) > button {
+  width: 100%;
+}
+.whiteboard-library :where(li) > button:hover,
+.whiteboard-row:hover,
+.whiteboard-row-main:hover {
   background: var(--wb-hover);
+}
+.whiteboard-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  border-radius: 5px;
+}
+.whiteboard-row[data-active="true"] {
+  background: var(--wb-selected);
+}
+.whiteboard-row-main {
+  flex: 1;
+  min-width: 0;
+}
+.whiteboard-row-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding-inline-end: 3px;
+  opacity: 0;
+  pointer-events: none;
+}
+.whiteboard-row:hover .whiteboard-row-actions,
+.whiteboard-row:focus-within .whiteboard-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.whiteboard-row-edit {
+  display: grid;
+  gap: 4px;
+  padding: 3px 7px;
+}
+.whiteboard-row-edit .ui-input {
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 6px;
+  font-size: 13px;
+}
+.whiteboard-row-edit-actions {
+  display: flex;
+  gap: 6px;
+}
+.whiteboard-row-edit-actions button {
+  min-height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--wb-line);
+  border-radius: 5px;
+  background: white;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.whiteboard-row-edit-actions button[type="submit"] {
+  border-color: var(--accent, #3c63c8);
+  background: var(--accent, #3c63c8);
+  color: #fff;
+}
+.whiteboard-row-error {
+  margin: 0;
+  color: #8f2626;
+  font-size: 12px;
 }
 .whiteboard-doc-title {
   min-width: 0;
@@ -198,8 +289,12 @@
 }
 .whiteboard-library
   li
-  > button:is([aria-current="page"], [aria-pressed="true"]) {
+  > button:is([aria-current="page"], [aria-pressed="true"]),
+.whiteboard-row-main:is([aria-current="page"], [aria-pressed="true"]) {
   background: var(--wb-selected);
+}
+.whiteboard-row[data-active="true"] .whiteboard-row-main:hover {
+  background: transparent;
 }
 .whiteboard-library svg {
   flex: none;
@@ -423,6 +518,13 @@
   margin-bottom: 12px;
   max-width: 720px;
   overflow-wrap: anywhere;
+}
+.whiteboard-page-heading > [data-board-selectable],
+.whiteboard-page-heading > .is-editing {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
 }
 .whiteboard-page-heading h2 {
   font-size: 20px;

@@ -1,3 +1,4 @@
+import { Input } from '@pm-copilot/ui';
 import type { Doc, Project, Workspace } from '@pm-copilot/workbench-domain';
 import {
   Check,
@@ -9,6 +10,7 @@ import {
   Maximize,
   Minus,
   PanelLeft,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -16,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
   type CSSProperties,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -48,11 +51,15 @@ import {
   stateRuleCardWidth,
 } from './whiteboard-layout';
 import {
+  type BoardHeadingTarget,
   boardRuleColumns,
   boardRulesContent,
+  boardStateHeading,
+  boardStateSeparator,
   groupWhiteboardPages,
   joinWhiteboardPages,
   pageRulesMarkdown,
+  replaceBoardHeading,
   whiteboardPages,
 } from './whiteboard-pages';
 import {
@@ -122,6 +129,258 @@ function measureSections(root: HTMLElement): MeasuredSection[] {
       },
     ),
   }));
+}
+
+/**
+ * A heading that reads as selectable text and switches to an inline input on
+ * double click. Press Enter or blur to save, Escape to cancel.
+ */
+function EditableHeading({
+  as: Tag,
+  className,
+  text,
+  editValue,
+  suffix,
+  label,
+  readOnly,
+  onRename,
+  onInvalid,
+  attrs,
+}: {
+  as: 'h1' | 'h2' | 'h3' | 'h4' | 'span';
+  className: string;
+  text: string;
+  /** Value the inline input edits; defaults to the visible heading text. */
+  editValue?: string;
+  suffix?: ReactNode;
+  label: string;
+  readOnly: boolean;
+  onRename: (value: string) => Promise<void> | void;
+  onInvalid?: (message: string) => void;
+  attrs?: Record<string, string | undefined>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(text);
+  const [saving, setSaving] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!editing) return;
+    input.current?.focus();
+    input.current?.select();
+  }, [editing]);
+  if (readOnly || !editing)
+    return (
+      <Tag
+        className={className}
+        data-board-selectable
+        title={readOnly ? undefined : '双击修改标题'}
+        onDoubleClick={(event) => {
+          if (readOnly) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setValue(editValue ?? text);
+          setEditing(true);
+        }}
+        {...attrs}
+      >
+        {text}
+        {suffix}
+      </Tag>
+    );
+  async function commit() {
+    if (saving) return;
+    const next = value.replace(/\s*\r?\n\s*/g, ' ').trim();
+    if (!next) {
+      onInvalid?.('标题不能为空');
+      return;
+    }
+    if (next === (editValue ?? text)) {
+      setEditing(false);
+      return;
+    }
+    setSaving(true);
+    try {
+      await onRename(next);
+      setEditing(false);
+    } catch (error) {
+      // Keep the input open so the value can be corrected and retried.
+      onInvalid?.(showError(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <Tag className={`${className} is-editing`} {...attrs}>
+      <input
+        ref={input}
+        className="whiteboard-heading-input"
+        aria-label={label}
+        value={value}
+        size={Math.max(4, value.length + 1)}
+        maxLength={180}
+        disabled={saving}
+        onChange={(event) => setValue(event.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            void commit();
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            setEditing(false);
+          }
+        }}
+      />
+    </Tag>
+  );
+}
+
+/** A drawer row whose name can be edited inline with the pencil action. */
+function RenameRow({
+  icon,
+  label,
+  display,
+  editValue,
+  current,
+  pressed,
+  readOnly,
+  onOpen,
+  onRename,
+}: {
+  icon: ReactNode;
+  label: string;
+  display: ReactNode;
+  editValue: string;
+  current?: boolean;
+  pressed?: boolean;
+  readOnly: boolean;
+  onOpen: () => void;
+  onRename: (value: string) => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(editValue);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const openButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  useEffect(() => {
+    if (editing) {
+      input.current?.focus();
+      input.current?.select();
+    } else if (restoreFocus.current) {
+      openButton.current?.focus();
+      restoreFocus.current = false;
+    }
+  }, [editing]);
+  function close() {
+    restoreFocus.current = true;
+    setEditing(false);
+  }
+  async function save() {
+    if (saving) return;
+    const next = value.trim();
+    if (!next) {
+      setError('名称不能为空');
+      return;
+    }
+    if (next === editValue) {
+      close();
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await onRename(next);
+      close();
+    } catch (reason) {
+      setError(showError(reason));
+    } finally {
+      setSaving(false);
+    }
+  }
+  if (editing)
+    return (
+      <li>
+        <form
+          className="whiteboard-row-edit"
+          autoComplete="off"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <Input
+            ref={input}
+            aria-label={label}
+            autoComplete="off"
+            maxLength={180}
+            value={value}
+            disabled={saving}
+            onChange={(event) => setValue(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key === 'Escape' &&
+                !event.nativeEvent.isComposing &&
+                !saving
+              ) {
+                event.preventDefault();
+                close();
+              }
+            }}
+          />
+          <div className="whiteboard-row-edit-actions">
+            <button type="submit" disabled={saving}>
+              保存
+            </button>
+            <button type="button" disabled={saving} onClick={close}>
+              取消
+            </button>
+          </div>
+          {error && (
+            <p className="whiteboard-row-error" role="alert">
+              {error}
+            </p>
+          )}
+        </form>
+      </li>
+    );
+  return (
+    <li>
+      <div
+        className="whiteboard-row"
+        data-active={current || pressed ? 'true' : undefined}
+      >
+        <button
+          ref={openButton}
+          type="button"
+          className="whiteboard-row-main"
+          aria-current={current ? 'page' : undefined}
+          aria-pressed={pressed}
+          onClick={onOpen}
+        >
+          {icon}
+          <span className="whiteboard-doc-title">{display}</span>
+        </button>
+        {!readOnly && (
+          <span className="whiteboard-row-actions">
+            <IconButton
+              label={`重命名${label}：${editValue}`}
+              title="编辑"
+              onClick={() => {
+                setValue(editValue);
+                setError('');
+                setEditing(true);
+              }}
+            >
+              <Pencil size={13} aria-hidden="true" />
+            </IconButton>
+          </span>
+        )}
+      </div>
+    </li>
+  );
 }
 
 function RequirementPages({
@@ -195,17 +454,65 @@ function RequirementPages({
     () => () => resumeAutoSave(project.id, doc.id),
     [resumeAutoSave, project.id, doc.id],
   );
+  function latestBody() {
+    return joinWhiteboardPages(pendingPages);
+  }
+  /** Rename one board heading in place; the rest of the document is untouched. */
+  async function renameHeading(
+    target: BoardHeadingTarget,
+    next: string,
+  ): Promise<void> {
+    if (readOnly) return;
+    const body = latestBody();
+    if (target.kind === 'page') {
+      const page = pendingPages.find((item) => item.id === target.id);
+      if (page?.state && !boardStateSeparator.test(next))
+        throw new Error('状态标题请保留「界面对象 / 状态」的斜线格式');
+    }
+    const markdown = replaceBoardHeading(body, doc.title, target, next);
+    if (markdown === body) throw new Error('没有找到要修改的标题');
+    const parsed = whiteboardPages(project, { ...doc, body: markdown });
+    const targetText = next.trim();
+    const applied =
+      target.kind === 'section'
+        ? groupWhiteboardPages(parsed).some(
+            (section) =>
+              section.id === target.id && section.title === targetText,
+          )
+        : target.kind === 'module'
+          ? groupWhiteboardPages(parsed).some((section) =>
+              section.modules.some(
+                (module) =>
+                  module.id === target.id && module.title === targetText,
+              ),
+            )
+          : parsed.some((page) => {
+              if (page.id !== target.id) return false;
+              return page.state
+                ? boardStateHeading(page) === targetText
+                : page.title === targetText;
+            });
+    if (!applied) throw new Error('标题格式不符合当前需求结构，未保存');
+    edits.edit(project.id, doc, {
+      richBody: {
+        markdown,
+        content: { type: 'doc' },
+        validate: () => true,
+      },
+    });
+    await edits.flush(project.id, doc.id);
+  }
   function update(id: string, value: RichBodyDraft | undefined) {
     if (value) local.current.set(id, value);
     else local.current.delete(id);
     const changes = new Map(local.current);
+    // Build from the latest draft, so heading renames in the draft survive.
     const markdown = joinWhiteboardPages(
-      partitions.map((page) => ({
+      pendingPages.map((page) => ({
         ...page,
         body: changes.has(page.id)
           ? pageRulesMarkdown(page, changes.get(page.id)?.markdown ?? '')
-          : (pendingPages.find((pending) => pending.id === page.id)?.body ??
-            page.body),
+          : page.body,
       })),
     );
     // Each changed slice is checked by the existing lossless Markdown editor.
@@ -246,9 +553,17 @@ function RequirementPages({
           aria-label={section.title || '需求内容'}
         >
           {section.title && (
-            <h2 className="whiteboard-section-heading" data-board-selectable>
-              {section.title}
-            </h2>
+            <EditableHeading
+              as="h2"
+              className="whiteboard-section-heading"
+              text={section.title}
+              label="分区标题"
+              readOnly={readOnly}
+              onRename={(value) =>
+                renameHeading({ kind: 'section', id: section.id }, value)
+              }
+              onInvalid={notice}
+            />
           )}
           {section.modules.map((module) => (
             <section
@@ -257,9 +572,17 @@ function RequirementPages({
               aria-label={module.title || '页面状态'}
             >
               {module.title && (
-                <h3 className="whiteboard-module-heading" data-board-selectable>
-                  {module.title}
-                </h3>
+                <EditableHeading
+                  as="h3"
+                  className="whiteboard-module-heading"
+                  text={module.title}
+                  label="模块标题"
+                  readOnly={readOnly}
+                  onRename={(value) =>
+                    renameHeading({ kind: 'module', id: module.id }, value)
+                  }
+                  onInvalid={notice}
+                />
               )}
               <div className="whiteboard-pages">
                 {module.pages.map((page) => {
@@ -352,16 +675,29 @@ function RequirementPages({
                       }
                     >
                       {page.title && (
-                        <header
-                          className="whiteboard-page-heading"
-                          data-board-selectable
-                        >
-                          <PageHeading>{page.title}</PageHeading>
-                          {page.state && (
-                            <span className="whiteboard-state-label">
-                              {page.state}
-                            </span>
-                          )}
+                        <header className="whiteboard-page-heading">
+                          <EditableHeading
+                            as={PageHeading}
+                            className=""
+                            text={page.title}
+                            editValue={boardStateHeading(page)}
+                            suffix={
+                              page.state ? (
+                                <span className="whiteboard-state-label">
+                                  {page.state}
+                                </span>
+                              ) : undefined
+                            }
+                            label="状态标题"
+                            readOnly={readOnly}
+                            onRename={(value) =>
+                              renameHeading(
+                                { kind: 'page', id: page.id },
+                                value,
+                              )
+                            }
+                            onInvalid={notice}
+                          />
                         </header>
                       )}
                       <div className="whiteboard-scene">
@@ -649,15 +985,17 @@ export default function Whiteboard() {
     }
     persist({ project: project.id, document: doc.id });
   }, [project, doc, unresolved, persist]);
-  const edits = useDocumentEdits(async (projectId, docId, draft) => {
-    const next = await request(apiDocument(projectId, docId), {
-      method: 'PUT',
-      body: draft,
-    });
-    const updated = next.projects
-      .find((entry) => entry.id === projectId)
-      ?.documents.find((entry) => entry.id === docId);
-    if (!updated) throw new Error('未找到已保存的需求');
+  async function renameProject(projectId: string, name: string) {
+    const next = await request(
+      `/api/projects/${encodeURIComponent(projectId)}`,
+      {
+        method: 'PUT',
+        body: { name },
+      },
+    );
+    setWorkspace(next);
+  }
+  function applySavedDocument(projectId: string, docId: string, updated: Doc) {
     setWorkspace(
       (current) =>
         current && {
@@ -674,6 +1012,42 @@ export default function Whiteboard() {
           ),
         },
     );
+  }
+  async function renameDocument(projectId: string, target: Doc, title: string) {
+    if (readOnly) return;
+    const next = title.trim();
+    if (!next) throw new Error('请输入需求名称');
+    // The open requirement saves through its edit queue, so unsaved body
+    // changes are included and a mirrored `#` heading is renamed with it.
+    if (doc && target.id === doc.id && project?.id === projectId) {
+      await edits.updateMetadata(projectId, doc, { title: next });
+      return;
+    }
+    const saved = await request<Workspace>(apiDocument(projectId, target.id), {
+      method: 'PUT',
+      body: {
+        title: next,
+        body: target.body,
+        revision: target.revision,
+      },
+    });
+    const updated = saved.projects
+      .find((entry) => entry.id === projectId)
+      ?.documents.find((entry) => entry.id === target.id);
+    if (!updated) throw new Error('未找到已保存的需求');
+    applySavedDocument(projectId, target.id, updated);
+  }
+
+  const edits = useDocumentEdits(async (projectId, docId, draft) => {
+    const next = await request(apiDocument(projectId, docId), {
+      method: 'PUT',
+      body: draft,
+    });
+    const updated = next.projects
+      .find((entry) => entry.id === projectId)
+      ?.documents.find((entry) => entry.id === docId);
+    if (!updated) throw new Error('未找到已保存的需求');
+    applySavedDocument(projectId, docId, updated);
     return updated;
   });
 
@@ -806,16 +1180,17 @@ export default function Whiteboard() {
               }
             >
               {workspace?.projects.map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    aria-pressed={item.id === project?.id}
-                    onClick={() => navigate(item)}
-                  >
-                    <Folder size={15} aria-hidden="true" />
-                    {item.name}
-                  </button>
-                </li>
+                <RenameRow
+                  key={item.id}
+                  icon={<Folder size={15} aria-hidden="true" />}
+                  label="项目"
+                  display={item.name}
+                  editValue={item.name}
+                  pressed={item.id === project?.id}
+                  readOnly={readOnly}
+                  onOpen={() => navigate(item)}
+                  onRename={(value) => renameProject(item.id, value)}
+                />
               ))}
             </ul>
           </section>
@@ -872,27 +1247,28 @@ export default function Whiteboard() {
                         .includes(query.trim().toLowerCase()),
                   )
                   .map((item) => (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        aria-current={
-                          item.id === doc?.id && !unresolved
-                            ? 'page'
-                            : undefined
-                        }
-                        onClick={() => {
-                          navigate(project, item);
-                          if (search) changeSearch(false);
-                        }}
-                      >
-                        <FileText size={15} aria-hidden="true" />
-                        <span className="whiteboard-doc-title">
+                    <RenameRow
+                      key={item.id}
+                      icon={<FileText size={15} aria-hidden="true" />}
+                      label="需求"
+                      display={
+                        <>
                           {item.title}
                           {formatDocumentTime(item.updatedAt) &&
                             `——${formatDocumentTime(item.updatedAt)}`}
-                        </span>
-                      </button>
-                    </li>
+                        </>
+                      }
+                      editValue={item.title}
+                      current={item.id === doc?.id && !unresolved}
+                      readOnly={readOnly}
+                      onOpen={() => {
+                        navigate(project, item);
+                        if (search) changeSearch(false);
+                      }}
+                      onRename={(value) =>
+                        renameDocument(project.id, item, value)
+                      }
+                    />
                   ))}
               {search &&
                 query.trim() &&
@@ -955,11 +1331,20 @@ export default function Whiteboard() {
         <div className="whiteboard-world" ref={world}>
           {project && doc && !unresolved && (
             <>
-              <h1>
-                {doc.title}
-                {formatDocumentTime(doc.updatedAt) &&
-                  `——${formatDocumentTime(doc.updatedAt)}`}
-              </h1>
+              <EditableHeading
+                as="h1"
+                className="whiteboard-doc-heading"
+                text={doc.title}
+                suffix={
+                  formatDocumentTime(doc.updatedAt)
+                    ? `——${formatDocumentTime(doc.updatedAt)}`
+                    : undefined
+                }
+                label="需求名称"
+                readOnly={readOnly}
+                onRename={(value) => renameDocument(project.id, doc, value)}
+                onInvalid={setNotice}
+              />
               <RequirementPages
                 key={key}
                 doc={doc}

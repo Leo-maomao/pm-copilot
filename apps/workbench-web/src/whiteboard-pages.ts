@@ -424,6 +424,108 @@ export const joinWhiteboardPages = (pages: readonly BoardPage[]) =>
   pages.map((page) => page.prefix + page.body + page.suffix).join('');
 
 /**
+ * Full heading text for a state card, which is what a rename edits:
+ * `界面对象 / 状态`, or just the object name when there is no state.
+ */
+export function boardStateHeading(page: BoardPage): string {
+  return page.state ? `${page.title} / ${page.state}` : page.title;
+}
+
+/** What a board heading edit points at: a `##` section, a `###` module, or a page state heading. */
+export type BoardHeadingTarget =
+  | { kind: 'section'; id: number }
+  | { kind: 'module'; id: number }
+  | { kind: 'page'; id: string };
+
+/** Separator between the interface object and its state in a state heading. */
+export const boardStateSeparator = stateSeparator;
+
+/** Rewrite only the text of one heading line, keeping its `#` marks and line ending. */
+function replaceHeadingRaw(raw: string, text: string) {
+  const match = /^( {0,3}#{1,6})[ \t]+[^\r\n]*(\r?\n|$)/.exec(raw);
+  if (!match) return raw;
+  const escaped = text.replace(/[\\`*_[\]~#<>]/g, '\\$&');
+  return `${match[1]} ${escaped}${match[2]}${raw.slice(match[0].length)}`;
+}
+
+/**
+ * Rename one heading in a requirement document. The rest of the Markdown stays
+ * byte-for-byte identical, so rules, prototypes and illustrations are untouched.
+ */
+export function replaceBoardHeading(
+  body: string,
+  docTitle: string,
+  target: BoardHeadingTarget,
+  nextText: string,
+): string {
+  const text = nextText.trim().replace(/\s*\r?\n\s*/g, ' ');
+  if (!text) return body;
+  const heading = mirroredDocumentHeading(body, docTitle);
+  const source = body.slice(heading.length);
+  const tokens = Lexer.lex(source);
+  if (tokens.map((token) => token.raw).join('') !== source) return body;
+  let offset = heading.length;
+  let sectionId = -1;
+  let moduleId = -1;
+  let module = '';
+  let page = '';
+  let pageIndex = -1;
+  const replaceAt = (raw: string) =>
+    body.slice(0, offset) +
+    replaceHeadingRaw(raw, text) +
+    body.slice(offset + raw.length);
+  for (const token of tokens) {
+    const shortState =
+      token.type === 'heading' &&
+      token.depth === 3 &&
+      sectionId >= 0 &&
+      stateSeparator.test(token.text);
+    if (
+      token.type === 'heading' &&
+      (shortState || (token.depth === 4 && module))
+    ) {
+      page = 'titled';
+      pageIndex += 1;
+      if (shortState && module) {
+        module = '';
+        moduleId += 1;
+      }
+      if (target.kind === 'page' && target.id === String(pageIndex))
+        return replaceAt(token.raw);
+      offset += token.raw.length;
+      continue;
+    }
+    if (
+      token.type === 'heading' &&
+      (token.depth === 2 ||
+        (token.depth === 3 && !/^[一二三四五六七八九十]+、/u.test(token.text)))
+    ) {
+      if (token.depth === 2) {
+        sectionId += 1;
+        module = '';
+        moduleId += 1;
+        if (target.kind === 'section' && target.id === sectionId)
+          return replaceAt(token.raw);
+      } else {
+        module = token.text;
+        moduleId += 1;
+        if (target.kind === 'module' && target.id === moduleId)
+          return replaceAt(token.raw);
+      }
+      page = '';
+      offset += token.raw.length;
+      continue;
+    }
+    if (!page && token.raw.trim()) {
+      page = 'logic';
+      pageIndex += 1;
+    }
+    offset += token.raw.length;
+  }
+  return body;
+}
+
+/**
  * Rules cards keep the 720px reading measure and add columns instead of
  * stretching into one very tall card. Cards without a visual and cards beside
  * a narrow prototype (such as a phone screenshot) use the free canvas and add

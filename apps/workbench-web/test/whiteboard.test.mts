@@ -16,11 +16,14 @@ import {
   stateRuleCardWidth,
 } from '../src/whiteboard-layout.ts';
 import {
+  boardHeadingsEditable,
   boardRuleColumns,
   boardRulesContent,
+  boardStateHeading,
   groupWhiteboardPages,
   joinWhiteboardPages,
   pageRulesMarkdown,
+  replaceBoardHeading,
   whiteboardPages,
 } from '../src/whiteboard-pages.ts';
 import { clampZoom } from '../src/whiteboard-view.ts';
@@ -636,5 +639,159 @@ test('an unchanged column count keeps the board from reflowing on small edits', 
       before.columns,
     ).columns,
     before.columns,
+  );
+});
+
+const hierarchyBody = `# Flow 工作流发布为 SeaVideo 快应用
+
+## 快应用全局规范
+
+### 一、目标与范围
+
+1. 规则一。
+
+## 发布快应用
+
+### 画布顶栏 / 分享入口
+
+[原型](/api/projects/example/prototype?surface=quick&route=%2Fentry)
+
+#### 一、入口
+
+1. 展示。
+
+### 画布顶栏 / 发布下拉弹窗
+
+#### 一、选择
+
+1. 选项。
+`;
+
+const hierarchyProject: Project = {
+  ...project,
+  htmlPrototype: {
+    width: 1280,
+    height: 800,
+    label: 'Web',
+    revision: 'v1',
+    surfaces: [{ id: 'quick', label: '快应用', revision: 'v1' }],
+  },
+};
+
+test('a board heading can be renamed without touching the rest of the document', () => {
+  const title = 'Flow 工作流发布为 SeaVideo 快应用';
+  const hierarchyDoc = { ...document(hierarchyBody), title };
+  const sections = groupWhiteboardPages(
+    whiteboardPages(hierarchyProject, hierarchyDoc),
+  );
+  assert.deepEqual(
+    sections.map(({ id, title }) => [id, title]),
+    [
+      [0, '快应用全局规范'],
+      [1, '发布快应用'],
+    ],
+  );
+
+  const section = replaceBoardHeading(
+    hierarchyBody,
+    title,
+    { kind: 'section', id: 1 },
+    '发布到快应用',
+  );
+  assert.match(section, /^## 发布到快应用$/m);
+  assert.equal(
+    replaceBoardHeading(
+      section,
+      title,
+      { kind: 'section', id: 1 },
+      '发布快应用',
+    ),
+    hierarchyBody,
+  );
+
+  // A real `### 模块` heading (with `#### 页面 / 状态` inside) is renamed too.
+  const moduleBody = hierarchyBody.replace(
+    '### 画布顶栏 / 分享入口\n\n[原型](/api/projects/example/prototype?surface=quick&route=%2Fentry)\n\n#### 一、入口\n\n1. 展示。\n\n### 画布顶栏 / 发布下拉弹窗\n\n#### 一、选择\n\n1. 选项。',
+    '### 画布顶栏\n\n#### 分享入口 / 默认\n\n[原型](/api/projects/example/prototype?surface=quick&route=%2Fentry)\n\n##### 一、入口\n\n1. 展示。\n\n#### 发布下拉弹窗 / 默认\n\n##### 一、选择\n\n1. 选项。',
+  );
+  const moduleTarget = groupWhiteboardPages(
+    whiteboardPages(hierarchyProject, { ...hierarchyDoc, body: moduleBody }),
+  )[1]?.modules.find((module) => module.title);
+  assert.ok(moduleTarget);
+  const module = replaceBoardHeading(
+    moduleBody,
+    title,
+    { kind: 'module', id: moduleTarget.id },
+    '画布分享',
+  );
+  assert.match(module, /^### 画布分享$/m);
+  assert.equal(module.replace('### 画布分享', '### 画布顶栏'), moduleBody);
+
+  const state = replaceBoardHeading(
+    hierarchyBody,
+    title,
+    { kind: 'page', id: '2' },
+    '画布顶栏 / 发布确认弹窗',
+  );
+  assert.match(state, /^### 画布顶栏 \/ 发布确认弹窗$/m);
+  assert.match(state, /^### 画布顶栏 \/ 分享入口$/m);
+
+  const afterRename = groupWhiteboardPages(
+    whiteboardPages(hierarchyProject, { ...hierarchyDoc, body: state }),
+  );
+  assert.equal(afterRename[1]?.modules[0]?.pages[1]?.state, '发布确认弹窗');
+  assert.equal(
+    boardStateHeading(afterRename[1]!.modules[0]!.pages[1]!),
+    '画布顶栏 / 发布确认弹窗',
+  );
+});
+
+test('a heading rename keeps rule text, visuals and line endings intact', () => {
+  const title = 'Flow 工作流发布为 SeaVideo 快应用';
+  const renamed = replaceBoardHeading(
+    hierarchyBody,
+    title,
+    { kind: 'section', id: 0 },
+    '全局规则',
+  );
+  assert.equal(
+    renamed.replace('## 全局规则', '## 快应用全局规范'),
+    hierarchyBody,
+  );
+  // Unchanged target text returns the original body byte for byte.
+  assert.equal(
+    replaceBoardHeading(
+      hierarchyBody,
+      title,
+      { kind: 'page', id: '2' },
+      '画布顶栏 / 发布下拉弹窗',
+    ),
+    hierarchyBody,
+  );
+  assert.equal(
+    replaceBoardHeading(
+      hierarchyBody,
+      title,
+      { kind: 'section', id: 7 },
+      '不存在',
+    ),
+    hierarchyBody,
+  );
+});
+
+test('unknown heading targets and empty text leave the document alone', () => {
+  const title = 'Flow 工作流发布为 SeaVideo 快应用';
+  assert.equal(
+    replaceBoardHeading(
+      hierarchyBody,
+      title,
+      { kind: 'section', id: 9 },
+      '不存在',
+    ),
+    hierarchyBody,
+  );
+  assert.equal(
+    replaceBoardHeading(hierarchyBody, title, { kind: 'page', id: '1' }, '   '),
+    hierarchyBody,
   );
 });
