@@ -481,8 +481,6 @@ export default function Whiteboard() {
   const [unresolved, setUnresolved] = useState(false);
   const [copied, setCopied] = useState(false);
   const [pushing, setPushing] = useState(false);
-  const [pushed, setPushed] = useState('');
-  const pushedTimer = useRef<number | undefined>(undefined);
   const tabId = useRef(whiteboardTabId());
   const refreshButton = useRef<HTMLButtonElement>(null);
   const viewport = useRef<HTMLElement>(null);
@@ -738,25 +736,23 @@ export default function Whiteboard() {
   async function publish() {
     if (!project || !doc || unresolved || pushing) return;
     setPushing(true);
-    setPushed('');
-    window.clearTimeout(pushedTimer.current);
     try {
       await edits.flush(project.id, doc.id);
       const result = await request<{ version: string; readers: number }>(
         '/api/publish',
         { method: 'POST', body: {} },
       );
-      setPushed(result.readers ? `已推送 ${result.readers} 页` : '已推送');
-      pushedTimer.current = window.setTimeout(() => setPushed(''), 2200);
+      setNotice(
+        result.readers
+          ? `已推送到 ${result.readers} 个只读页面`
+          : '已推送更新；当前没有打开的只读页面',
+      );
     } catch (error) {
-      setPushed('推送失败');
       setNotice(showError(error));
-      pushedTimer.current = window.setTimeout(() => setPushed(''), 2200);
     } finally {
       setPushing(false);
     }
   }
-  useEffect(() => () => window.clearTimeout(pushedTimer.current), []);
 
   return (
     <div className="whiteboard">
@@ -905,11 +901,6 @@ export default function Whiteboard() {
         </div>
       </nav>
       <div className="whiteboard-actions">
-        {pushed && (
-          <span className="whiteboard-publish-status" role="status">
-            {pushed}
-          </span>
-        )}
         <a
           className="whiteboard-skill"
           href="/api/skill.zip"

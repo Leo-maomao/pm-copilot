@@ -261,21 +261,12 @@
   background: var(--wb-hover);
 }
 .whiteboard-publish {
-  /* Sized by its label; push results sit in a separate status slot. */
+  /* Sized by its label; the result appears as a toast, never widening it. */
   white-space: nowrap;
 }
 .whiteboard-publish:disabled {
   color: var(--wb-muted, #6b7280);
   cursor: default;
-}
-.whiteboard-publish-status {
-  position: absolute;
-  top: 50%;
-  right: calc(100% + 12px);
-  transform: translateY(-50%);
-  color: var(--muted, #5c6470);
-  font-size: 13px;
-  white-space: nowrap;
 }
 .whiteboard-zoom {
   bottom: 16px;
