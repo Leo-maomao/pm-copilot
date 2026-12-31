@@ -67,6 +67,7 @@ import {
   canvasLink,
   canvasPath,
   formatDocumentTime,
+  newestDocumentsFirst,
   readBoardView,
   writeBoardView,
 } from './whiteboard-view';
@@ -1238,7 +1239,7 @@ export default function Whiteboard() {
             >
               {project &&
                 (!search || query.trim()) &&
-                docs
+                newestDocumentsFirst(docs)
                   .filter(
                     (item) =>
                       !search ||

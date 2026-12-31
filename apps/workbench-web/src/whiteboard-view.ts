@@ -31,6 +31,18 @@ export function formatDocumentTime(value: string | undefined) {
   return `${date.getFullYear()}/${month}/${day}`;
 }
 
+/**
+ * Requirements are listed newest first, so a freshly written one sits on top.
+ * Equal timestamps keep their stored order.
+ */
+export function newestDocumentsFirst(documents: readonly Doc[]): Doc[] {
+  return [...documents].sort(
+    (left, right) =>
+      (right.updatedAt ? Date.parse(right.updatedAt) : 0) -
+      (left.updatedAt ? Date.parse(left.updatedAt) : 0),
+  );
+}
+
 export function readBoardView(): BoardView {
   try {
     const raw: Partial<BoardView> = JSON.parse(
