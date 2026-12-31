@@ -1,4 +1,3 @@
-import { Input } from '@pm-copilot/ui';
 import type { Doc, Project, Workspace } from '@pm-copilot/workbench-domain';
 import {
   Check,
@@ -10,7 +9,6 @@ import {
   Maximize,
   Minus,
   PanelLeft,
-  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -237,7 +235,10 @@ function EditableHeading({
   );
 }
 
-/** A drawer row whose name can be edited inline with the pencil action. */
+/**
+ * A drawer row. Double click its name to edit it in place: Enter or clicking
+ * anywhere else saves, Escape cancels. The rest of the row still opens it.
+ */
 function RenameRow({
   icon,
   label,
@@ -264,122 +265,111 @@ function RenameRow({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
-  const openButton = useRef<HTMLButtonElement>(null);
-  const restoreFocus = useRef(false);
+  const row = useRef<HTMLDivElement>(null);
+  /** Set while Escape closes the editor so the unmount blur does not save. */
+  const cancelled = useRef(false);
   useEffect(() => {
-    if (editing) {
-      input.current?.focus();
-      input.current?.select();
-    } else if (restoreFocus.current) {
-      openButton.current?.focus();
-      restoreFocus.current = false;
-    }
+    if (!editing) return;
+    input.current?.focus();
+    input.current?.select();
   }, [editing]);
-  function close() {
-    restoreFocus.current = true;
+  function begin() {
+    if (readOnly || saving) return;
+    cancelled.current = false;
+    setValue(editValue);
+    setError('');
+    setEditing(true);
+  }
+  function cancel() {
+    cancelled.current = true;
     setEditing(false);
+    setError('');
+    row.current?.focus();
   }
   async function save() {
-    if (saving) return;
+    if (saving || cancelled.current) return;
     const next = value.trim();
     if (!next) {
       setError('名称不能为空');
+      input.current?.focus();
       return;
     }
     if (next === editValue) {
-      close();
+      setEditing(false);
       return;
     }
     setSaving(true);
     setError('');
     try {
       await onRename(next);
-      close();
+      setEditing(false);
     } catch (reason) {
       setError(showError(reason));
+      input.current?.focus();
     } finally {
       setSaving(false);
     }
   }
-  if (editing)
-    return (
-      <li>
-        <form
-          className="whiteboard-row-edit"
-          autoComplete="off"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save();
-          }}
-        >
-          <Input
-            ref={input}
-            aria-label={label}
-            autoComplete="off"
-            maxLength={180}
-            value={value}
-            disabled={saving}
-            onChange={(event) => setValue(event.target.value)}
-            onKeyDown={(event) => {
-              if (
-                event.key === 'Escape' &&
-                !event.nativeEvent.isComposing &&
-                !saving
-              ) {
-                event.preventDefault();
-                close();
-              }
-            }}
-          />
-          <div className="whiteboard-row-edit-actions">
-            <button type="submit" disabled={saving}>
-              保存
-            </button>
-            <button type="button" disabled={saving} onClick={close}>
-              取消
-            </button>
-          </div>
-          {error && (
-            <p className="whiteboard-row-error" role="alert">
-              {error}
-            </p>
-          )}
-        </form>
-      </li>
-    );
   return (
     <li>
       <div
+        ref={row}
         className="whiteboard-row"
         data-active={current || pressed ? 'true' : undefined}
+        data-editing={editing ? 'true' : undefined}
+        tabIndex={-1}
       >
-        <button
-          ref={openButton}
-          type="button"
-          className="whiteboard-row-main"
-          aria-current={current ? 'page' : undefined}
-          aria-pressed={pressed}
-          onClick={onOpen}
-        >
-          {icon}
-          <span className="whiteboard-doc-title">{display}</span>
-        </button>
-        {!readOnly && (
-          <span className="whiteboard-row-actions">
-            <IconButton
-              label={`重命名${label}：${editValue}`}
-              title="编辑"
-              onClick={() => {
-                setValue(editValue);
-                setError('');
-                setEditing(true);
+        {editing ? (
+          <div className="whiteboard-row-edit">
+            {icon}
+            <input
+              ref={input}
+              className="whiteboard-row-input"
+              aria-label={label}
+              autoComplete="off"
+              maxLength={180}
+              value={value}
+              disabled={saving}
+              onChange={(event) => setValue(event.target.value)}
+              onBlur={() => void save()}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  void save();
+                } else if (event.key === 'Escape') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  cancel();
+                }
               }}
-            >
-              <Pencil size={13} aria-hidden="true" />
-            </IconButton>
-          </span>
+            />
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="whiteboard-row-main"
+            aria-current={current ? 'page' : undefined}
+            aria-pressed={pressed}
+            onClick={onOpen}
+            onDoubleClick={(event) => {
+              if (readOnly) return;
+              event.preventDefault();
+              event.stopPropagation();
+              begin();
+            }}
+          >
+            {icon}
+            <span className="whiteboard-doc-title">{display}</span>
+          </button>
         )}
       </div>
+      {error && (
+        <p className="whiteboard-row-error" role="alert">
+          {error}
+        </p>
+      )}
     </li>
   );
 }
